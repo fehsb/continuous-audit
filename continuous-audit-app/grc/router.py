@@ -131,7 +131,8 @@ class ApontamentoIn(BaseModel):
 
 
 def _salvar_ap(item_id, body: ApontamentoIn, user, amb):
-    r = apontamentos.salvar(item_id, body.model_dump(), body.etag)
+    ref = cache.get(f"{amb}:apref", apontamentos.referencias)    # referências em cache (rápido)
+    r = apontamentos.salvar(item_id, body.model_dump(), body.etag, ref)
     antes, depois = r.pop("antes"), r.pop("depois")
     aviso = _audit(user, service.L_APONT, r["item_id"], antes, depois) if amb == "prd" else None
     cache.invalidate(f"{amb}:painel", f"{amb}:extensoes", f"{amb}:matriz")

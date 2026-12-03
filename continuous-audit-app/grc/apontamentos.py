@@ -51,8 +51,8 @@ class Invalido(Exception):
         self.erros = erros
 
 
-def salvar(item_id: Optional[str], body: dict, etag: Optional[str]) -> dict:
-    ref = referencias()
+def salvar(item_id: Optional[str], body: dict, etag: Optional[str], ref: Optional[dict] = None) -> dict:
+    ref = ref or referencias()
     origem_nome = next((o["nome"] for o in ref["origens"] if o["id"] == str(body.get("origem") or "")), None)
     riscos = [str(x) for x in (body.get("riscos") or [])]
     atual = None
@@ -82,9 +82,8 @@ def salvar(item_id: Optional[str], body: dict, etag: Optional[str]) -> dict:
         campos.update({"Data_Abertura": _iso(ab.isoformat()),
                        "Prazo_implementacao": _iso((ab + timedelta(days=30)).isoformat()),   # R1.2
                        "Ciclo": str(ab.year)})
-        r = sp.create_item(S.L_APONT, campos)
+        r = sp.create_item(S.L_APONT, campos, lambda i: {"Apontamento_ID": rules.id_apontamento(i)})   # P3
         novo = rules.id_apontamento(r["id"])
-        sp.update_item(S.L_APONT, r["id"], {"Apontamento_ID": novo})                     # P3: ID já definitivo
         return {"ok": True, "item_id": r["id"], "id": novo, "antes": {}, "depois": {**campos, "Apontamento_ID": novo}}
 
     # edição (R1.4): só os campos editáveis; exige mudança real

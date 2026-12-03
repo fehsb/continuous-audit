@@ -223,13 +223,17 @@ def update_item(name: str, item_id: str, fields: dict, etag: str = None) -> dict
     return r
 
 
-def create_item(name: str, fields: dict) -> dict:
+def create_item(name: str, fields: dict, id_campos=None) -> dict:
+    """Cria o item. id_campos(id) devolve campos que dependem do ID (ex.: GRCAP): no PRD
+    vão num PATCH logo depois; na simulação, na mesma gravação."""
     if MODO.get() == "sim":
         from . import sim
-        return sim.write(name, None, fields, None, None, USUARIO.get())
+        return sim.write(name, None, fields, None, None, USUARIO.get(), id_campos)
     r = _call("POST", f"{GRAPH}/sites/{site_id()}/lists/{list_id(name)}/items",
               body={"fields": fields}, attempts=1)
     invalidate(name)
+    if id_campos:
+        update_item(name, r["id"], id_campos(r["id"]))
     return r
 
 

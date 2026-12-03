@@ -117,7 +117,7 @@ def overlay(name: str, base: list, lookup_label) -> list:
     return list(out.values())
 
 
-def write(name: str, item_id, campos: dict, etag, atual: dict, usuario: str) -> dict:
+def write(name: str, item_id, campos: dict, etag, atual: dict, usuario: str, id_campos=None) -> dict:
     """Grava na simulação. `atual` = item como está agora (com overlay), para checar o eTag."""
     from .sharepoint import ConflictError
     with _lock:
@@ -128,6 +128,8 @@ def write(name: str, item_id, campos: dict, etag, atual: dict, usuario: str) -> 
         else:
             criados = [int(r["item_id"]) for r in _load() if r["lista"] == name and r["op"] == "create"]
             op, iid = "create", str(max(criados, default=SIM_BASE_ID) + 1)
+            if id_campos:
+                campos = {**campos, **id_campos(iid)}
         seq = int(time.time() * 1000)
         _append({"seq": seq, "usuario": usuario, "lista": name, "item_id": iid, "op": op, "campos": campos})
         return {"id": iid, "eTag": f'"sim-{seq}"'}
