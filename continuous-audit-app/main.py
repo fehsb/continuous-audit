@@ -2394,6 +2394,16 @@ def get_chart_data(chart_id: str, user: User = Depends(get_user)):
 # Serve frontend
 # ─────────────────────────────────────────────────────────────────────────────
 FRONTEND_INDEX = os.path.join(os.path.dirname(__file__), "frontend", "index.html")
+FRONTEND_GRC   = os.path.join(os.path.dirname(__file__), "frontend", "grc.jsx")
+
+# Abas do GRC (listas do SharePoint via Graph) — ver grc/ e Propostas/spec-grc-v2.md
+from grc.router import router as grc_router  # noqa: E402
+app.include_router(grc_router)
+
+
+@app.get("/grc.jsx", include_in_schema=False)
+def grc_jsx():
+    return FileResponse(FRONTEND_GRC, media_type="text/babel", headers={"Cache-Control": "no-cache"})
 
 @app.get("/{full_path:path}", include_in_schema=False)
 def spa_fallback(full_path: str):

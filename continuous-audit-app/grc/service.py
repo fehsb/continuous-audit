@@ -1,0 +1,227 @@
+"""Monta as visões do GRC a partir das listas do SharePoint (painel, fila, matriz)."""
+from collections import defaultdict
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+
+from . import rules, sharepoint as sp
+
+L_APONT = "APONTAMENTOS_DE_RISCOS"
+L_PLANOS = "PLANOS_DE_ACAO"
+L_EXT = "EXTENSAO_PRAZOS"
+L_REQ = "REQUISICAO_DE_PRAZOS"
+L_RISCOS = "RISCOS"
+L_ASSESS = "ASSESSMENTS"
+L_CONTROLES = "CONTROLES"
+L_AREAS = "AREAS"
+L_DIRET = "DIRETORIAS"
+L_ORIGEM = "ORIGEM"
+
+
+def hoje() -> date:
+    return datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+
+
+def _d(v):
+    return v.isoformat() if isinstance(v, date) else v
+
+
+def _lk(item: dict, field: str):
+    v = item.get(field + "LookupId")
+    return str(v) if v not in (None, "") else None
+
+
+def _multi(item: dict, field: str) -> list:
+    v = item.get(field) or []
+    return [str(x.get("LookupId")) for x in v if isinstance(x, dict) and x.get("LookupId") is not None]
+
+
+def _by_id(rows: list) -> dict:
+    return {str(r["_id"]): r for r in rows}
+
+
+def referencias() -> dict:
+    users = sp.users_by_lookup_id()
+    areas = {str(a["_id"]): {"nome": a.get("Area"), "resp": users.get(str(a.get("Responsavel_AreaLookupId") or ""))}
+             for a in sp.items(L_AREAS)}
+    diret = {str(d["_id"]): {"nome": d.get("Diretoria"), "resp": users.get(str(d.get("Responsavel_DiretoriaLookupId") or ""))}
+             for d in sp.items(L_DIRET)}
+    origem = {str(o["_id"]): o.get("Origem") for o in sp.items(L_ORIGEM)}
+    return {"areas": areas, "diretorias": diret, "origens": origem}
+
+
+def _base():
+    ref = referencias()
+    aponts = sp.items(L_APONT)
+    planos = sp.items(L_PLANOS)
+    exts = sp.items(L_EXT)
+    reqs = sp.items(L_REQ)
+    riscos = _by_id(sp.items(L_RISCOS))
+    return ref, aponts, planos, exts, reqs, riscos
+
+
+def _novo_prazo_por_plano(exts: list) -> dict:
+    out = {}
+    for e in exts:
+        pid = _lk(e, "PLANO_DE_ACAO_ID")
+        d = rules.to_date(e.get("NOVO_PRAZO"))
+        if pid and d and (pid not in out or d > out[pid]):
+            out[pid] = d
+    return out
+
+
+def _qtd_ext_por_plano(exts: list) -> dict:
+    out = defaultdict(int)
+    for e in exts:
+        pid = _lk(e, "PLANO_DE_ACAO_ID")
+        if pid:
+            out[pid] += 1
+    return out
+
+
+# ── Painel de apontamentos (3.8) ────────────────────────────────────────────
+def painel() -> dict:
+    ref, aponts, planos, exts, reqs, riscos = _base()
+    h = hoje()
+    np_plano = _novo_prazo_por_plano(exts)
+    qtd_ext = _qtd_ext_por_plano(exts)
+    planos_por_ap = defaultdict(list)
+    for p in planos:
+        ap = _lk(p, "Apontamento_ID")
+        if ap:
+            planos_por_ap[ap].append(p)
+    ext_por_ap = defaultdict(list)
+    for e in exts:
+        ap = _lk(e, "APONTAMENTO_ID")
+        if ap:
+            ext_por_ap[ap].append(e)
+    aprov_por_ap = {}
+    for r in sorted(reqs, key=lambda r: r.get("Created") or ""):
+        ap = _lk(r, "Apontamento_ID")
+        if ap and r.get("AprovacaoGestor") == "Solicitação Aprovada" and (r.get("Aprovador") or "") != "Auto Aprovado":
+            aprov_por_ap[ap] = r.get("Aprovador")
+
+    out = []
+    for a in aponts:
+        aid = str(a["_id"])
+        pls = []
+        for p in planos_por_ap.get(aid, []):
+            st = rules.status_plano(p, np_plano.get(str(p["_id"])), h)
+            st.update({"id": p.get("PLANO_DE_ACAO_ID"), "descricao": (p.get("DESCRICAO_PLANO_DE_ACAO") or "")[:400],
+                       "area": ref["areas"].get(_lk(p, "AREA_PLANO_DE_ACAO") or "", {}).get("nome"),
+                       "repactuacoes": qtd_ext.get(str(p["_id"]), 0)})
+            pls.append(st)
+        cancelados = {str(p["_id"]) for p in planos_por_ap.get(aid, []) if p.get("Status_excecoes") == "Cancelado"}
+        nps = [rules.to_date(e.get("NOVO_PRAZO")) for e in ext_por_ap.get(aid, [])
+               if _lk(e, "PLANO_DE_ACAO_ID") not in cancelados]
+        nps = [d for d in nps if d]
+        st = rules.status_apontamento(a, pls, max(nps) if nps else None, h)
+        rids = _multi(a, "RISCOS_RELACIONADOS")
+        conform = any((riscos.get(r) or {}).get("CATEGORIA_RISCO_R0") == "Conformidade" for r in rids)
+        lim = rules.ras_dias(a.get("Criticidade"), st["tem_plano"], conform)
+        abertura = rules.to_date(a.get("Data_Abertura"))
+        ras = rules.status_ras(abertura, st["prazo_vigente"], lim, aprov_por_ap.get(aid))
+        area = ref["areas"].get(_lk(a, "Area_apontamento") or "", {})
+        dire = ref["diretorias"].get(_lk(a, "Diretoria_responsavel_pelo_apont") or "", {})
+        out.append({
+            "id": a.get("Apontamento_ID"), "titulo": a.get("Titulo_Apontamento"),
+            "descricao": (a.get("Descricao_Apontamento") or "")[:600],
+            "origem": ref["origens"].get(_lk(a, "Origem") or ""), "criticidade": a.get("Criticidade"),
+            "ciclo": a.get("Ciclo"), "area": area.get("nome"), "diretoria": dire.get("nome"),
+            "responsavel": area.get("resp") or dire.get("resp"),
+            "abertura": _d(abertura), "status": st["status"], "prazo": _d(st["prazo"]),
+            "prazo_com_planos": _d(st["prazo_com_planos"]), "novo_prazo": _d(st["novo_prazo"]),
+            "prazo_vigente": _d(st["prazo_vigente"]), "fechamento": _d(st["fechamento"]),
+            "dias_atraso": st["dias_atraso"], "aging": rules.aging(st["dias_atraso"]) if st["status"] != "Concluído" else None,
+            "categoria": rules.categoria(st["status"], st["dias_atraso"], st["tem_plano"]),
+            "ras": ras["status"], "ras_limite": _d(ras["limite"]),
+            "riscos": [(riscos.get(r) or {}).get("RISCO_ID") for r in rids],
+            "planos": [{k: _d(v) for k, v in p.items()} for p in pls],
+        })
+    out.sort(key=lambda x: x["id"] or "", reverse=True)
+    return {"hoje": h.isoformat(), "site": sp.SITE_PATH, "apontamentos": out, "categorias": rules.CATEGORIAS}
+
+
+# ── Fila de pedidos de prazo (3.6) ──────────────────────────────────────────
+def fila_extensoes(user_email: str) -> dict:
+    ref, aponts, planos, exts, reqs, riscos = _base()
+    h = hoje()
+    aps = _by_id(aponts)
+    pls = _by_id(planos)
+    np_plano = _novo_prazo_por_plano(exts)
+    qtd_ext = _qtd_ext_por_plano(exts)
+    resp_aud = next((v["resp"] for v in ref["areas"].values() if v["nome"] == "Auditoria Interna"), None)
+    resp_ris = next((v["resp"] for v in ref["areas"].values() if v["nome"] == "Riscos e Compliance"), None)
+    out = []
+    for r in reqs:
+        a = aps.get(_lk(r, "Apontamento_ID") or "") or {}
+        p = pls.get(_lk(r, "PLANO_DE_ACAO_ID") or "") or {}
+        origem = ref["origens"].get(_lk(a, "Origem") or "")
+        crit = a.get("Criticidade")
+        rids = _multi(a, "RISCOS_RELACIONADOS")
+        conform = any((riscos.get(x) or {}).get("CATEGORIA_RISCO_R0") == "Conformidade" for x in rids)
+        abertura = rules.to_date(a.get("Data_Abertura"))
+        desejado = rules.to_date(r.get("PrazoDesejado"))
+        if crit == "Externo":
+            ras_txt, ras_lim = "Externo: sempre deliberação", None
+        else:
+            lim = rules.ras_dias(crit, True, conform)
+            st = rules.status_ras(abertura, desejado, lim)
+            ras_txt, ras_lim = st["status"], st["limite"]
+        prazo_atual = np_plano.get(str(p.get("_id"))) or rules.to_date(p.get("PRAZO_IMPLEMENTACAO"))
+        status = rules.status_pedido(r)
+        out.append({
+            "item_id": r["_id"], "etag": r["_etag"], "extensao_id": r.get("EXTENSAO_ID"), "status": status,
+            "apontamento": a.get("Apontamento_ID"), "titulo": a.get("Titulo_Apontamento"),
+            "origem": origem, "criticidade": crit,
+            "area": ref["areas"].get(_lk(a, "Area_apontamento") or "", {}).get("nome"),
+            "diretoria": ref["diretorias"].get(_lk(a, "Diretoria_responsavel_pelo_apont") or "", {}).get("nome"),
+            "plano": p.get("PLANO_DE_ACAO_ID"), "plano_descricao": (p.get("DESCRICAO_PLANO_DE_ACAO") or "")[:400],
+            "prazo_atual": _d(prazo_atual), "prazo_desejado": _d(desejado),
+            "repactuacoes": qtd_ext.get(str(p.get("_id")), 0),
+            "ras": ras_txt, "ras_limite": _d(ras_lim),
+            "justificativa": r.get("JustificativadaSolicitacao"),
+            "detalhamento": r.get("DetalhamentoEvolucaodoPlanodeAca"),
+            "viabilidade": r.get("ViabilidadenoPrazo"), "recomendacao": r.get("Recomendacao"),
+            "aprovador": r.get("Aprovador"), "decisao": r.get("AprovacaoGestor"),
+            "comentario": r.get("ComentarioGestor"), "criado": r.get("Created"),
+            "pode_decidir": rules.pode_decidir(user_email, origem, resp_aud, resp_ris),
+        })
+    out.sort(key=lambda x: x["criado"] or "", reverse=True)
+    return {"hoje": h.isoformat(), "site": sp.SITE_PATH, "pedidos": out, "status": rules.STATUS_PEDIDO}
+
+
+# ── Matriz de riscos (3.9) ──────────────────────────────────────────────────
+def matriz() -> dict:
+    riscos = sp.items(L_RISCOS)
+    assess = sp.items(L_ASSESS)
+    controles = sp.items(L_CONTROLES)
+    aponts = sp.items(L_APONT)
+    por_risco = defaultdict(list)
+    for a in assess:
+        rid = _lk(a, "RISCO_AVALIADO")
+        if rid:
+            por_risco[rid].append(a)
+    ctrl_por_risco = defaultdict(int)
+    for c in controles:
+        for rid in _multi(c, "RISCOS_RELACIONADOS"):
+            ctrl_por_risco[rid] += 1
+    abertos_por_risco = defaultdict(int)
+    for a in aponts:
+        if not a.get("Data_Fechamento"):
+            for rid in _multi(a, "RISCOS_RELACIONADOS"):
+                abertos_por_risco[rid] += 1
+    out = []
+    for r in riscos:
+        rid = str(r["_id"])
+        v = rules.risco_vigente(r, por_risco.get(rid, []))
+        out.append({
+            "id": r.get("RISCO_ID"), "titulo": r.get("TITULO_RISCO"), "categoria": r.get("CATEGORIA_RISCO_R0"),
+            "fonte": v["fonte"], "data_assessment": _d(v["data"]),
+            "prob_inerente": v["prob_inerente"], "impacto_inerente": v["impacto_inerente"],
+            "grau_inerente": v["grau_inerente"], "prob_residual": v["prob_residual"],
+            "impacto_residual": v["impacto_residual"], "grau_residual": v["grau_residual"],
+            "controles": ctrl_por_risco.get(rid, 0), "apontamentos_abertos": abertos_por_risco.get(rid, 0),
+            "processos": len(_multi(r, "PROCESSOS_RELACIONADOS")),
+        })
+    out.sort(key=lambda x: x["id"] or "")
+    return {"site": sp.SITE_PATH, "riscos": out, "probs": rules.PROBS, "impactos": rules.IMPACTOS}

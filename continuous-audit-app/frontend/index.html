@@ -344,6 +344,7 @@
 </head>
 <body>
 <div id="root"></div>
+<script type="text/babel" src="/grc.jsx"></script>
 <script type="text/babel">
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
 
@@ -4340,6 +4341,10 @@ function App() {
     {id:"fp",     icon:"flag",  label:"Falsos Positivos"},
     {id:"dash",   icon:"chart", label:"Dashboard"},
   ];
+  // Abas do GRC (frontend/grc.jsx). Se o arquivo não carregar, o app segue sem elas.
+  const GRC = window.GrcPages || {};
+  const GRC_NAV = Object.entries(GRC).map(([id, p]) => ({id:"grc:"+id, icon:p.icon, label:p.label}));
+  const grcPage = page.startsWith("grc:") ? GRC[page.slice(4)] : null;
 
   return (
     <>
@@ -4365,6 +4370,13 @@ function App() {
                 {n.badge&&<span className="nav-badge">{n.badge}</span>}
               </button>
             ))}
+            {GRC_NAV.length>0 && <div className="nav-label" style={{padding:"14px 12px 4px",fontSize:10,letterSpacing:".8px",textTransform:"uppercase",color:"rgba(255,255,255,.4)",fontFamily:"var(--mono)"}}>GRC</div>}
+            {GRC_NAV.map(n=>(
+              <button key={n.id} className={`nav-item${page===n.id?" active":""}`} onClick={()=>setPage(n.id)} title={collapsed?n.label:""}>
+                <span className="nav-icon" style={{display:"flex",alignItems:"center",justifyContent:"center"}}><Icon name={n.icon} size={15}/></span>
+                <span className="nav-label">{n.label}</span>
+              </button>
+            ))}
           </nav>
 
           <div className="sidebar-footer">
@@ -4382,7 +4394,7 @@ function App() {
 
         <main className="main">
           <div className="topbar">
-            <div className="topbar-title">{page==="tests"?"Testes de Auditoria":page==="review"?"Fila de Revisão":page==="fp"?"Falsos Positivos":"Dashboard"}</div>
+            <div className="topbar-title">{grcPage?grcPage.titulo:page==="tests"?"Testes de Auditoria":page==="review"?"Fila de Revisão":page==="fp"?"Falsos Positivos":"Dashboard"}</div>
             {lastRef&&<span className="topbar-meta">atualizado às {lastRef.toLocaleTimeString("pt-BR",{timeStyle:"short",...TZ_BRT})} (BRT)</span>}
             <button className="btn btn-ghost btn-sm" onClick={loadAll} disabled={loading}><Icon name="refresh" size={13}/> {loading?"Atualizando…":"Atualizar"}</button>
             {page==="tests"&&<button className="btn btn-primary" onClick={()=>setEditor({})}>+ Novo Teste</button>}
@@ -4495,6 +4507,7 @@ function App() {
               if (t) { setPage("tests"); setDetail(t); }
             }}/>}
             {page==="dash"&&<Dashboard tests={tests} areas={areas} toast={toast}/>}
+            {grcPage&&<grcPage.C toast={toast}/>}
           </div>
         </main>
       </div>

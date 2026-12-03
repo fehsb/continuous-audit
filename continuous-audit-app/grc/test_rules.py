@@ -1,0 +1,95 @@
+"""Testes de tabela das regras do GRC (sem rede): python -m pytest grc/test_rules.py"""
+from datetime import date
+
+from grc import rules as r
+
+H = date(2026, 12, 3)
+
+
+def test_to_date_utc_para_brt():
+    assert r.to_date("2026-11-17T03:00:00Z") == date(2026, 11, 17)
+    assert r.to_date("2026-11-17T02:00:00Z") == date(2026, 11, 16)
+    assert r.to_date(None) is None
+
+
+def test_matriz_grau():
+    casos = {("Baixa", "Baixo"): "Baixo", ("Baixa", "Crítico"): "Médio", ("Média", "Crítico"): "Alto",
+             ("Alta", "Médio"): "Médio", ("Alta", "Crítico"): "Crítico", ("Muito Alta", "Alto"): "Alto",
+             ("Média", "Alto"): "Médio", ("x", "Alto"): "Indefinido"}
+    for (p, i), g in casos.items():
+        assert r.grau(p, i) == g, (p, i)
+
+
+def test_risco_vigente_usa_ultimo_assessment():
+    risco = {"GRAU_RESIDUAL_R2": "Alto"}
+    a1 = {"_id": "1", "DATA_ASSESSMENT": "2026-01-10T03:00:00Z", "ATUAL_GRAU_RESIDUAL_R2": "Médio"}
+    a2 = {"_id": "2", "DATA_ASSESSMENT": "2026-05-10T03:00:00Z", "ATUAL_GRAU_RESIDUAL_R2": "Baixo"}
+    assert r.risco_vigente(risco, [a1, a2])["grau_residual"] == "Baixo"
+    assert r.risco_vigente(risco, [])["grau_residual"] == "Alto"
+
+
+def _p(prazo, fech=None, canc=False):
+    return {"PRAZO_IMPLEMENTACAO": prazo, "DATA_FECHAMENTO": fech, "Status_excecoes": "Cancelado" if canc else None}
+
+
+def test_status_plano():
+    assert r.status_plano(_p("2026-12-01T03:00:00Z", canc=True), None, H)["status"] == "Cancelado"
+    assert r.status_plano(_p("2026-12-01T03:00:00Z", "2026-11-30T03:00:00Z"), None, H)["status"] == "Concluído"
+    assert r.status_plano(_p("2026-12-01T03:00:00Z"), None, H)["status"] == "Em atraso"
+    assert r.status_plano(_p("2026-12-10T03:00:00Z"), None, H)["status"] == "Em andamento"
+    assert r.status_plano(_p("2026-12-01T03:00:00Z"), date(2027, 1, 1), H)["status"] == "Prazo replanejado"
+    assert r.status_plano(_p("2026-11-01T03:00:00Z"), date(2026, 12, 1), H)["status"] == "Em atraso"
+    assert r.status_plano(_p("2026-12-01T03:00:00Z"), None, H)["dias_atraso"] == 2
+
+
+def test_status_apontamento():
+    ap = {"Prazo_implementacao": "2026-11-01T03:00:00Z"}
+    assert r.status_apontamento(ap, [], None, H)["status"] == "Em atraso"
+    conc = r.status_plano(_p("2026-11-20T03:00:00Z", "2026-11-25T03:00:00Z"), None, H)
+    st = r.status_apontamento(ap, [conc], None, H)
+    assert st["status"] == "Concluído" and st["fechamento"] == date(2026, 11, 25)
+    aberto = r.status_plano(_p("2027-01-10T03:00:00Z"), None, H)
+    st = r.status_apontamento(ap, [conc, aberto], None, H)
+    assert st["status"] == "Em andamento" and st["prazo_com_planos"] == date(2027, 1, 10)
+    canc = r.status_plano(_p("2027-01-10T03:00:00Z", canc=True), None, H)
+    assert r.status_apontamento(ap, [canc], None, H)["tem_plano"] is False
+
+
+def test_categoria_e_aging():
+    assert r.categoria("Em atraso", 5, False) == "Em Atraso sem Plano de Ação"
+    assert r.categoria("Em atraso", 5, True) == "Em Atraso com Plano de Ação"
+    assert r.categoria("Em andamento", -10, False) == "Pendente de Plano de Ação"
+    assert r.categoria("Em andamento", -10, True) == "A Vencer nos Próximos 30 Dias"
+    assert r.categoria("Em andamento", -31, True) == "A Vencer (prazo mais distante)"
+    assert r.categoria("Concluído", 5, True) is None
+    assert [r.aging(d) for d in (0, 30, 31, 90, 91)] == [None, "Até 30 dias", "Entre 30 a 90 dias",
+                                                          "Entre 30 a 90 dias", "Acima de 90 dias"]
+
+
+def test_ras():
+    assert r.ras_dias("Alta", True, False) == 180
+    assert r.ras_dias("Média", True, False) == 270
+    assert r.ras_dias("Baixa", True, True) == 300
+    assert r.ras_dias("Baixa", True, False) is None
+    assert r.ras_dias("Externo", True, True) is None
+    assert r.ras_dias("Alta", False, False) == 30
+    ab = date(2026, 1, 1)
+    assert r.status_ras(ab, date(2026, 6, 30), 180)["status"] == "Dentro da RAS"
+    assert r.status_ras(ab, date(2026, 7, 1), 180)["status"] == "Acima da RAS"
+    assert r.status_ras(ab, date(2026, 7, 1), 180, "Líder de GRC")["status"].startswith("Dentro do prazo estendido")
+    assert r.status_ras(ab, date(2030, 1, 1), None)["status"] == "Sem limite RAS"
+
+
+def test_status_pedido():
+    assert r.status_pedido({"Aprovador": "Auto Aprovado"}) == "Aprovado"
+    assert r.status_pedido({"Aprovador": "Líder de GRC", "AprovacaoGestor": "Solicitação Recusada"}) == "Reprovado"
+    assert r.status_pedido({"Aprovador": "COAUD"}) == "Em deliberação comitê"
+    assert r.status_pedido({"Aprovador": "Líder de GRC", "Recomendacao": "x", "ViabilidadenoPrazo": "y"}) == "Pendente aprovação"
+    assert r.status_pedido({"Aprovador": "Líder de GRC"}) == "Avaliação pendente"
+
+
+def test_pode_decidir():
+    assert r.pode_decidir("ana@cerc.com", "Self Identified", "x@cerc.inf.br", "ana@cerc.inf.br")
+    assert not r.pode_decidir("ana@cerc.com", "Auditoria Interna", "x@cerc.inf.br", "ana@cerc.inf.br")
+    assert r.pode_decidir("cesar.cruz@cerc.com", "Auditoria Interna", "x@cerc.inf.br", "ana@cerc.inf.br")
+    assert not r.pode_decidir("", "Self Identified", None, None)
