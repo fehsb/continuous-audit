@@ -7,6 +7,7 @@
 - Cada resposta leva "_cache": {gerado_em, idade_s, atualizando}.
 - Gravações chamam invalidate(): a próxima leitura espera o dado novo.
 """
+import contextvars
 import os
 import threading
 import time
@@ -58,7 +59,8 @@ def get(key: str, fn, fresh: bool = False) -> dict:
     elif time.time() - e["ts"] > TTL and not e["refreshing"]:
         with _lock:
             e["refreshing"] = True
-        threading.Thread(target=_bg, args=(key, fn), daemon=True).start()
+        ctx = contextvars.copy_context()   # leva o ambiente (PRD/Simulação) para a thread
+        threading.Thread(target=ctx.run, args=(_bg, key, fn), daemon=True).start()
     return {**e["data"], "_cache": _meta(e)}
 
 

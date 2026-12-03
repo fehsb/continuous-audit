@@ -1,4 +1,5 @@
 """Monta as visões do GRC a partir das listas do SharePoint (painel, fila, matriz)."""
+import re
 from collections import defaultdict
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
@@ -150,9 +151,13 @@ def painel() -> dict:
             "categoria": rules.categoria(st["status"], st["dias_atraso"], st["tem_plano"]),
             "ras": ras["status"], "ras_limite": _d(ras["limite"]),
             "riscos": [(riscos.get(r) or {}).get("RISCO_ID") for r in rids],
+            "item_id": aid, "etag": a.get("_etag"), "sim": bool(a.get("_sim")), "titulo_completo": a.get("Titulo_Apontamento"),
+            "descricao_completa": a.get("Descricao_Apontamento"), "origem_id": _lk(a, "Origem"),
+            "area_id": _lk(a, "Area_apontamento"), "dire_id": _lk(a, "Diretoria_responsavel_pelo_apont"),
+            "risco_ids": rids, "top5": a.get("TOP_5_RISK"),
             "planos": [{k: _d(v) for k, v in p.items()} for p in pls],
         })
-    out.sort(key=lambda x: x["id"] or "", reverse=True)
+    out.sort(key=lambda x: (int(re.sub(r"\D", "", x["id"] or "") or 0), int(x["item_id"])), reverse=True)
     return {"hoje": h.isoformat(), "site": sp.SITE_PATH, "apontamentos": out, "categorias": rules.CATEGORIAS}
 
 

@@ -252,3 +252,48 @@ def pode_decidir(user_email: str, origem: Optional[str], resp_auditoria: Optiona
     if origem in ORIGENS_AUDITORIA:
         return u in {_local(resp_auditoria), "cesar.cruz"}
     return u == _local(resp_riscos)
+
+
+# ── 3.1 Apontamentos: cadastro e edição (regras do PRD_FERRAMENTA_GRC_CRUD) ─────
+ORIGENS_SEM_RISCO = {"Reguladores", "Auditoria Externa"}
+PESO = {"Baixo": 1, "Baixa": 1, "Médio": 2, "Média": 2, "Alto": 3, "Alta": 3, "Crítico": 4, "Crítica": 4}
+GRAU_PARA_CRIT = {"Baixo": "Baixa", "Médio": "Média", "Alto": "Alta", "Crítico": "Crítica"}
+
+
+def risco_mais_grave(graus: list) -> Optional[str]:
+    gs = [g for g in graus if g in PESO]
+    return max(gs, key=lambda g: PESO[g]) if gs else None
+
+
+def criticidade_sugerida(graus_residuais: list) -> Optional[str]:
+    """R1.3: pelo grau residual vigente do risco mais grave."""
+    g = risco_mais_grave(graus_residuais)
+    return GRAU_PARA_CRIT.get(g) if g else None
+
+
+def validar_apontamento(d: dict, graus_residuais: list, origem_nome: Optional[str],
+                        tinha_riscos: bool = False, edicao: bool = False) -> list:
+    """Lista de erros (vazia = pode salvar). d: titulo, descricao, origem, criticidade,
+    data_abertura, diretoria, area, riscos (lista de ids)."""
+    erros = []
+    for k, rot in (("origem", "Origem"), ("titulo", "Título"), ("descricao", "Descrição"), ("criticidade", "Criticidade"),
+                   ("diretoria", "Diretoria"), ("area", "Área")):
+        if not str(d.get(k) or "").strip():
+            erros.append(f"{rot} é obrigatório")
+    if not edicao and not d.get("data_abertura"):
+        erros.append("Data de abertura é obrigatória")
+    riscos = d.get("riscos") or []
+    if not riscos and origem_nome not in ORIGENS_SEM_RISCO:
+        erros.append("Relacione ao menos um risco (só Reguladores e Auditoria Externa dispensam)")
+    if edicao and tinha_riscos and not riscos:
+        erros.append("Não é possível remover todos os riscos do apontamento")
+    crit = d.get("criticidade")
+    g = risco_mais_grave(graus_residuais)
+    if crit and crit != "Externo" and g and PESO.get(crit, 0) > PESO[g]:
+        erros.append(f"Criticidade {crit} maior que o grau residual do risco mais grave ({g}). "
+                     f"Reavalie o risco ou ajuste a criticidade.")
+    return erros
+
+
+def id_apontamento(item_id) -> str:
+    return f"GRCAP-{int(item_id) + 1000}"

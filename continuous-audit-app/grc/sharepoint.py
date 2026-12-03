@@ -9,6 +9,7 @@
 - Gravação com If-Match (eTag): 412 vira ConflictError.
 """
 import base64
+import contextvars
 import json
 import os
 import threading
@@ -28,6 +29,12 @@ _token = {"value": None, "exp": 0}
 _site_id = {"value": None}
 _list_ids: dict = {}
 _cache: dict = {}  # list name -> (ts, items)
+
+
+# Modo da requisição: "prd" (leitura ao vivo; gravação só com GRC_WRITE_ENABLED) ou
+# "sim" (lê o PRD e grava na camada de simulação, ver sim.py). Quem grava vem em USUARIO.
+MODO = contextvars.ContextVar("grc_modo", default="prd")
+USUARIO = contextvars.ContextVar("grc_usuario", default="")
 
 
 class GraphError(Exception):
@@ -121,7 +128,16 @@ def list_id(name: str) -> str:
 
 
 def items(name: str, fresh: bool = False) -> list:
-    """Todos os itens da lista (campos + id + eTag), com cache curto."""
+    """Todos os itens da lista (campos + id + eTag), com cache curto.
+    No modo Simulação, as gravações simuladas vêm aplicadas por cima."""
+    base = _items_prd(name, fresh)
+    if MODO.get() == "sim":
+        from . import sim
+        return sim.overlay(name, base, lookup_label)
+    return base
+
+
+def _items_prd(name: str, fresh: bool = False) -> list:
     now = time.time()
     hit = _cache.get(name)
     if hit and not fresh and now - hit[0] < CACHE_TTL:
@@ -146,7 +162,60 @@ def invalidate(name: str) -> None:
     _cache.pop(name, None)
 
 
+def columns(name: str) -> list:
+    hit = _cache.get(("__cols__", name))
+    if hit:
+        return hit[1]
+    r = _call("GET", f"{GRAPH}/sites/{site_id()}/lists/{list_id(name)}/columns")["value"]
+    _cache[("__cols__", name)] = (time.time(), r)
+    return r
+
+
+def choices(name: str, column: str) -> list:
+    c = next((c for c in columns(name) if c["name"] == column), {})
+    return list((c.get("choice") or {}).get("choices") or [])
+
+
+def lookup_target(name: str, column: str):
+    """(lista de destino, coluna exibida) de um lookup."""
+    c = next((c for c in columns(name) if c["name"] == column and "lookup" in c), None)
+    if not c:
+        return None, None
+    lid = c["lookup"]["listId"]
+    nome = next((k for k, v in _list_ids.items() if v == lid), None)
+    if nome is None:
+        list_id("APONTAMENTOS_DE_RISCOS")  # carrega o mapa de listas
+        nome = next((k for k, v in _list_ids.items() if v == lid), None)
+    return nome, c["lookup"].get("columnName")
+
+
+_lk_cols: dict = {}
+
+
+def lookup_label(base_field: str, item_id: str) -> str:
+    """Texto exibido de um lookup multivalor (ex.: RISCOS_RELACIONADOS → 'R1234')."""
+    tgt = _lk_cols.get(base_field)
+    if tgt is None:
+        for n in ("APONTAMENTOS_DE_RISCOS", "RISCOS", "CONTROLES", "PLANOS_DE_ACAO"):
+            t = lookup_target(n, base_field)
+            if t[0]:
+                tgt = t
+                break
+        _lk_cols[base_field] = tgt or (None, None)
+    lista, col = _lk_cols[base_field]
+    if not lista:
+        return ""
+    it = next((i for i in items(lista) if str(i["_id"]) == str(item_id)), None)
+    return (it or {}).get(col) or ""
+
+
 def update_item(name: str, item_id: str, fields: dict, etag: str = None) -> dict:
+    if MODO.get() == "sim":
+        from . import sim
+        atual = next((i for i in items(name) if str(i["_id"]) == str(item_id)), None)
+        if atual is None:
+            raise GraphError(404, "Item não encontrado")
+        return sim.write(name, item_id, fields, etag, atual, USUARIO.get())
     headers = {"If-Match": etag} if etag else {}
     r = _call("PATCH", f"{GRAPH}/sites/{site_id()}/lists/{list_id(name)}/items/{item_id}/fields",
               body=fields, headers=headers, attempts=1 if etag else 3)
@@ -155,6 +224,9 @@ def update_item(name: str, item_id: str, fields: dict, etag: str = None) -> dict
 
 
 def create_item(name: str, fields: dict) -> dict:
+    if MODO.get() == "sim":
+        from . import sim
+        return sim.write(name, None, fields, None, None, USUARIO.get())
     r = _call("POST", f"{GRAPH}/sites/{site_id()}/lists/{list_id(name)}/items",
               body={"fields": fields}, attempts=1)
     invalidate(name)

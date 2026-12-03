@@ -29,15 +29,26 @@ if (!document.getElementById("grc-css")) {
   document.head.appendChild(css);
 }
 
+// Ambiente: "prd" = Produção (leitura ao vivo) · "sim" = Simulação (lê o PRD e grava numa
+// camada própria no Databricks, sem tocar no SharePoint). A escolha fica salva no navegador.
+let AMB = (localStorage.getItem("grc_amb") === "sim") ? "sim" : "prd";
+function setAmb(a) { AMB = a; localStorage.setItem("grc_amb", a); window.dispatchEvent(new Event("grc-amb")); }
+function useAmb() {
+  const [a, setA] = useState(AMB);
+  useEffect(() => { const f = () => setA(AMB); window.addEventListener("grc-amb", f); return () => window.removeEventListener("grc-amb", f); }, []);
+  return a;
+}
+const comAmb = path => path + (path.includes("?") ? "&" : "?") + "amb=" + AMB;
+
 async function grcGet(path) {
-  const r = await fetch("/api/grc/" + path, { credentials: "same-origin" });
+  const r = await fetch("/api/grc/" + comAmb(path), { credentials: "same-origin" });
   const t = await r.text();
   let j; try { j = JSON.parse(t); } catch { j = { detail: t }; }
   if (!r.ok) throw new Error(j.detail || ("HTTP " + r.status));
   return j;
 }
 async function grcPost(path, body) {
-  const r = await fetch("/api/grc/" + path, { method: "POST", credentials: "same-origin",
+  const r = await fetch("/api/grc/" + comAmb(path), { method: "POST", credentials: "same-origin",
     headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const t = await r.text();
   let j; try { j = JSON.parse(t); } catch { j = { detail: t }; }
@@ -66,14 +77,15 @@ class GrcBoundary extends React.Component {
 // troca o dado inteiro de uma vez quando o novo fica pronto. Enquanto atualiza, gravar fica
 // travado (refreshing) para ninguém decidir em cima de dado velho.
 const MEM = {};
-function useGrc(path) {
-  const [st, setSt] = useState(() => ({ data: MEM[path] || null, err: null, loading: !MEM[path], refreshing: !!MEM[path] }));
+function useGrc(path0) {
+  const amb = useAmb(), path = path0, key = amb + ":" + path0;
+  const [st, setSt] = useState(() => ({ data: MEM[key] || null, err: null, loading: !MEM[key], refreshing: !!MEM[key] }));
   const timer = React.useRef(null), alive = React.useRef(true);
   const fetchIt = (fresh, tries = 0) => {
     setSt(s => ({ ...s, loading: !s.data, refreshing: !!s.data }));
     grcGet(path + (fresh ? "?fresh=1" : "")).then(data => {
       if (!alive.current) return;
-      MEM[path] = data;
+      MEM[key] = data;
       const pend = !!(data._cache && data._cache.atualizando);
       setSt({ data, err: null, loading: false, refreshing: pend });
       clearTimeout(timer.current);
@@ -81,31 +93,56 @@ function useGrc(path) {
     }).catch(err => alive.current && setSt(s => ({ ...s, err: err.message, loading: false, refreshing: false })));
   };
   useEffect(() => {
-    alive.current = true; fetchIt(false);
+    alive.current = true;
+    setSt({ data: MEM[key] || null, err: null, loading: !MEM[key], refreshing: !!MEM[key] });
+    fetchIt(false);
     const iv = setInterval(() => fetchIt(false), 120000);   // a cada 2 min confere se há dado novo
     return () => { alive.current = false; clearTimeout(timer.current); clearInterval(iv); };
-  }, [path]);
+  }, [key]);
   return [st, () => fetchIt(true)];
 }
 
 const hhmm = s => s ? String(s).slice(11, 16) : "";
-function StatusBar({ st, onReload }) {
-  const [gs] = useGrc("status");
+function StatusBar({ st, onReload, toast }) {
+  const [gs, reloadGs] = useGrc("status");
+  const amb = useAmb();
   const s = gs.data, c = st && st.data && st.data._cache;
   const busy = st && (st.refreshing || st.loading);
+  const zerar = async () => {
+    if (!confirm("Apagar todas as gravações da simulação? O SharePoint não é afetado.")) return;
+    try { const r = await grcPost("simulacao/zerar", {}); toast && toast(`Simulação zerada (${r.apagadas} gravações)`); reloadGs(); onReload && onReload(); }
+    catch (e) { toast ? toast(e.message, "error") : alert(e.message); }
+  };
   return (
-    <div className="alert" style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14, flexWrap: "wrap",
-      background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text-muted)", fontSize: 12.5 }}>
-      <span style={{ width: 9, height: 9, borderRadius: "50%", background: s ? (s.ok ? "var(--success)" : "var(--danger)") : "var(--border-strong)" }} />
-      <strong style={{ color: "var(--text)" }}>SharePoint</strong>
-      <span>{s ? (s.ok ? `site ${s.site}` : (s.error || "indisponível")) : "verificando…"}</span>
-      {s && <span className="badge" style={{ background: s.gravacao ? "var(--warning-soft)" : "var(--surface-alt)" }}>
-        {s.gravacao ? "gravação ligada" : "modo leitura"}</span>}
-      <span style={{ flex: 1 }} />
-      {c && <span title={c.erro_atualizacao || ""}>dados de {hhmm(c.gerado_em)}{c.erro_atualizacao ? " · última atualização falhou" : ""}</span>}
-      {busy && <span className="grc-pulse" style={{ color: "var(--primary)" }}>● atualizando</span>}
-      {onReload && <button className="btn btn-ghost btn-sm" onClick={onReload} disabled={busy}>Recarregar</button>}
-    </div>
+    <>
+      <div className="alert" style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: amb === "sim" ? 0 : 14, flexWrap: "wrap",
+        background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text-muted)", fontSize: 12.5,
+        borderRadius: amb === "sim" ? "10px 10px 0 0" : undefined }}>
+        <div style={{ display: "flex", gap: 3, background: "var(--surface-alt)", padding: 3, borderRadius: 8 }}>
+          {[["prd", "Produção"], ["sim", "Simulação"]].map(([k, l]) =>
+            <button key={k} className={`btn btn-sm ${amb === k ? (k === "sim" ? "btn-warning" : "btn-primary") : "btn-ghost"}`}
+              style={{ border: "none", ...(amb === k && k === "sim" ? { background: "var(--warning)", color: "#fff" } : {}) }}
+              onClick={() => setAmb(k)} title={k === "sim" ? "Lê o PRD e grava numa camada de teste no Databricks" : "SharePoint GovernancaCERC ao vivo"}>{l}</button>)}
+        </div>
+        <span style={{ width: 9, height: 9, borderRadius: "50%", background: s ? (s.ok ? "var(--success)" : "var(--danger)") : "var(--border-strong)" }} />
+        <span>{s ? (s.ok ? `site ${s.site}` : (s.error || "indisponível")) : "verificando…"}</span>
+        {s && <span className="badge" style={{ background: s.gravacao ? "var(--warning-soft)" : "var(--surface-alt)" }}>
+          {s.gravacao ? "gravação ligada" : "modo leitura"}</span>}
+        <span style={{ flex: 1 }} />
+        {c && <span title={c.erro_atualizacao || ""}>dados de {hhmm(c.gerado_em)}{c.erro_atualizacao ? " · última atualização falhou" : ""}</span>}
+        {busy && <span className="grc-pulse" style={{ color: "var(--primary)" }}>● atualizando</span>}
+        {onReload && <button className="btn btn-ghost btn-sm" onClick={onReload} disabled={busy}>Recarregar</button>}
+      </div>
+      {amb === "sim" && <div style={{ display: "flex", gap: 10, alignItems: "center", padding: "7px 13px", marginBottom: 14, fontSize: 12.5,
+        background: "var(--warning-soft)", border: "1px solid var(--warning-b)", borderTop: "none", borderRadius: "0 0 10px 10px", color: "var(--text)" }}>
+        <strong style={{ color: "var(--warning)" }}>SIMULAÇÃO</strong>
+        <span>Os dados vêm do PRD; o que você gravar fica só no teste e não chega ao SharePoint nem dispara fluxo.</span>
+        <span style={{ flex: 1 }} />
+        {s?.simulacao && (s.simulacao.erro ? <span style={{ color: "var(--danger)" }}>{s.simulacao.erro}</span>
+          : <span>{s.simulacao.gravacoes} gravações</span>)}
+        <button className="btn btn-ghost btn-sm" onClick={zerar}>Zerar simulação</button>
+      </div>}
+    </>
   );
 }
 
@@ -242,7 +279,7 @@ const VAZIO_AP = { q: "", visao: "abertos", status: "", cat: "", ras: "", dire: 
 const LBL_AP = { status: "Status", cat: "Categoria", ras: "RAS", dire: "Diretoria", area: "Área", origem: "Origem", crit: "Criticidade",
   ciclo: "Ciclo", aging: "Aging", venc: "Vencimento" };
 
-function PainelApontamentos() {
+function PainelApontamentos({ toast }) {
   const [st, reload] = useGrc("painel");
   const [f, setF] = useState(VAZIO_AP);
   const [sel, setSel] = useState(null);
@@ -270,7 +307,7 @@ function PainelApontamentos() {
   const vencData = ["vencido", ...meses, "depois"].map(k => ({ k, n: by("venc").filter(a => venc(a) === k).length }));
   return (
     <>
-      <StatusBar st={st} onReload={reload} />
+      <StatusBar st={st} onReload={reload} toast={toast} />
       {st.err && <div className="alert alert-warn">{st.err}</div>}
       <div className="kpi-grid">
         <Kpi label="Abertos" val={abertos.length} cls="c-indigo" onClick={() => set("status")("")} active={!f.status} />
@@ -385,7 +422,7 @@ function FilaExtensoes({ toast }) {
   const decisaoAberta = sel && !sel.decisao;
   return (
     <>
-      <StatusBar st={st} onReload={reload} />
+      <StatusBar st={st} onReload={reload} toast={toast} />
       {st.err && <div className="alert alert-warn">{st.err}</div>}
       <div className="kpi-grid">
         {(st.data?.status || []).map((s, i) => <Kpi key={s} label={s} val={cnt(s)} cls={["c-amber", "c-indigo", "c-slate", "c-green", "c-red"][i]}
@@ -470,7 +507,7 @@ const GRAU_COR = { "Baixo": "#16a34a", "Médio": "#f59e0b", "Alto": "#ea580c", "
 const MATRIZ = { "Baixa": ["Baixo", "Baixo", "Médio", "Médio"], "Média": ["Baixo", "Baixo", "Médio", "Alto"],
   "Alta": ["Baixo", "Médio", "Alto", "Crítico"], "Muito Alta": ["Baixo", "Médio", "Alto", "Crítico"] };
 
-function MatrizRiscos() {
+function MatrizRiscos({ toast }) {
   const [st, reload] = useGrc("matriz");
   const [tipo, setTipo] = useState("residual");
   const VZ = { cat: "", grau: "", fonte: "", ctrl: "", aps: "" };
@@ -499,7 +536,7 @@ function MatrizRiscos() {
   const sel = lista || (cel ? { titulo: `${cel[0]} × ${cel[1]}`, itens: conta(cel[0], cel[1]) } : null);
   return (
     <>
-      <StatusBar st={st} onReload={reload} />
+      <StatusBar st={st} onReload={reload} toast={toast} />
       {st.err && <div className="alert alert-warn">{st.err}</div>}
       <div style={{ display: "flex", gap: 10, alignItems: "flex-end", marginBottom: 14, flexWrap: "wrap" }}>
         <div style={{ display: "flex", gap: 4 }}>{[["residual", "Residual"], ["inerente", "Inerente"]].map(([k, l]) =>
@@ -559,9 +596,193 @@ function MatrizRiscos() {
   );
 }
 
+// ── Apontamentos & Planos (3.1, 3.2) ────────────────────────────────────────
+const PESO = { "Baixo": 1, "Baixa": 1, "Médio": 2, "Média": 2, "Alto": 3, "Alta": 3, "Crítico": 4, "Crítica": 4 };
+const GRAU_CRIT = { "Baixo": "Baixa", "Médio": "Média", "Alto": "Alta", "Crítico": "Crítica" };
+const maisGrave = gs => gs.filter(g => PESO[g]).sort((a, b) => PESO[b] - PESO[a])[0];
+const hojeISO = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+
+function validarAp(f, ref, edicao, tinhaRiscos) {
+  const e = [];
+  [["origem", "Origem"], ["titulo", "Título"], ["descricao", "Descrição"], ["criticidade", "Criticidade"], ["diretoria", "Diretoria"], ["area", "Área"]]
+    .forEach(([k, l]) => { if (!String(f[k] || "").trim()) e.push(`${l} é obrigatório`); });
+  if (!edicao && !f.data_abertura) e.push("Data de abertura é obrigatória");
+  const origem = (ref.origens.find(o => o.id === f.origem) || {}).nome;
+  if (!f.riscos.length && !ref.origens_sem_risco.includes(origem)) e.push("Relacione ao menos um risco (só Reguladores e Auditoria Externa dispensam)");
+  if (edicao && tinhaRiscos && !f.riscos.length) e.push("Não é possível remover todos os riscos do apontamento");
+  const g = maisGrave(f.riscos.map(id => (ref.riscos.find(r => r.id === id) || {}).grau_residual));
+  if (f.criticidade && f.criticidade !== "Externo" && g && (PESO[f.criticidade] || 0) > PESO[g])
+    e.push(`Criticidade ${f.criticidade} maior que o grau residual do risco mais grave (${g}). Reavalie o risco ou ajuste a criticidade.`);
+  return { erros: e, grave: g };
+}
+
+function RiscoPicker({ riscos, value, onChange, disabled }) {
+  const [q, setQ] = useState("");
+  const sel = value.map(id => riscos.find(r => r.id === id) || { id, codigo: "#" + id, titulo: "" });
+  const opts = q.length < 1 ? [] : riscos.filter(r => !value.includes(r.id) && norm(`${r.codigo} ${r.titulo} ${r.categoria}`).includes(norm(q))).slice(0, 12);
+  return (
+    <div>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 6 }}>
+        {sel.map(r => <span key={r.id} className="grc-chip" title={r.titulo} onClick={() => !disabled && onChange(value.filter(x => x !== r.id))}>
+          <strong>{r.codigo}</strong><span style={{ color: GRAU_COR[r.grau_residual] || "var(--text-muted)" }}>{r.grau_residual || "—"}</span>{!disabled && " ✕"}</span>)}
+        {!sel.length && <span style={{ fontSize: 12, color: "var(--text-muted)" }}>Nenhum risco relacionado</span>}
+      </div>
+      {!disabled && <div style={{ position: "relative" }}>
+        <input className="filter-input" style={{ width: "100%" }} placeholder="Buscar risco por código, título ou categoria" value={q} onChange={e => setQ(e.target.value)} />
+        {opts.length > 0 && <div style={{ position: "absolute", zIndex: 5, left: 0, right: 0, background: "var(--surface)", border: "1px solid var(--border)",
+          borderRadius: 8, boxShadow: "0 8px 24px rgba(0,0,0,.12)", maxHeight: 260, overflow: "auto" }}>
+          {opts.map(r => <div key={r.id} className="grc-br" style={{ gridTemplateColumns: "70px 1fr 60px" }} onClick={() => { onChange([...value, r.id]); setQ(""); }}>
+            <span className="cell-mono">{r.codigo}</span><span className="l" title={r.titulo}>{r.titulo}</span>
+            <span style={{ color: GRAU_COR[r.grau_residual] || "var(--text-muted)", fontSize: 11, textAlign: "right" }}>{r.grau_residual}</span></div>)}
+        </div>}
+      </div>}
+    </div>
+  );
+}
+
+function Campo({ label, children, span, dica }) {
+  return (
+    <div style={{ gridColumn: span ? "1 / -1" : undefined, display: "flex", flexDirection: "column", gap: 4 }}>
+      <span style={{ fontSize: 11, color: "var(--text-muted)", fontFamily: "var(--mono)", textTransform: "uppercase" }}>{label}</span>
+      {children}
+      {dica && <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{dica}</span>}
+    </div>
+  );
+}
+
+function FormApontamento({ ap, rf: ref, gravacao, onClose, onSaved, toast }) {
+  const edicao = !!ap;
+  const ini = edicao ? { titulo: ap.titulo_completo || "", descricao: ap.descricao_completa || "", origem: ap.origem_id || "", criticidade: ap.criticidade || "",
+    diretoria: ap.dire_id || "", area: ap.area_id || "", top5: ap.top5 || "", riscos: ap.risco_ids || [], data_abertura: ap.abertura }
+    : { titulo: "", descricao: "", origem: "", criticidade: "", diretoria: "", area: "", top5: "", riscos: [], data_abertura: hojeISO() };
+  const [f, setF] = useState(ini);
+  const [saving, setSaving] = useState(false);
+  const set = k => v => setF(p => ({ ...p, [k]: v }));
+  const { erros, grave } = validarAp(f, ref, edicao, edicao && (ap.risco_ids || []).length > 0);
+  const mudou = JSON.stringify({ ...f, riscos: [...f.riscos].sort() }) !== JSON.stringify({ ...ini, riscos: [...ini.riscos].sort() });
+  const sugerida = GRAU_CRIT[grave];
+  const prazo = f.data_abertura ? new Date(new Date(f.data_abertura + "T12:00:00").getTime() + 30 * 864e5).toISOString().slice(0, 10) : null;
+  async function salvar() {
+    setSaving(true);
+    try {
+      const r = await grcPost(edicao ? `apontamentos/${ap.item_id}` : "apontamentos", { ...f, etag: edicao ? ap.etag : null });
+      toast && toast(`${r.id} ${edicao ? "atualizado" : "criado"}${AMB === "sim" ? " na simulação" : ""} ✓${r.aviso ? " · " + r.aviso : ""}`);
+      onSaved(r);
+    } catch (e) { toast ? toast(e.message, "error") : alert(e.message); }
+    finally { setSaving(false); }
+  };
+  const sel = (k, opts, ph) => <select className="sel-filter" style={{ width: "100%" }} value={f[k]} disabled={!gravacao} onChange={e => set(k)(e.target.value)}>
+    <option value="">{ph || "Selecione"}</option>{opts.map(o => typeof o === "string" ? <option key={o} value={o}>{o}</option> : <option key={o.id} value={o.id}>{o.nome}</option>)}</select>;
+  return (
+    <Modal title={edicao ? `Editar ${ap.id}` : "Novo apontamento"} sub={edicao ? `${ap.origem} · aberto em ${fmtD(ap.abertura)}` : (AMB === "sim" ? "Simulação: grava só no teste" : "Produção")} onClose={onClose}
+      foot={<>
+        {!gravacao ? <span style={{ fontSize: 12, color: "var(--text-muted)", marginRight: "auto" }}>Produção está em modo leitura. Troque para Simulação para testar a gravação.</span>
+          : erros.length > 0 && mudou ? <span style={{ fontSize: 12, color: "var(--danger)", marginRight: "auto" }}>{erros[0]}{erros.length > 1 ? ` (+${erros.length - 1})` : ""}</span>
+          : <span style={{ marginRight: "auto" }} />}
+        <button className="btn btn-ghost" onClick={onClose}>Cancelar</button>
+        <button className="btn btn-primary" disabled={!gravacao || saving || !mudou || erros.length > 0} onClick={salvar}>{saving ? "Salvando…" : edicao ? "Salvar alterações" : "Criar apontamento"}</button>
+      </>}>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+        <Campo label="Título *" span><textarea className="field-textarea" disabled={!gravacao} value={f.titulo} onChange={e => set("titulo")(e.target.value)} style={{ width: "100%", minHeight: 48 }} /></Campo>
+        <Campo label="Descrição *" span><textarea className="field-textarea" disabled={!gravacao} value={f.descricao} onChange={e => set("descricao")(e.target.value)} style={{ width: "100%", minHeight: 90 }} /></Campo>
+        <Campo label="Origem *">{sel("origem", ref.origens)}</Campo>
+        <Campo label="Criticidade *" dica={sugerida ? <>Sugerida pelo risco mais grave ({grave}): <a href="#" onClick={e => { e.preventDefault(); gravacao && set("criticidade")(sugerida); }}>{sugerida}</a></> : null}>
+          {sel("criticidade", ref.criticidades)}</Campo>
+        <Campo label="Diretoria *">{sel("diretoria", ref.diretorias)}</Campo>
+        <Campo label="Área *">{sel("area", ref.areas)}</Campo>
+        <Campo label="Data de abertura *" dica={edicao ? "Abertura e prazo não se editam (R1.4)." : `Prazo de implementação = abertura + 30 dias: ${fmtD(prazo)}. Ciclo ${(f.data_abertura || "").slice(0, 4)}.`}>
+          <input type="date" className="filter-input" disabled={edicao || !gravacao} value={f.data_abertura || ""} onChange={e => set("data_abertura")(e.target.value)} /></Campo>
+        <Campo label="Top 5 risk">{sel("top5", ref.top5, "—")}</Campo>
+        <Campo label={`Riscos relacionados ${ref.origens_sem_risco.includes((ref.origens.find(o => o.id === f.origem) || {}).nome) ? "(opcional para esta origem)" : "*"}`} span>
+          <RiscoPicker riscos={ref.riscos} value={f.riscos} onChange={set("riscos")} disabled={!gravacao} /></Campo>
+      </div>
+      {mudou && erros.length > 0 && <div className="alert alert-warn" style={{ marginTop: 12, fontSize: 12.5 }}>{erros.map(e => <div key={e}>• {e}</div>)}</div>}
+    </Modal>
+  );
+}
+
+function ApontamentosPlanos({ toast }) {
+  const [st, reload] = useGrc("painel");
+  const [rs, reloadRef] = useGrc("apontamentos/referencias");
+  const [gs] = useGrc("status");
+  const amb = useAmb();
+  const [f, setF] = useState({ q: "", origem: "", crit: "", area: "", fech: "Em aberto" });
+  const [det, setDet] = useState(null);
+  const [form, setForm] = useState(null);   // null | "novo" | apontamento
+  const A = st.data?.apontamentos || [];
+  const ref = rs.data;
+  const set = k => v => setF(p => ({ ...p, [k]: v }));
+  const gravacao = !!gs.data?.gravacao && !st.refreshing && !st.loading;
+  const rows = A.filter(a => (!f.origem || a.origem === f.origem) && (!f.crit || a.criticidade === f.crit) && (!f.area || a.area === f.area) &&
+    (!f.fech || (f.fech === "Em aberto" ? !a.fechamento : !!a.fechamento)) &&
+    (!f.q || norm(`${a.id} ${a.titulo} ${(a.riscos || []).join(" ")}`).includes(norm(f.q))));
+  const sitPlano = p => p.status === "Cancelado" ? "Cancelado" : p.fechamento ? fmtD(p.fechamento) : "Em aberto";
+  const riscosDe = a => (a.risco_ids || []).map(id => (ref?.riscos || []).find(r => r.id === id)).filter(Boolean);
+  const atual = det && (A.find(a => a.item_id === det) || null);
+  return (
+    <>
+      <StatusBar st={st} onReload={() => { reload(); reloadRef(); }} toast={toast} />
+      {st.err && <div className="alert alert-warn">{st.err}</div>}
+      <div className="table-card">
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", padding: 12 }}>
+          <input className="filter-input" style={{ minWidth: 240 }} placeholder="Buscar ID, título, risco" value={f.q} onChange={e => set("q")(e.target.value)} />
+          <Sel label="Origem" value={f.origem} onChange={set("origem")} options={uniq(A.map(a => a.origem))} />
+          <Sel label="Criticidade" value={f.crit} onChange={set("crit")} options={uniq(A.map(a => a.criticidade))} />
+          <Sel label="Área" value={f.area} onChange={set("area")} options={uniq(A.map(a => a.area))} />
+          <Sel label="Fechamento" value={f.fech} onChange={set("fech")} options={["Em aberto", "Fechado"]} />
+          <span style={{ flex: 1 }} />
+          <button className="btn btn-primary btn-sm" disabled={!gravacao || !ref} title={!gs.data?.gravacao ? "Produção em modo leitura: use Simulação" : ""}
+            onClick={() => setForm("novo")}>+ Novo apontamento</button>
+        </div>
+        {st.loading && !st.data ? <div className="loading" style={{ padding: 30 }}><div className="spinner" /></div> : (
+          <div style={{ overflow: "auto", maxHeight: "66vh" }}>
+            <table className="grc-t">
+              <thead className="sticky"><tr><th>ID</th><th>Título</th><th>Origem</th><th>Crit.</th><th>Área</th><th>Abertura</th><th>Fechamento</th><th>Riscos</th><th>Planos</th></tr></thead>
+              <tbody>{rows.map(a => (
+                <tr key={a.item_id} onClick={() => setDet(a.item_id)} style={{ cursor: "pointer", background: a.sim ? "var(--warning-soft)" : undefined }}>
+                  <td className="cell-mono">{a.id || "—"}{a.sim && <span className="badge" style={{ marginLeft: 6, fontSize: 10 }}>sim</span>}</td>
+                  <td className="w"><div className="cell-name clip" title={a.titulo}>{a.titulo}</div></td>
+                  <td>{a.origem}</td><td>{a.criticidade}</td><td>{a.area}</td>
+                  <td className="cell-mono">{fmtD(a.abertura)}</td><td className="cell-mono">{a.fechamento ? fmtD(a.fechamento) : "Em aberto"}</td>
+                  <td className="cell-mono" style={{ fontSize: 11.5 }}>{(a.riscos || []).join(", ") || "—"}</td>
+                  <td className="cell-mono">{a.planos.length}</td>
+                </tr>))}
+                {!rows.length && <tr><td colSpan={9} style={{ textAlign: "center", padding: 24, color: "var(--text-muted)" }}>Nenhum apontamento com esses filtros</td></tr>}
+              </tbody>
+            </table>
+          </div>)}
+        <div style={{ padding: "8px 13px", fontSize: 11, color: "var(--text-muted)", borderTop: "1px solid var(--border)" }}>
+          {rows.length} de {A.length} · APONTAMENTOS_DE_RISCOS {amb === "sim" ? "(PRD + simulação)" : "ao vivo"} · regras do PRD_FERRAMENTA_GRC_CRUD</div>
+      </div>
+      {atual && !form && <Modal title={`${atual.id} · ${atual.titulo}`} sub={`${atual.origem} · ${atual.criticidade} · ${atual.area} · ${atual.diretoria}`} onClose={() => setDet(null)}
+        foot={<><span style={{ marginRight: "auto", fontSize: 12, color: "var(--text-muted)" }}>Planos são criados pelo Cadastro de PA (fluxo F1) e aparecem aqui só para leitura.</span>
+          <button className="btn btn-ghost" onClick={() => setDet(null)}>Fechar</button>
+          <button className="btn btn-primary" disabled={!gravacao || !ref} onClick={() => setForm(atual)}>Editar</button></>}>
+        <KV items={[["Abertura", fmtD(atual.abertura)], ["Prazo", fmtD(atual.prazo)], ["Ciclo", atual.ciclo], ["Fechamento", atual.fechamento ? fmtD(atual.fechamento) : "Em aberto"],
+          ["Top 5 risk", atual.top5], ["Responsável", atual.responsavel], ["Status (PBI)", <StBadge s={atual.status} />], ["RAS", atual.ras]]} />
+        <div style={{ margin: "14px 0 6px", fontWeight: 600 }}>Descrição</div>
+        <div style={{ fontSize: 13, whiteSpace: "pre-wrap", color: "var(--text-muted)" }}>{atual.descricao_completa || "—"}</div>
+        <div style={{ margin: "14px 0 6px", fontWeight: 600 }}>Riscos relacionados ({(atual.risco_ids || []).length})</div>
+        <table className="grc-t"><thead><tr><th>Risco</th><th>Título</th><th>Categoria</th><th>Grau residual vigente</th></tr></thead>
+          <tbody>{riscosDe(atual).map(r => <tr key={r.id}><td className="cell-mono">{r.codigo}</td><td className="w">{r.titulo}</td><td>{r.categoria}</td>
+            <td><span style={{ color: GRAU_COR[r.grau_residual] || "inherit", fontWeight: 600 }}>{r.grau_residual || "—"}</span></td></tr>)}
+            {!(atual.risco_ids || []).length && <tr><td colSpan={4} style={{ color: "var(--text-muted)" }}>Sem risco relacionado</td></tr>}</tbody></table>
+        <div style={{ margin: "14px 0 6px", fontWeight: 600 }}>Planos de ação ({atual.planos.length})</div>
+        <table className="grc-t"><thead><tr><th>Plano</th><th>Descrição</th><th>Área</th><th>Prazo vigente</th><th>Situação</th><th>Repactuações</th></tr></thead>
+          <tbody>{atual.planos.map(p => <tr key={p.id}><td className="cell-mono">{p.id}</td><td className="w"><div className="clip" title={p.descricao}>{p.descricao}</div></td>
+            <td>{p.area}</td><td className="cell-mono">{fmtD(p.novo_prazo || p.prazo)}</td><td>{sitPlano(p)}</td><td className="cell-mono">{p.repactuacoes}</td></tr>)}
+            {!atual.planos.length && <tr><td colSpan={6} style={{ color: "var(--text-muted)" }}>Sem plano de ação</td></tr>}</tbody></table>
+      </Modal>}
+      {form && ref && <FormApontamento ap={form === "novo" ? null : form} rf={ref} gravacao={gravacao} toast={toast}
+        onClose={() => setForm(null)} onSaved={r => { setForm(null); setDet(r.item_id); reload(); }} />}
+    </>
+  );
+}
+
 const wrap = C => props => <GrcBoundary><C {...props} /></GrcBoundary>;
 window.GrcPages = {
   painel: { label: "Painel de Apontamentos", titulo: "Painel de Apontamentos", icon: "chart", C: wrap(PainelApontamentos) },
+  apontamentos: { label: "Apontamentos & Planos", titulo: "Apontamentos & Planos", icon: "flag", C: wrap(ApontamentosPlanos) },
   extensoes: { label: "Pedidos de Prazo", titulo: "Fila de Pedidos de Prazo", icon: "check", C: wrap(FilaExtensoes) },
   matriz: { label: "Matriz de Riscos", titulo: "Matriz de Riscos", icon: "grid", C: wrap(MatrizRiscos) },
 };

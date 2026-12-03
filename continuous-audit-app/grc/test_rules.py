@@ -114,3 +114,18 @@ def test_pode_decidir():
     assert not r.pode_decidir("ana@cerc.com", "Auditoria Interna", "x@cerc.inf.br", "ana@cerc.inf.br")
     assert r.pode_decidir("cesar.cruz@cerc.com", "Auditoria Interna", "x@cerc.inf.br", "ana@cerc.inf.br")
     assert not r.pode_decidir("", "Self Identified", None, None)
+
+
+def test_apontamento_crud():
+    v = r.validar_apontamento
+    ok = {"origem": "1", "titulo": "t", "descricao": "d", "criticidade": "Média", "data_abertura": "2026-12-01",
+          "diretoria": "1", "area": "1", "riscos": ["5"]}
+    assert v(ok, ["Médio"], "Riscos e Controles Internos") == []
+    assert any("risco" in e for e in v({**ok, "riscos": []}, [], "Auditoria Interna"))
+    assert v({**ok, "riscos": [], "criticidade": "Alta"}, [], "Reguladores") == []
+    assert any("maior que o grau" in e for e in v({**ok, "criticidade": "Alta"}, ["Médio"], "Auditoria Interna"))
+    assert v({**ok, "criticidade": "Externo"}, ["Baixo"], "Auditoria Interna") == []
+    assert v({**ok, "criticidade": "Alta"}, ["Baixo", "Alto"], "Auditoria Interna") == []   # risco mais grave
+    assert any("remover todos" in e for e in v({**ok, "riscos": []}, [], "Reguladores", tinha_riscos=True, edicao=True))
+    assert r.criticidade_sugerida(["Baixo", "Alto", "Médio"]) == "Alta"
+    assert r.id_apontamento(453) == "GRCAP-1453"

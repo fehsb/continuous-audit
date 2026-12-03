@@ -13,29 +13,60 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from . import cache, rules, service, sharepoint as sp
+from . import apontamentos, cache, rules, service, sim, sharepoint as sp
 
 router = APIRouter(prefix="/api/grc")
 WRITE_ENABLED = os.getenv("GRC_WRITE_ENABLED", "0") == "1"
+
+
+AMBIENTES = ("prd", "sim")
 
 
 def _email(x_forwarded_email: Optional[str]) -> str:
     return x_forwarded_email or os.getenv("DEV_EMAIL", "dev@local")
 
 
-def _wrap(fn, *a):
+def _amb(amb: Optional[str]) -> str:
+    if (amb or "prd") not in AMBIENTES:
+        raise HTTPException(400, "Ambiente inválido")
+    return amb or "prd"
+
+
+def _pode_gravar(amb: str) -> None:
+    if amb == "prd" and not WRITE_ENABLED:
+        raise HTTPException(423, "Gravação desligada em Produção: use o modo Simulação para testar.")
+
+
+def _wrap(amb, user, fn, *a):
+    """Roda fn no ambiente pedido (dentro da thread) e traduz os erros do Graph."""
+    t1, t2 = sp.MODO.set(amb), sp.USUARIO.set(user or "")
     try:
         return fn(*a)
     except sp.NotConfigured as e:
         raise HTTPException(503, str(e))
+    except sp.ConflictError as e:
+        raise HTTPException(409, str(e))
+    except apontamentos.Invalido as e:
+        raise HTTPException(400, "; ".join(e.erros))
     except sp.GraphError as e:
         raise HTTPException(502, f"SharePoint respondeu {e.status}: {str(e)[:300]}")
+    finally:
+        sp.MODO.reset(t1)
+        sp.USUARIO.reset(t2)
 
 
 @router.get("/status")
-async def grc_status():
+async def grc_status(amb: Optional[str] = None):
+    amb = _amb(amb)
     st = await run_in_threadpool(sp.status)
-    st["gravacao"] = WRITE_ENABLED
+    st["gravacao"] = WRITE_ENABLED or amb == "sim"
+    st["gravacao_prd"] = WRITE_ENABLED
+    st["amb"] = amb
+    if amb == "sim":
+        try:
+            st["simulacao"] = await run_in_threadpool(sim.resumo)
+        except Exception as e:  # noqa: BLE001
+            st["simulacao"] = {"erro": f"{type(e).__name__}: {str(e)[:200]}"}
     return st
 
 
@@ -43,7 +74,7 @@ def _fila():
     return service.fila_extensoes("")
 
 
-cache.warm({"painel": service.painel, "matriz": service.matriz, "extensoes": _fila})
+cache.warm({"prd:painel": service.painel, "prd:matriz": service.matriz, "prd:extensoes": _fila})
 
 
 def _fresh_sp():
@@ -51,26 +82,86 @@ def _fresh_sp():
         sp.invalidate(l)
 
 
-def _cached(key, fn, fresh):
+def _cached(amb, key, fn, fresh):
     if fresh:
         _fresh_sp()
-    return cache.get(key, fn, fresh)
+    return cache.get(f"{amb}:{key}", fn, fresh)
+
+
+def _ler(amb, key, fn, fresh):
+    return run_in_threadpool(_wrap, amb, "", _cached, amb, key, fn, fresh)
 
 
 @router.get("/painel")
-async def grc_painel(fresh: bool = False):
-    return await run_in_threadpool(_wrap, _cached, "painel", service.painel, fresh)
+async def grc_painel(fresh: bool = False, amb: Optional[str] = None):
+    amb = _amb(amb)
+    return await _ler(amb, "painel", service.painel, fresh)
 
 
 @router.get("/extensoes")
-async def grc_extensoes(fresh: bool = False, x_forwarded_email: Optional[str] = Header(None)):
-    fila = await run_in_threadpool(_wrap, _cached, "extensoes", _fila, fresh)
+async def grc_extensoes(fresh: bool = False, amb: Optional[str] = None, x_forwarded_email: Optional[str] = Header(None)):
+    amb = _amb(amb)
+    fila = await _ler(amb, "extensoes", _fila, fresh)
     return service.com_permissao(fila, _email(x_forwarded_email))
 
 
 @router.get("/matriz")
-async def grc_matriz(fresh: bool = False):
-    return await run_in_threadpool(_wrap, _cached, "matriz", service.matriz, fresh)
+async def grc_matriz(fresh: bool = False, amb: Optional[str] = None):
+    amb = _amb(amb)
+    return await _ler(amb, "matriz", service.matriz, fresh)
+
+
+@router.get("/apontamentos/referencias")
+async def grc_ap_ref(amb: Optional[str] = None):
+    amb = _amb(amb)
+    return await _ler(amb, "apref", apontamentos.referencias, False)
+
+
+class ApontamentoIn(BaseModel):
+    etag: Optional[str] = None
+    titulo: str = ""
+    descricao: str = ""
+    origem: Optional[str] = None
+    criticidade: Optional[str] = None
+    data_abertura: Optional[str] = None
+    diretoria: Optional[str] = None
+    area: Optional[str] = None
+    top5: Optional[str] = None
+    riscos: list = []
+
+
+def _salvar_ap(item_id, body: ApontamentoIn, user, amb):
+    r = apontamentos.salvar(item_id, body.model_dump(), body.etag)
+    antes, depois = r.pop("antes"), r.pop("depois")
+    aviso = _audit(user, service.L_APONT, r["item_id"], antes, depois) if amb == "prd" else None
+    cache.invalidate(f"{amb}:painel", f"{amb}:extensoes", f"{amb}:matriz")
+    return {**r, "aviso": aviso}
+
+
+@router.post("/apontamentos")
+async def grc_ap_criar(body: ApontamentoIn, amb: Optional[str] = None, x_forwarded_email: Optional[str] = Header(None)):
+    amb = _amb(amb)
+    _pode_gravar(amb)
+    u = _email(x_forwarded_email)
+    return await run_in_threadpool(_wrap, amb, u, _salvar_ap, None, body, u, amb)
+
+
+@router.post("/apontamentos/{item_id}")
+async def grc_ap_editar(item_id: str, body: ApontamentoIn, amb: Optional[str] = None, x_forwarded_email: Optional[str] = Header(None)):
+    amb = _amb(amb)
+    _pode_gravar(amb)
+    if not body.etag:
+        raise HTTPException(400, "eTag obrigatório na edição")
+    u = _email(x_forwarded_email)
+    return await run_in_threadpool(_wrap, amb, u, _salvar_ap, item_id, body, u, amb)
+
+
+@router.post("/simulacao/zerar")
+async def grc_sim_zerar(x_forwarded_email: Optional[str] = Header(None)):
+    n = await run_in_threadpool(sim.reset)
+    for k in ("painel", "extensoes", "matriz", "apref"):
+        cache.invalidate(f"sim:{k}")
+    return {"ok": True, "apagadas": n}
 
 
 class DecisaoIn(BaseModel):
@@ -123,10 +214,11 @@ def _decidir(item_id: str, body: DecisaoIn, user: str) -> dict:
         raise HTTPException(400, "Nada para gravar")
     antes = {k: ped.get(k) for k in ("viabilidade", "recomendacao", "decisao", "comentario")}
     sp.update_item(service.L_REQ, item_id, campos, body.etag)
-    aviso = _audit(user, service.L_REQ, item_id, antes, campos)
+    sim_ = sp.MODO.get() == "sim"
+    aviso = None if sim_ else _audit(user, service.L_REQ, item_id, antes, campos)
     if campos.get("AprovacaoGestor") == "Solicitação Aprovada":            # R6.6
         aviso = _criar_extensao(item_id, user) or aviso
-    cache.invalidate("painel", "extensoes")
+    cache.invalidate(f"{sp.MODO.get()}:painel", f"{sp.MODO.get()}:extensoes")
     return {"ok": True, "aviso": aviso}
 
 
@@ -144,11 +236,12 @@ def _criar_extensao(item_id: str, user: str) -> Optional[str]:
     if service._lk(ap, "Diretoria_responsavel_pelo_apont"):
         campos["DIRETORIA_RESPONSAVELLookupId"] = int(service._lk(ap, "Diretoria_responsavel_pelo_apont"))
     r = sp.create_item(service.L_EXT, campos)
-    return _audit(user, service.L_EXT, r.get("id"), {}, campos)
+    return None if sp.MODO.get() == "sim" else _audit(user, service.L_EXT, r.get("id"), {}, campos)
 
 
 @router.post("/extensoes/{item_id}/decisao")
-async def grc_decisao(item_id: str, body: DecisaoIn, x_forwarded_email: Optional[str] = Header(None)):
-    if not WRITE_ENABLED:
-        raise HTTPException(423, "Gravação desligada: a ferramenta está em modo leitura até a virada do GESTAO (fase F3).")
-    return await run_in_threadpool(_wrap, _decidir, item_id, body, _email(x_forwarded_email))
+async def grc_decisao(item_id: str, body: DecisaoIn, amb: Optional[str] = None, x_forwarded_email: Optional[str] = Header(None)):
+    amb = _amb(amb)
+    _pode_gravar(amb)
+    u = _email(x_forwarded_email)
+    return await run_in_threadpool(_wrap, amb, u, _decidir, item_id, body, u)
