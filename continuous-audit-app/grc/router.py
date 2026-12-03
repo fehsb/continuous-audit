@@ -13,7 +13,7 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from . import rules, service, sharepoint as sp
+from . import cache, rules, service, sharepoint as sp
 
 router = APIRouter(prefix="/api/grc")
 WRITE_ENABLED = os.getenv("GRC_WRITE_ENABLED", "0") == "1"
@@ -39,19 +39,38 @@ async def grc_status():
     return st
 
 
+def _fila():
+    return service.fila_extensoes("")
+
+
+cache.warm({"painel": service.painel, "matriz": service.matriz, "extensoes": _fila})
+
+
+def _fresh_sp():
+    for l in service.LISTAS_TELAS:
+        sp.invalidate(l)
+
+
+def _cached(key, fn, fresh):
+    if fresh:
+        _fresh_sp()
+    return cache.get(key, fn, fresh)
+
+
 @router.get("/painel")
-async def grc_painel():
-    return await run_in_threadpool(_wrap, service.painel)
+async def grc_painel(fresh: bool = False):
+    return await run_in_threadpool(_wrap, _cached, "painel", service.painel, fresh)
 
 
 @router.get("/extensoes")
-async def grc_extensoes(x_forwarded_email: Optional[str] = Header(None)):
-    return await run_in_threadpool(_wrap, service.fila_extensoes, _email(x_forwarded_email))
+async def grc_extensoes(fresh: bool = False, x_forwarded_email: Optional[str] = Header(None)):
+    fila = await run_in_threadpool(_wrap, _cached, "extensoes", _fila, fresh)
+    return service.com_permissao(fila, _email(x_forwarded_email))
 
 
 @router.get("/matriz")
-async def grc_matriz():
-    return await run_in_threadpool(_wrap, service.matriz)
+async def grc_matriz(fresh: bool = False):
+    return await run_in_threadpool(_wrap, _cached, "matriz", service.matriz, fresh)
 
 
 class DecisaoIn(BaseModel):
@@ -107,6 +126,7 @@ def _decidir(item_id: str, body: DecisaoIn, user: str) -> dict:
     aviso = _audit(user, service.L_REQ, item_id, antes, campos)
     if campos.get("AprovacaoGestor") == "Solicitação Aprovada":            # R6.6
         aviso = _criar_extensao(item_id, user) or aviso
+    cache.invalidate("painel", "extensoes")
     return {"ok": True, "aviso": aviso}
 
 

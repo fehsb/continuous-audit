@@ -80,6 +80,27 @@ def test_ras():
     assert r.status_ras(ab, date(2030, 1, 1), None)["status"] == "Sem limite RAS"
 
 
+def test_ras_painel_pbi():
+    ab, h = date(2026, 1, 1), date(2026, 12, 3)
+    f = r.status_ras_painel
+    # sem limite vem antes de "tem plano": Externo, vazio, Baixa sem Conformidade
+    assert f(ab, "Externo", False, False, None, 50, None, h)["status"] == r.RAS_DENTRO
+    assert f(ab, "Baixa", False, True, None, 50, None, h)["status"] == r.RAS_DENTRO
+    # sem plano: 30 dias da abertura
+    assert f(date(2026, 11, 10), "Alta", False, False, None, 0, None, h)["status"] == r.RAS_DENTRO
+    assert f(ab, "Alta", False, False, None, 0, None, h)["status"] == r.RAS_SEM_PLANO
+    # dentro do limite pela data de referência (não pelo prazo vigente)
+    assert f(date(2026, 8, 1), "Alta", False, True, None, 5, None, h)["status"] == r.RAS_DENTRO
+    # passou do limite: em atraso → Acima, mesmo com aprovação
+    assert f(ab, "Alta", False, True, None, 3, "COAUD", h)["status"] == r.RAS_ACIMA
+    # passou do limite, sem atraso: com aprovação → prazo estendido; sem → Acima
+    assert f(ab, "Média", False, True, None, -10, "Líder de GRC", h)["status"] == "Dentro do Prazo estendido (aprovação Líder de GRC)"
+    assert f(ab, "Média", False, True, None, -10, None, h)["status"] == r.RAS_ACIMA
+    # concluído: referência é o fechamento
+    assert f(ab, "Alta", False, True, date(2026, 6, 1), 0, None, h)["status"] == r.RAS_DENTRO
+    assert f(None, "Alta", False, True, None, 0, None, h)["status"] is None
+
+
 def test_status_pedido():
     assert r.status_pedido({"Aprovador": "Auto Aprovado"}) == "Aprovado"
     assert r.status_pedido({"Aprovador": "Líder de GRC", "AprovacaoGestor": "Solicitação Recusada"}) == "Reprovado"

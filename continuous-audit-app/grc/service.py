@@ -15,6 +15,18 @@ L_CONTROLES = "CONTROLES"
 L_AREAS = "AREAS"
 L_DIRET = "DIRETORIAS"
 L_ORIGEM = "ORIGEM"
+LISTAS_TELAS = ("APONTAMENTOS_DE_RISCOS", "PLANOS_DE_ACAO", "EXTENSAO_PRAZOS", "REQUISICAO_DE_PRAZOS",
+                "RISCOS", "ASSESSMENTS", "CONTROLES", "AREAS", "DIRETORIAS", "ORIGEM")
+
+
+def _prefetch(*names) -> None:
+    """Busca as listas em paralelo (o Graph responde uma por vez; em série dava ~12 s)."""
+    from concurrent.futures import ThreadPoolExecutor
+    sp.site_id()
+    for n in names:
+        sp.list_id(n)
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        list(ex.map(sp.items, names))
 
 
 def hoje() -> date:
@@ -50,6 +62,7 @@ def referencias() -> dict:
 
 
 def _base():
+    _prefetch(L_AREAS, L_DIRET, L_ORIGEM, L_APONT, L_PLANOS, L_EXT, L_REQ, L_RISCOS)
     ref = referencias()
     aponts = sp.items(L_APONT)
     planos = sp.items(L_PLANOS)
@@ -97,7 +110,7 @@ def painel() -> dict:
     aprov_por_ap = {}
     for r in sorted(reqs, key=lambda r: r.get("Created") or ""):
         ap = _lk(r, "Apontamento_ID")
-        if ap and r.get("AprovacaoGestor") == "Solicitação Aprovada" and (r.get("Aprovador") or "") != "Auto Aprovado":
+        if ap and r.get("AprovacaoGestor") == "Solicitação Aprovada" and (r.get("Aprovador") or "") in rules.APROVADORES_RAS:
             aprov_por_ap[ap] = r.get("Aprovador")
 
     out = []
@@ -117,9 +130,11 @@ def painel() -> dict:
         st = rules.status_apontamento(a, pls, max(nps) if nps else None, h)
         rids = _multi(a, "RISCOS_RELACIONADOS")
         conform = any((riscos.get(r) or {}).get("CATEGORIA_RISCO_R0") == "Conformidade" for r in rids)
-        lim = rules.ras_dias(a.get("Criticidade"), st["tem_plano"], conform)
         abertura = rules.to_date(a.get("Data_Abertura"))
-        ras = rules.status_ras(abertura, st["prazo_vigente"], lim, aprov_por_ap.get(aid))
+        fech_bruto = rules.to_date(a.get("Data_Fechamento"))
+        ras = rules.status_ras_painel(
+            abertura, a.get("Criticidade"), conform, bool(planos_por_ap.get(aid)),
+            fech_bruto if st["status"] == "Concluído" else None, st["dias_atraso"], aprov_por_ap.get(aid), h)
         area = ref["areas"].get(_lk(a, "Area_apontamento") or "", {})
         dire = ref["diretorias"].get(_lk(a, "Diretoria_responsavel_pelo_apont") or "", {})
         out.append({
@@ -184,14 +199,23 @@ def fila_extensoes(user_email: str) -> dict:
             "viabilidade": r.get("ViabilidadenoPrazo"), "recomendacao": r.get("Recomendacao"),
             "aprovador": r.get("Aprovador"), "decisao": r.get("AprovacaoGestor"),
             "comentario": r.get("ComentarioGestor"), "criado": r.get("Created"),
-            "pode_decidir": rules.pode_decidir(user_email, origem, resp_aud, resp_ris),
+            "pode_decidir": rules.pode_decidir(user_email, origem, resp_aud, resp_ris) if user_email else False,
         })
     out.sort(key=lambda x: x["criado"] or "", reverse=True)
-    return {"hoje": h.isoformat(), "site": sp.SITE_PATH, "pedidos": out, "status": rules.STATUS_PEDIDO}
+    return {"hoje": h.isoformat(), "site": sp.SITE_PATH, "pedidos": out, "status": rules.STATUS_PEDIDO,
+            "resp_auditoria": resp_aud, "resp_riscos": resp_ris}
+
+
+def com_permissao(fila: dict, user_email: str) -> dict:
+    """A fila em cache é a mesma para todos; o 'pode decidir' é calculado por usuário."""
+    ra, rr = fila.get("resp_auditoria"), fila.get("resp_riscos")
+    peds = [{**p, "pode_decidir": rules.pode_decidir(user_email, p["origem"], ra, rr)} for p in fila["pedidos"]]
+    return {**fila, "pedidos": peds}
 
 
 # ── Matriz de riscos (3.9) ──────────────────────────────────────────────────
 def matriz() -> dict:
+    _prefetch(L_RISCOS, L_ASSESS, L_CONTROLES, L_APONT)
     riscos = sp.items(L_RISCOS)
     assess = sp.items(L_ASSESS)
     controles = sp.items(L_CONTROLES)

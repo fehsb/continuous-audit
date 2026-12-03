@@ -177,6 +177,44 @@ def status_ras(abertura: Optional[date], prazo_vigente: Optional[date], limite_d
     return {"status": "Dentro da RAS", "limite": limite}
 
 
+# ── Status RAS do painel: réplica do Status_RAS_Completo do dataset PBI 861dbd6b ─
+RAS_DENTRO = "Dentro dos limites da RAS"
+RAS_ACIMA = "Acima dos limites da RAS"
+RAS_SEM_PLANO = "Plano de ação em atraso"
+RAS_DIAS_PBI = {"Crítica": 30, "Alta": 180, "Média": 270, "Baixa": 300}
+APROVADORES_RAS = ("COAUD", "CORI", "Líder de Auditoria", "Líder de GRC")
+
+
+def status_ras_painel(abertura: Optional[date], criticidade: Optional[str], conformidade: bool,
+                      tem_plano: bool, concluido_em: Optional[date], dias_atraso: Optional[int],
+                      aprovador: Optional[str], hoje_: date) -> dict:
+    """Igual ao PBI: compara a data de referência (hoje, ou o fechamento) com abertura + dias
+    da criticidade; acima do limite só conta como 'Acima' se o apontamento está em atraso ou
+    não tem extensão aprovada por COAUD/CORI/Líder. Sem limite (Externo, vazio, Baixa sem
+    Conformidade) é sempre 'Dentro'."""
+    if not abertura:
+        return {"status": None, "limite": None}
+    c = (criticidade or "").strip()
+    sem_limite = not c or c == "Externo" or (c == "Baixa" and not conformidade)
+    ref = concluido_em or hoje_
+    if sem_limite:
+        return {"status": RAS_DENTRO, "limite": None}
+    if not tem_plano:
+        lim = abertura + timedelta(days=30)
+        return {"status": RAS_DENTRO if ref <= lim else RAS_SEM_PLANO, "limite": lim}
+    dias = RAS_DIAS_PBI.get(c)
+    if dias is None:   # criticidade fora da tabela: o DATEDIFF do PBI dá vazio e cai em "Acima"
+        return {"status": RAS_ACIMA, "limite": None}
+    lim = abertura + timedelta(days=dias)
+    if (ref - lim).days <= 0:
+        return {"status": RAS_DENTRO, "limite": lim}
+    if dias_atraso is not None and dias_atraso > 0:
+        return {"status": RAS_ACIMA, "limite": lim}
+    if aprovador:
+        return {"status": f"Dentro do Prazo estendido (aprovação {aprovador})", "limite": lim}
+    return {"status": RAS_ACIMA, "limite": lim}
+
+
 # ── R6.2 Status do pedido de extensão ───────────────────────────────────────
 def status_pedido(req: dict) -> str:
     aprov = (req.get("Aprovador") or "").strip()
