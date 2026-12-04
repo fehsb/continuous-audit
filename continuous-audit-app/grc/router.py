@@ -9,14 +9,17 @@ from datetime import datetime
 from typing import Optional
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Body, Header, HTTPException
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from . import apontamentos, cache, rules, service, sim, sharepoint as sp
+from . import apontamentos, cache, cadastros, rules, service, sim, sharepoint as sp
 
 router = APIRouter(prefix="/api/grc")
 WRITE_ENABLED = os.getenv("GRC_WRITE_ENABLED", "0") == "1"
+# Fila de Planos propostos (3.7): em PRD só depois do ajuste do F1 (P2 = a). Sem o ajuste, a
+# aprovação pendente no Teams continua viva e uma resposta lá regrava o cadastro e duplica o plano.
+PLANOS_PRD = os.getenv("GRC_PLANOS_FILA_PRD", "0") == "1"
 
 
 AMBIENTES = ("prd", "sim")
@@ -61,6 +64,7 @@ async def grc_status(amb: Optional[str] = None):
     st = await run_in_threadpool(sp.status)
     st["gravacao"] = WRITE_ENABLED or amb == "sim"
     st["gravacao_prd"] = WRITE_ENABLED
+    st["gravacao_planos"] = (WRITE_ENABLED and PLANOS_PRD) or amb == "sim"
     st["amb"] = amb
     if amb == "sim":
         try:
@@ -74,11 +78,12 @@ def _fila():
     return service.fila_extensoes("")
 
 
-cache.warm({"prd:painel": service.painel, "prd:matriz": service.matriz, "prd:extensoes": _fila})
+cache.warm({"prd:painel": service.painel, "prd:matriz": service.matriz, "prd:extensoes": _fila,
+            "prd:cadastros": lambda: cadastros.visao(), "prd:planos": lambda: cadastros.fila_planos()})
 
 
 def _fresh_sp():
-    for l in service.LISTAS_TELAS:
+    for l in service.LISTAS_TELAS + cadastros.LISTAS:
         sp.invalidate(l)
 
 
@@ -160,7 +165,7 @@ async def grc_ap_editar(item_id: str, body: ApontamentoIn, amb: Optional[str] = 
 @router.post("/simulacao/zerar")
 async def grc_sim_zerar(x_forwarded_email: Optional[str] = Header(None)):
     n = await run_in_threadpool(sim.reset)
-    for k in ("painel", "extensoes", "matriz", "apref"):
+    for k in ("painel", "extensoes", "matriz", "apref", "cadastros", "planos"):
         cache.invalidate(f"sim:{k}")
     return {"ok": True, "apagadas": n}
 
@@ -246,3 +251,105 @@ async def grc_decisao(item_id: str, body: DecisaoIn, amb: Optional[str] = None, 
     _pode_gravar(amb)
     u = _email(x_forwarded_email)
     return await run_in_threadpool(_wrap, amb, u, _decidir, item_id, body, u)
+
+
+# ── Riscos, Controles, Processos (3.3–3.5) e Planos propostos (3.7) ─────────
+TODAS = ("painel", "extensoes", "matriz", "apref", "cadastros", "planos")
+
+
+@router.get("/cadastros")
+async def grc_cadastros(fresh: bool = False, amb: Optional[str] = None):
+    amb = _amb(amb)
+    return await _ler(amb, "cadastros", cadastros.visao, fresh)
+
+
+@router.get("/planos-propostos")
+async def grc_planos(fresh: bool = False, amb: Optional[str] = None):
+    amb = _amb(amb)
+    return await _ler(amb, "planos", cadastros.fila_planos, fresh)
+
+
+def _gravar(user, amb, fn, *a):
+    """Roda a gravação, registra o log (só PRD) e invalida as telas."""
+    r = fn(*a)
+    avisos = [r.get("aviso")] if r.get("aviso") else []
+    if amb == "prd":
+        for lista, item, antes, depois in r.get("gravacoes") or []:
+            av = _audit(user, lista, item, antes, depois)
+            if av and av not in avisos:
+                avisos.append(av)
+    for k in TODAS:
+        cache.invalidate(f"{amb}:{k}")
+    r = {k: v for k, v in r.items() if k != "gravacoes"}
+    return {**r, "ok": True, "aviso": "; ".join(avisos) or None}
+
+
+def _vis(amb):
+    return cache.get(f"{amb}:cadastros", cadastros.visao)
+
+
+async def _post(amb, x_email, fn, *a, planos=False):
+    amb = _amb(amb)
+    _pode_gravar(amb)
+    if planos and amb == "prd" and not PLANOS_PRD:
+        raise HTTPException(423, "A fila de Planos propostos só grava em Produção depois do ajuste do fluxo F1 "
+                                 "(Cadastro de PA). Use a Simulação para testar.")
+    u = _email(x_email)
+    return await run_in_threadpool(_wrap, amb, u, _gravar, u, amb, fn, *a)
+
+
+@router.post("/riscos")
+async def grc_risco_criar(body: dict = Body(...), amb: Optional[str] = None, x_forwarded_email: Optional[str] = Header(None)):
+    return await _post(amb, x_forwarded_email, lambda: cadastros.salvar_risco(None, body, _vis(_amb(amb))))
+
+
+@router.post("/riscos/{item_id}")
+async def grc_risco_editar(item_id: str, body: dict = Body(...), amb: Optional[str] = None, x_forwarded_email: Optional[str] = Header(None)):
+    if not body.get("etag"):
+        raise HTTPException(400, "eTag obrigatório na edição")
+    return await _post(amb, x_forwarded_email, lambda: cadastros.salvar_risco(item_id, body, _vis(_amb(amb))))
+
+
+@router.post("/riscos/{item_id}/reavaliar")
+async def grc_risco_reavaliar(item_id: str, body: dict = Body(...), amb: Optional[str] = None, x_forwarded_email: Optional[str] = Header(None)):
+    u = _email(x_forwarded_email)
+    return await _post(amb, x_forwarded_email, lambda: cadastros.reavaliar_risco(item_id, body, u, _vis(_amb(amb))))
+
+
+@router.post("/controles")
+async def grc_ctrl_criar(body: dict = Body(...), amb: Optional[str] = None, x_forwarded_email: Optional[str] = Header(None)):
+    return await _post(amb, x_forwarded_email, lambda: cadastros.salvar_controle(None, body))
+
+
+@router.post("/controles/{item_id}")
+async def grc_ctrl_editar(item_id: str, body: dict = Body(...), amb: Optional[str] = None, x_forwarded_email: Optional[str] = Header(None)):
+    if not body.get("etag"):
+        raise HTTPException(400, "eTag obrigatório na edição")
+    return await _post(amb, x_forwarded_email, lambda: cadastros.salvar_controle(item_id, body))
+
+
+@router.post("/processos")
+async def grc_proc_criar(body: dict = Body(...), amb: Optional[str] = None, x_forwarded_email: Optional[str] = Header(None)):
+    return await _post(amb, x_forwarded_email, lambda: cadastros.salvar_processo(None, body, _vis(_amb(amb))))
+
+
+@router.post("/processos/{item_id}")
+async def grc_proc_editar(item_id: str, body: dict = Body(...), amb: Optional[str] = None, x_forwarded_email: Optional[str] = Header(None)):
+    if not body.get("etag"):
+        raise HTTPException(400, "eTag obrigatório na edição")
+    return await _post(amb, x_forwarded_email, lambda: cadastros.salvar_processo(item_id, body, _vis(_amb(amb))))
+
+
+@router.post("/processos/{item_id}/alinhar")
+async def grc_proc_alinhar(item_id: str, body: dict = Body(...), amb: Optional[str] = None, x_forwarded_email: Optional[str] = Header(None)):
+    # a cascata é recalculada com o dado atual (o processo acabou de mudar de área)
+    return await _post(amb, x_forwarded_email,
+                       lambda: cadastros.alinhar_area(item_id, body, cache.get(f"{_amb(amb)}:cadastros", cadastros.visao, True)))
+
+
+@router.post("/planos-propostos/{item_id}/decisao")
+async def grc_plano_decidir(item_id: str, body: dict = Body(...), amb: Optional[str] = None, x_forwarded_email: Optional[str] = Header(None)):
+    if not body.get("etag"):
+        raise HTTPException(400, "eTag obrigatório")
+    u = _email(x_forwarded_email)
+    return await _post(amb, x_forwarded_email, lambda: cadastros.decidir_plano(item_id, body, u), planos=True)

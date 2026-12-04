@@ -129,3 +129,58 @@ def test_apontamento_crud():
     assert any("remover todos" in e for e in v({**ok, "riscos": []}, [], "Reguladores", tinha_riscos=True, edicao=True))
     assert r.criticidade_sugerida(["Baixo", "Alto", "Médio"]) == "Alta"
     assert r.id_apontamento(453) == "GRCAP-1453"
+
+
+def test_risco_crud():
+    ok = {"processos": ["1"], "titulo": "t", "descricao": "d", "r0": "Operacional", "r1": "3",
+          "prob_inerente": "Alta", "impacto_inerente": "Alto", "prob_residual": "Média", "impacto_residual": "Médio",
+          "mitigacao": "existente", "controles": ["9"]}
+    v = r.validar_risco_novo
+    assert v(ok, True) == []
+    assert any("travado" in e for e in v(ok, False))                         # sem controle bom: residual = inerente
+    assert v({**ok, "mitigacao": "nenhum", "controles": [], "prob_residual": "Alta", "impacto_residual": "Alto"}, False) == []
+    assert any("maior que o inerente" in e for e in v({**ok, "prob_residual": "Muito Alta", "impacto_residual": "Crítico"}, True))
+    assert any("processo" in e for e in v({**ok, "processos": []}, True))
+    assert any("controle existente" in e for e in v({**ok, "controles": []}, True))
+    assert r.residual_liberado(["Inefetivo", "Parcialmente efetivo"]) and not r.residual_liberado(["Inefetivo", None])
+    assert r.validar_risco_edicao({**ok, "titulo": "  "}) == ["Título é obrigatório"]
+    assert (r.id_risco(526), r.id_controle(552), r.id_processo(369)) == ("R1526", "C1552", "GRCPR-368")
+
+
+def test_reavaliacao():
+    ult = {"prob_inerente": "Alta", "impacto_inerente": "Alto", "prob_residual": "Média", "impacto_residual": "Alto",
+           "grau_residual": "Médio"}
+    base = {"data": "2026-12-04", "area_resp": "Riscos e Controles Internos", "prob_inerente": "Alta", "impacto_inerente": "Alto",
+            "controle": "7", "efetividade": "Efetivo", "tipologia": "Preventivo", "frequencia": "Mensal", "operacionalizacao": "Manual"}
+    v = r.validar_reavaliacao
+    assert any("Nada mudou" in e for e in v({**base, "prob_residual": "Média", "impacto_residual": "Alto"}, ult))
+    assert v({**base, "prob_residual": "Baixa", "impacto_residual": "Alto"}, ult) == []                       # Baixa×Alto = Médio (igual ao último)
+    assert any("não pode aumentar" in e for e in v({**base, "prob_residual": "Alta", "impacto_residual": "Alto"}, ult))
+    assert any("deve ser reduzido" in e for e in v({**base, "prob_residual": "Baixa", "impacto_residual": "Alto"}, ult, True))
+    assert v({**base, "prob_residual": "Baixa", "impacto_residual": "Baixo"}, ult, True) == []
+    rui = {**base, "efetividade": "Inefetivo"}
+    assert any("não pode ser reduzido" in e for e in v({**rui, "prob_residual": "Baixa", "impacto_residual": "Baixo"}, ult))
+    assert any("maior que o inerente" in e for e in v({**base, "prob_inerente": "Baixa", "impacto_inerente": "Baixo",
+                                                      "prob_residual": "Média", "impacto_residual": "Alto"}, ult))   # E19
+    sem = {k: x for k, x in base.items() if k not in ("controle", "tipologia", "frequencia", "operacionalizacao")}
+    assert any("controle avaliado" in e for e in v({**sem, "prob_residual": "Baixa", "impacto_residual": "Baixo"}, ult))
+    assert v({**sem, "controle_inexistente": True, "efetividade": "Inexistente", "prob_residual": "Alta",
+              "impacto_residual": "Médio"}, ult) == []
+    assert any("Tipologia" in e for e in v({**base, "tipologia": "", "prob_residual": "Baixa", "impacto_residual": "Baixo"}, ult))
+
+
+def test_controle_processo_e_fila_planos():
+    c = {"area": "1", "titulo": "t", "descricao": "d", "objetivo": "o", "efetividade": "Efetivo", "frequencia": "Mensal",
+         "tipologia": "Preventivo", "operacionalizacao": "Manual", "riscos": ["2"]}
+    assert r.validar_controle(c) == []
+    assert any("risco" in e for e in r.validar_controle({**c, "riscos": []}))
+    assert r.validar_controle({**c, "riscos": []}, via_risco=True) == []
+    assert r.validar_controle({**c, "efetividade": ""}, edicao=True) == []       # atributo não entra na edição
+    assert r.controle_vigente({"EFETIVIDADE_CONTROLE": "Inefetivo"}, [
+        {"_id": "1", "DATA_ASSESSMENT": "2026-01-01T03:00:00Z", "ATUAL_EFETIVIDADE_CONTROLE": "Efetivo"},
+        {"_id": "2", "DATA_ASSESSMENT": "2026-03-01T03:00:00Z", "ATUAL_EFETIVIDADE_CONTROLE": "Parcialmente efetivo"}])["efetividade"] == "Parcialmente efetivo"
+    assert len(r.validar_processo({"macro": "m"})) == 4
+    assert r.validar_decisao_plano("Em análise", "Aprovado", "") == []
+    assert any("justificativa" in e for e in r.validar_decisao_plano("Em análise", "Reprovado", " "))
+    assert any("já está" in e for e in r.validar_decisao_plano("Aprovado", "Aprovado", ""))
+    assert r.norm_id(" grcap-1428 ") == "GRCAP-1428"

@@ -297,3 +297,152 @@ def validar_apontamento(d: dict, graus_residuais: list, origem_nome: Optional[st
 
 def id_apontamento(item_id) -> str:
     return f"GRCAP-{int(item_id) + 1000}"
+
+
+# ── 3.3–3.5 Riscos, Controles e Processos (regras do PRD_FERRAMENTA_GRC_CRUD) ──
+CTRL_BONS = ("Efetivo", "Parcialmente efetivo")
+CTRL_RUINS = ("Inefetivo", "Inexistente")
+
+
+def controle_vigente(ctrl: dict, assessments: list) -> dict:
+    """R4.2: atributos do controle = último ASSESSMENTS que avaliou o controle; senão a lista."""
+    ult = None
+    for a in assessments:
+        k = (to_date(a.get("DATA_ASSESSMENT")) or date.min, int(a.get("_id") or a.get("id") or 0))
+        if ult is None or k > ult[0]:
+            ult = (k, a)
+    if ult:
+        a = ult[1]
+        return {"fonte": "assessment", "data": to_date(a.get("DATA_ASSESSMENT")),
+                "efetividade": a.get("ATUAL_EFETIVIDADE_CONTROLE"), "frequencia": a.get("ATUAL_FREQUENCIA_CONTROLE"),
+                "tipologia": a.get("ATUAL_TIPOLOGIA_CONTROLE"), "operacionalizacao": a.get("ATUAL_OPERACIONALIZACAO_CONTROLE")}
+    return {"fonte": "cadastro", "data": None,
+            "efetividade": ctrl.get("EFETIVIDADE_CONTROLE"), "frequencia": ctrl.get("FREQUENCIA_CONTROLE"),
+            "tipologia": ctrl.get("TIPOLOGIA_CONTROLE"), "operacionalizacao": ctrl.get("OPERACIONALIZACAO_CONTROLE")}
+
+
+def _vazios(d: dict, campos) -> list:
+    return [f"{rot} é obrigatório" for k, rot in campos if not str(d.get(k) or "").strip()
+            and not (isinstance(d.get(k), list) and d.get(k))]
+
+
+def _graus(d: dict) -> tuple:
+    return grau(d.get("prob_inerente"), d.get("impacto_inerente")), grau(d.get("prob_residual"), d.get("impacto_residual"))
+
+
+def residual_liberado(efetividades: list) -> bool:
+    """R3.3: o residual só pode ser diferente do inerente com controle Efetivo ou Parcialmente efetivo."""
+    return any(e in CTRL_BONS for e in efetividades)
+
+
+AVISO_SEM_CONTROLE = ("Não há controle Efetivo e/ou Parcialmente Efetivo associado a este risco. "
+                      "Neste caso, é recomendada a criação de um novo apontamento.")
+
+
+def validar_risco_novo(d: dict, liberado: bool) -> list:
+    """d: processos, titulo, descricao, r0, r1, prob_inerente, impacto_inerente, prob_residual, impacto_residual,
+    mitigacao ('nenhum' | 'existente' | 'novo'), controles (ids, se existente)."""
+    erros = _vazios(d, (("titulo", "Título"), ("descricao", "Descrição"), ("r0", "Categoria R0"),
+                        ("r1", "Subcategoria R1"), ("prob_inerente", "Probabilidade inerente"),
+                        ("impacto_inerente", "Impacto inerente"), ("prob_residual", "Probabilidade residual"),
+                        ("impacto_residual", "Impacto residual")))
+    if not d.get("processos"):
+        erros.append("Relacione ao menos um processo")
+    if d.get("mitigacao") not in ("nenhum", "existente", "novo"):
+        erros.append("Escolha a mitigação (sem controle, controle existente ou novo controle)")
+    if d.get("mitigacao") == "existente" and not d.get("controles"):
+        erros.append("Selecione ao menos um controle existente")
+    gi, gr = _graus(d)
+    if not liberado and (d.get("prob_residual"), d.get("impacto_residual")) != (d.get("prob_inerente"), d.get("impacto_inerente")):
+        erros.append("Residual travado = inerente: " + AVISO_SEM_CONTROLE)
+    if gi in NIVEL and gr in NIVEL and NIVEL[gr] > NIVEL[gi]:
+        erros.append(f"Grau residual ({gr}) não pode ser maior que o inerente ({gi})")
+    return erros
+
+
+def validar_risco_edicao(d: dict) -> list:
+    """R3.5: só processos, R0, R1, título e descrição (com Trim)."""
+    erros = _vazios(d, (("titulo", "Título"), ("descricao", "Descrição"), ("r0", "Categoria R0"), ("r1", "Subcategoria R1")))
+    if not d.get("processos"):
+        erros.append("Relacione ao menos um processo")
+    return erros
+
+
+def validar_reavaliacao(d: dict, ultimo: dict, do_encerramento: bool = False) -> list:
+    """R3.6. d: data, area_resp, prob/impacto inerente e residual, controle (id) ou controle_inexistente,
+    efetividade, frequencia, tipologia, operacionalizacao. ultimo = risco_vigente()."""
+    erros = _vazios(d, (("data", "Data do assessment"), ("area_resp", "Área responsável"),
+                        ("prob_inerente", "Probabilidade inerente"), ("impacto_inerente", "Impacto inerente"),
+                        ("prob_residual", "Probabilidade residual"), ("impacto_residual", "Impacto residual"),
+                        ("efetividade", "Efetividade")))
+    sem_ctrl = bool(d.get("controle_inexistente"))
+    if not sem_ctrl and not d.get("controle"):
+        erros.append("Escolha o controle avaliado ou marque 'controle inexistente'")
+    if not sem_ctrl and d.get("efetividade") and d.get("efetividade") != "Inexistente":
+        erros += _vazios(d, (("tipologia", "Tipologia"), ("frequencia", "Frequência"), ("operacionalizacao", "Operacionalização")))
+    novos = tuple(d.get(k) for k in ("prob_inerente", "impacto_inerente", "prob_residual", "impacto_residual"))
+    atuais = tuple(ultimo.get(k) for k in ("prob_inerente", "impacto_inerente", "prob_residual", "impacto_residual"))
+    if novos == atuais:
+        erros.append("Nada mudou: altere probabilidade ou impacto para registrar a reavaliação")
+    gi, gr = _graus(d)
+    G, U = NIVEL.get(gr), NIVEL.get(ultimo.get("grau_residual"))
+    ef = d.get("efetividade")
+    if gi in NIVEL and gr in NIVEL and NIVEL[gr] > NIVEL[gi]:           # E19: a trava da criação vale aqui também
+        erros.append(f"Grau residual ({gr}) não pode ser maior que o inerente ({gi})")
+    if G and U:
+        if ef == "Efetivo" and G > U:
+            erros.append("O grau residual não pode aumentar quando o controle é Efetivo.")
+        if ef in CTRL_RUINS and G < U:                                    # E21: com mensagem
+            erros.append(f"O grau residual não pode ser reduzido quando o controle é {ef}.")
+        if do_encerramento and ef == "Efetivo" and ultimo.get("grau_residual") != "Baixo" and G >= U:
+            erros.append("O grau residual deve ser reduzido quando o controle é Efetivo.")
+    return erros
+
+
+CONTROLE_OBRIG = (("area", "Área"), ("titulo", "Título"), ("descricao", "Descrição"), ("objetivo", "Objetivo"))
+CONTROLE_ATRIB = (("efetividade", "Efetividade"), ("frequencia", "Frequência"), ("tipologia", "Tipologia"),
+                  ("operacionalizacao", "Operacionalização"))
+
+
+def validar_controle(d: dict, edicao: bool = False, via_risco: bool = False) -> list:
+    """R4.1/R4.2. Na edição os 4 atributos não entram (mudam só por reavaliação).
+    via_risco: criado junto com um risco novo, que vira o risco relacionado."""
+    erros = _vazios(d, CONTROLE_OBRIG + (() if edicao else CONTROLE_ATRIB))
+    if not via_risco and not d.get("riscos"):
+        erros.append("Relacione ao menos um risco")
+    return erros
+
+
+def validar_processo(d: dict) -> list:
+    """R5.1: macroprocesso, título, descrição, área e diretoria."""
+    return _vazios(d, (("macro", "Macroprocesso"), ("processo", "Título do processo"), ("descricao", "Descrição"),
+                       ("area", "Área"), ("diretoria", "Diretoria")))
+
+
+def id_risco(item_id) -> str:
+    return f"R{int(item_id) + 1000}"
+
+
+def id_controle(item_id) -> str:
+    return f"C{int(item_id) + 1000}"
+
+
+def id_processo(item_id) -> str:
+    return f"GRCPR-{int(item_id) - 1}"
+
+
+# ── 3.7 Fila "Planos propostos" ─────────────────────────────────────────────
+def norm_id(s: Optional[str]) -> str:
+    return "".join((s or "").split()).upper()
+
+
+def validar_decisao_plano(status_atual: Optional[str], decisao: Optional[str], comentario: Optional[str]) -> list:
+    """R7.2: só decide o que está 'Em análise'; reprovar exige comentário."""
+    erros = []
+    if status_atual != "Em análise":
+        erros.append(f"Este cadastro já está '{status_atual}'")
+    if decisao not in ("Aprovado", "Reprovado"):
+        erros.append("Decisão inválida")
+    if decisao == "Reprovado" and not (comentario or "").strip():
+        erros.append("Para reprovar, escreva a justificativa (vai no e-mail ao solicitante)")
+    return erros

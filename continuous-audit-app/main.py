@@ -96,6 +96,9 @@ class DBSessionMiddleware:
 
 
 app.add_middleware(DBSessionMiddleware)
+# Respostas grandes (abas do GRC passam de 2 MB em JSON) saem comprimidas.
+from starlette.middleware.gzip import GZipMiddleware  # noqa: E402
+app.add_middleware(GZipMiddleware, minimum_size=2048)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -2404,6 +2407,12 @@ app.include_router(grc_router)
 @app.get("/grc.jsx", include_in_schema=False)
 def grc_jsx():
     return FileResponse(FRONTEND_GRC, media_type="text/babel", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/grc_cadastros.jsx", include_in_schema=False)
+def grc_cad_jsx():
+    return FileResponse(FRONTEND_GRC.replace("grc.jsx", "grc_cadastros.jsx"), media_type="text/babel",
+                        headers={"Cache-Control": "no-cache"})
 
 @app.get("/{full_path:path}", include_in_schema=False)
 def spa_fallback(full_path: str):

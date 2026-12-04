@@ -780,6 +780,9 @@ function ApontamentosPlanos({ toast }) {
 }
 
 const wrap = C => props => <GrcBoundary><C {...props} /></GrcBoundary>;
+// Peças compartilhadas com as abas de frontend/grc_cadastros.jsx (Riscos, Controles, Processos, Planos propostos).
+window.GrcKit = { useGrc, useAmb, getAmb: () => AMB, grcPost, StatusBar, Sel, Kpi, Modal, KV, Campo, BarList, Colunas, Chips,
+  cross, contar, fmtD, uniq, norm, wrap, GRAU_COR, MATRIZ, PESO, hojeISO };
 window.GrcPages = {
   painel: { label: "Painel de Apontamentos", titulo: "Painel de Apontamentos", icon: "chart", C: wrap(PainelApontamentos) },
   apontamentos: { label: "Apontamentos & Planos", titulo: "Apontamentos & Planos", icon: "flag", C: wrap(ApontamentosPlanos) },
