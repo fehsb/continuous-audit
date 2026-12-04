@@ -25,6 +25,10 @@ if (!document.getElementById("grc-css")) {
     ".grc-col .x{font-size:10px;color:var(--text-muted);margin-top:3px;white-space:nowrap}" +
     ".grc-chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 12px;font-size:12px}" +
     ".grc-chip{display:inline-flex;gap:6px;align-items:center;padding:3px 8px;border:1px solid var(--primary-b);background:var(--primary-soft);border-radius:999px;color:var(--text);cursor:pointer}" +
+    ".grc-leg{display:flex;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--text-muted);margin:-2px 0 8px}.grc-leg i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}" +
+    ".grc-st{display:flex;gap:2px;height:14px;border-radius:4px;overflow:hidden;background:var(--surface-alt)}" +
+    ".grc-st span{height:100%;min-width:2px;display:flex;align-items:center;justify-content:center;font-size:9.5px;color:#fff;font-family:var(--mono);overflow:hidden;transition:width .35s ease}" +
+    ".grc-colst{display:flex;flex-direction:column-reverse;width:70%;max-width:30px;gap:2px}.grc-colst span{display:block;min-height:0;transition:height .35s ease}.grc-colst span:last-child{border-radius:4px 4px 0 0}" +
     "@keyframes grcpulse{0%,100%{opacity:.35}50%{opacity:1}}.grc-pulse{animation:grcpulse 1.2s ease-in-out infinite}";
   document.head.appendChild(css);
 }
@@ -83,7 +87,7 @@ function useGrc(path0) {
   const timer = React.useRef(null), alive = React.useRef(true);
   const fetchIt = (fresh, tries = 0) => {
     setSt(s => ({ ...s, loading: !s.data, refreshing: !!s.data }));
-    grcGet(path + (fresh ? "?fresh=1" : "")).then(data => {
+    grcGet(path + (fresh ? (path.includes("?") ? "&" : "?") + "fresh=1" : "")).then(data => {
       if (!alive.current) return;
       MEM[key] = data;
       const pend = !!(data._cache && data._cache.atualizando);
@@ -246,6 +250,48 @@ function Colunas({ title, sub, data, sel, onPick, cor, rotulo }) {
     </div>
   );
 }
+// Barras horizontais empilhadas (série por cor). pct = cada barra soma 100%.
+const CRIT_ORDEM = ["Crítica", "Alta", "Média", "Baixa", "Externo"];
+const CRIT_COR = { "Crítica": "#7f1d1d", "Alta": "#dc2626", "Média": "#f59e0b", "Baixa": "#64748b", "Externo": "#3b82f6" };
+function empilhar(rows, fnK, fnS, ordemS) {
+  const m = {};
+  rows.forEach(r => { const k = fnK(r), s = fnS(r); if (k == null || k === "" || s == null || s === "") return;
+    (m[k] = m[k] || { k, v: {}, n: 0 }).v[s] = (m[k].v[s] || 0) + 1; m[k].n++; });
+  const ls = Object.values(m).sort((a, b) => b.n - a.n);
+  const ss = [...new Set(ls.flatMap(l => Object.keys(l.v)))];
+  const series = (ordemS || []).filter(s => ss.includes(s)).concat(ss.filter(s => !(ordemS || []).includes(s)));
+  return { linhas: ls, series };
+}
+function Legenda({ series, cor }) {
+  return <div className="grc-leg">{series.map(s => <span key={s}><i style={{ background: cor(s) }} />{s}</span>)}</div>;
+}
+function Empilhada({ title, sub, linhas, series, cor, sel, onPick, pct, max = 8, fmt }) {
+  const [all, setAll] = useState(false);
+  const d = all ? linhas : linhas.slice(0, max);
+  const top = Math.max(1, ...linhas.map(x => x.n));
+  return (
+    <div className="grc-ch">
+      <h4>{title}<small>{sub}</small></h4>
+      <Legenda series={series} cor={cor} />
+      {d.map(x => (
+        <div key={x.k} className={`grc-br ${sel === x.k ? "on" : sel ? "dim" : ""}`} style={{ cursor: onPick ? "pointer" : "default" }}
+          title={`${x.k}: ${series.filter(s => x.v[s]).map(s => `${s} ${pct ? Math.round(100 * x.v[s] / x.n) + "%" : x.v[s]}`).join(" · ")}`}
+          onClick={() => onPick && onPick(sel === x.k ? "" : x.k)}>
+          <span className="l">{x.k}</span>
+          <span className="grc-st" style={{ width: pct ? "100%" : `${Math.max(2, (x.n / top) * 100)}%`, background: "transparent" }}>
+            {series.filter(s => x.v[s]).map(s => {
+              const w = 100 * x.v[s] / x.n;
+              return <span key={s} style={{ width: `${w}%`, background: cor(s) }}>{w >= (pct ? 14 : 18) && (x.n / top > .25 || pct) ? (pct ? Math.round(w) + "%" : x.v[s]) : ""}</span>;
+            })}
+          </span>
+          <span className="v">{fmt ? fmt(x) : pct ? "" : x.n}</span>
+        </div>))}
+      {!linhas.length && <div style={{ fontSize: 12, color: "var(--text-muted)", padding: 6 }}>Sem dados com esses filtros</div>}
+      {linhas.length > max && <button className="btn btn-ghost btn-sm" style={{ marginTop: 4, fontSize: 11 }} onClick={() => setAll(!all)}>
+        {all ? "mostrar menos" : `mostrar todas (${linhas.length})`}</button>}
+    </div>
+  );
+}
 function Chips({ f, labels, onClear, onClearAll }) {
   const on = Object.keys(labels).filter(k => f[k]);
   if (!on.length) return null;
@@ -275,9 +321,9 @@ function mesesDe(hoje) {
   for (let i = 0; i < 12; i++) { const d = new Date(y, m + i, 1); out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`); }
   return out;
 }
-const VAZIO_AP = { q: "", visao: "abertos", status: "", cat: "", ras: "", dire: "", area: "", origem: "", crit: "", ciclo: "", aging: "", venc: "" };
+const VAZIO_AP = { q: "", visao: "abertos", status: "", cat: "", ras: "", dire: "", area: "", origem: "", crit: "", ciclo: "", aging: "", venc: "", top5: "" };
 const LBL_AP = { status: "Status", cat: "Categoria", ras: "RAS", dire: "Diretoria", area: "Área", origem: "Origem", crit: "Criticidade",
-  ciclo: "Ciclo", aging: "Aging", venc: "Vencimento" };
+  ciclo: "Ciclo", aging: "Aging", venc: "Vencimento", top5: "Top 5 Risk" };
 
 function PainelApontamentos({ toast }) {
   const [st, reload] = useGrc("painel");
@@ -293,7 +339,7 @@ function PainelApontamentos({ toast }) {
     return k < meses[0] ? "vencido" : meses.includes(k) ? k : "depois";
   };
   const DIMS = { status: a => a.status, cat: a => a.categoria, ras: a => rasGrp(a.ras), dire: a => a.diretoria, area: a => a.area,
-    origem: a => a.origem, crit: a => a.criticidade, ciclo: a => a.ciclo, aging: a => a.aging, venc };
+    origem: a => a.origem, crit: a => a.criticidade, ciclo: a => a.ciclo, aging: a => a.aging, venc, top5: a => a.top5 };
   const base = useMemo(() => A.filter(a =>
     (f.visao === "todos" || (f.visao === "abertos" ? a.status !== "Concluído" : f.visao === "concluidos" ? a.status === "Concluído"
       : ["Auditoria Interna", "Auditoria Externa"].includes(a.origem))) &&
@@ -305,12 +351,20 @@ function PainelApontamentos({ toast }) {
   const acima = abertos.filter(a => a.ras === "Acima dos limites da RAS").length;
   const tgl = (k, v) => set(k)(f[k] === v ? "" : v);
   const vencData = ["vencido", ...meses, "depois"].map(k => ({ k, n: by("venc").filter(a => venc(a) === k).length }));
+  const total = cross(A.filter(a => !f.q || norm(`${a.id} ${a.titulo} ${a.responsavel} ${(a.riscos || []).join(" ")}`).includes(norm(f.q))), DIMS, f, "status").length;
+  const crit = a => a.criticidade || "(sem criticidade)";
+  const top5 = empilhar(by("top5").filter(a => a.status !== "Concluído"), DIMS.top5, crit, CRIT_ORDEM);
+  const dirs = empilhar(by("dire"), DIMS.dire, crit, CRIT_ORDEM);
+  const ags = empilhar(by("aging"), DIMS.aging, crit, CRIT_ORDEM);
+  ags.linhas.sort((x, y) => ["Até 30 dias", "Entre 30 a 90 dias", "Acima de 90 dias"].indexOf(x.k) - ["Até 30 dias", "Entre 30 a 90 dias", "Acima de 90 dias"].indexOf(y.k));
+  const corCrit = s => CRIT_COR[s] || "var(--text-subtle)";
   return (
     <>
       <StatusBar st={st} onReload={reload} toast={toast} />
       {st.err && <div className="alert alert-warn">{st.err}</div>}
       <div className="kpi-grid">
         <Kpi label="Abertos" val={abertos.length} cls="c-indigo" onClick={() => set("status")("")} active={!f.status} />
+        <Kpi label="No total" val={total} cls="c-slate" onClick={() => setF(p => ({ ...p, visao: "todos", status: "" }))} active={f.visao === "todos" && !f.status} />
         <Kpi label="Em atraso" val={n("Em atraso")} cls="c-red" onClick={() => tgl("status", "Em atraso")} active={f.status === "Em atraso"} />
         <Kpi label="Prazo replanejado" val={n("Prazo replanejado")} cls="c-amber" onClick={() => tgl("status", "Prazo replanejado")} active={f.status === "Prazo replanejado"} />
         <Kpi label="Em andamento" val={n("Em andamento")} cls="c-blue" onClick={() => tgl("status", "Em andamento")} active={f.status === "Em andamento"} />
@@ -333,27 +387,27 @@ function PainelApontamentos({ toast }) {
           <BarList title="Categoria do follow-up" sub="só abertos" data={contar(by("cat"), DIMS.cat, st.data?.categorias)} sel={f.cat} onPick={set("cat")} cor={COR_CAT} />
           <BarList title="Status RAS" sub="regra do PBI" data={contar(by("ras"), DIMS.ras, ["Acima dos limites da RAS", "Plano de ação em atraso",
             "Prazo estendido (com aprovação)", "Dentro dos limites da RAS"])} sel={f.ras} onPick={set("ras")} cor={COR_RAS} />
-          <BarList title="Diretoria" data={contar(by("dire"), DIMS.dire)} sel={f.dire} onPick={set("dire")} />
+          <Empilhada title="Diretoria por criticidade" sub="clique para filtrar" linhas={dirs.linhas} series={dirs.series} cor={corCrit} sel={f.dire} onPick={set("dire")} />
+          <Empilhada title="Top 5 Risks em aberto" sub="por criticidade" linhas={top5.linhas} series={top5.series} cor={corCrit} sel={f.top5} onPick={set("top5")} />
           <BarList title="Origem" data={contar(by("origem"), DIMS.origem)} sel={f.origem} onPick={set("origem")} />
           <BarList title="Criticidade" data={contar(by("crit"), DIMS.crit, ["Alta", "Média", "Baixa", "Externo"])} sel={f.crit} onPick={set("crit")} />
           <div style={{ gridColumn: "span 2", minWidth: 0 }}>
             <Colunas title="Vencimento do prazo vigente" sub="abertos · por mês" data={vencData} sel={f.venc} onPick={set("venc")} rotulo={mesRot}
               cor={k => k === "vencido" ? "var(--danger)" : "var(--primary)"} />
           </div>
-          <BarList title="Aging do atraso" sub="só em atraso" data={contar(by("aging"), DIMS.aging, ["Até 30 dias", "Entre 30 a 90 dias", "Acima de 90 dias"])}
-            sel={f.aging} onPick={set("aging")} cor={COR_AGING} />
+          <Empilhada title="Aging do atraso por criticidade" sub="só em atraso" linhas={ags.linhas} series={ags.series} cor={corCrit} sel={f.aging} onPick={set("aging")} />
         </div>
         <div className="table-card">
           <div style={{ overflow: "auto", maxHeight: "62vh" }}>
             <table className="grc-t">
-              <thead className="sticky"><tr><th>ID</th><th>Título</th><th>Origem</th><th>Crit.</th><th>Área</th><th>Status</th>
+              <thead className="sticky"><tr><th>ID</th><th>Título</th><th>Origem</th><th>Top 5 Risk</th><th>Crit.</th><th>Área</th><th>Status</th>
                 <th>Prazo vigente</th><th>Atraso</th><th>RAS</th><th>Categoria</th><th>Planos</th></tr></thead>
               <tbody>{rows.map(a => (
                 <tr key={a.id} onClick={() => setSel(a)} style={{ cursor: "pointer" }}>
                   <td className="cell-mono">{a.id}</td>
                   <td className="w"><div className="cell-name clip" title={a.titulo}>{a.titulo}</div>
                     <div className="cell-sub">{a.responsavel || "—"}</div></td>
-                  <td>{a.origem}</td><td>{a.criticidade}</td><td>{a.area}</td><td><StBadge s={a.status} /></td>
+                  <td>{a.origem}</td><td style={{ fontSize: 12 }}>{a.top5 || "—"}</td><td>{a.criticidade}</td><td>{a.area}</td><td><StBadge s={a.status} /></td>
                   <td className="cell-mono">{fmtD(a.prazo_vigente)}</td>
                   <td className="cell-mono" style={{ color: a.dias_atraso > 0 && a.status !== "Concluído" ? "var(--danger)" : "inherit" }}>
                     {a.status !== "Concluído" && a.dias_atraso != null ? (a.dias_atraso > 0 ? `${a.dias_atraso} d` : `vence em ${-a.dias_atraso} d`) : "—"}</td>
@@ -361,7 +415,7 @@ function PainelApontamentos({ toast }) {
                   <td style={{ fontSize: 12 }}>{a.categoria || "—"}</td>
                   <td className="cell-mono">{a.planos.length}</td>
                 </tr>))}
-                {!rows.length && <tr><td colSpan={11} className="empty" style={{ textAlign: "center", padding: 24 }}>Nenhum apontamento com esses filtros</td></tr>}
+                {!rows.length && <tr><td colSpan={12} className="empty" style={{ textAlign: "center", padding: 24 }}>Nenhum apontamento com esses filtros</td></tr>}
               </tbody>
             </table>
           </div>
@@ -510,16 +564,32 @@ const MATRIZ = { "Baixa": ["Baixo", "Baixo", "Médio", "Médio"], "Média": ["Ba
 function MatrizRiscos({ toast }) {
   const [st, reload] = useGrc("matriz");
   const [tipo, setTipo] = useState("residual");
-  const VZ = { cat: "", grau: "", fonte: "", ctrl: "", aps: "" };
+  const VZ = { cat: "", grau: "", fonte: "", ctrl: "", aps: "", sub: "" };
   const [f, setF] = useState(VZ);
+  const [xf, setXf] = useState({ dire: "", area: "", semproc: "" });
+  const [ano, setAno] = useState(String(new Date().getFullYear() - 1));
   const [cel, setCel] = useState(null);
   const [lista, setLista] = useState(null);
   const pk = tipo === "residual" ? "prob_residual" : "prob_inerente", ik = tipo === "residual" ? "impacto_residual" : "impacto_inerente";
   const gk = tipo === "residual" ? "grau_residual" : "grau_inerente";
   const ctrlG = r => r.controles >= 3 ? "3 ou mais" : String(r.controles || 0);
   const DIMS = { cat: r => r.categoria, grau: r => r[gk] || "(sem grau)", fonte: r => r.fonte === "cadastro" ? "Cadastro (nunca reavaliado)" : "Último assessment",
-    ctrl: ctrlG, aps: r => r.apontamentos_abertos > 0 ? "Com apontamento aberto" : "Sem apontamento aberto" };
-  const ALL = st.data?.riscos || [];
+    ctrl: ctrlG, aps: r => r.apontamentos_abertos > 0 ? "Com apontamento aberto" : "Sem apontamento aberto", sub: r => r.subcategoria };
+  const ALL = (st.data?.riscos || []).filter(r => (!xf.dire || (r.diretorias || []).includes(xf.dire)) && (!xf.area || (r.areas || []).includes(xf.area))
+    && (!xf.semproc || (xf.semproc === "Sim") === !r.processos));
+  const D = st.data || {};
+  const P = D.processos || [];
+  const avAno = P.filter(p => p.modificado && p.modificado.slice(0, 4) === ano);
+  const estoque = P.filter(p => p.modificado && p.modificado.slice(0, 4) <= ano);
+  const anos = [...new Set(P.map(p => (p.modificado || "").slice(0, 4)).filter(Boolean))].sort().reverse();
+  const evo = D.evolucao || [];
+  const evoL = (keys) => evo.map(e => ({ k: e.periodo, n: keys.reduce((s, [k]) => s + (e[k] || 0), 0), v: Object.fromEntries(keys.map(([k, l]) => [l, e[k] || 0])) }));
+  const GR_EVO = [["riscos_critico", "Crítico"], ["riscos_alto", "Alto"], ["riscos_medio", "Médio"], ["riscos_baixo", "Baixo"]];
+  const AP_EVO = [["ap_concluidos", "Concluídos"], ["ap_em_curso", "Em curso"]];
+  const SH = D.status_hist || {};
+  const shSeries = [...new Set(Object.values(SH).flatMap(o => Object.keys(o)))];
+  const SH_COR = { "Concluído": "var(--success)", "Em andamento": "#3b82f6", "Em atraso": "var(--danger)", "Prazo reagendado": "#d97706", "Prazo replanejado": "#d97706" };
+  const noop = () => {};
   const by = k => cross(ALL, DIMS, f, k);
   const R = by(null);
   const pick = k => v => { setF(p => ({ ...p, [k]: v })); setLista(null); };
@@ -543,7 +613,18 @@ function MatrizRiscos({ toast }) {
           <button key={k} className={`btn btn-sm ${tipo === k ? "btn-primary" : "btn-ghost"}`} onClick={() => { setTipo(k); setCel(null); setLista(null); setF(p => ({ ...p, grau: "" })); }}>{l}</button>)}</div>
         <span style={{ fontSize: 12, color: "var(--text-muted)" }}>{R.length} riscos · valor vigente = último assessment; sem assessment, o cadastro</span>
       </div>
-      <Chips f={f} labels={{ cat: "Categoria", grau: "Grau", fonte: "Fonte", ctrl: "Controles", aps: "Apontamentos" }}
+      {D.totais && <div className="kpi-grid">
+        <Kpi label="Processos mapeados" val={D.totais.processos} cls="c-slate" />
+        <Kpi label="Riscos mapeados" val={D.totais.riscos} cls="c-indigo" />
+        <Kpi label="Controles mapeados" val={D.totais.controles} cls="c-blue" />
+      </div>}
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 12 }}>
+        <Sel label="Diretoria (via processo)" value={xf.dire} onChange={v => setXf(p => ({ ...p, dire: v }))} options={uniq((D.riscos || []).flatMap(r => r.diretorias || []))} />
+        <Sel label="Área (via processo)" value={xf.area} onChange={v => setXf(p => ({ ...p, area: v }))} options={uniq((D.riscos || []).flatMap(r => r.areas || []))} />
+        <Sel label="Subcategoria (R1)" value={f.sub} onChange={pick("sub")} options={uniq(by("sub").map(r => r.subcategoria))} />
+        <Sel label="Sem processos?" value={xf.semproc} onChange={v => setXf(p => ({ ...p, semproc: v }))} options={["Sim", "Não"]} />
+      </div>
+      <Chips f={f} labels={{ cat: "Categoria", grau: "Grau", fonte: "Fonte", ctrl: "Controles", aps: "Apontamentos", sub: "Subcategoria" }}
         onClear={k => pick(k)("")} onClearAll={() => { setF(VZ); setCel(null); setLista(null); }} />
       {st.data && <div className="grc-charts">
         <BarList title="Categoria (R0)" data={contar(by("cat"), DIMS.cat)} sel={f.cat} onPick={pick("cat")} />
@@ -592,6 +673,32 @@ function MatrizRiscos({ toast }) {
           </div>
         </div>
       </div>
+      {D.processos && <>
+        <div style={{ display: "flex", gap: 10, alignItems: "flex-end", margin: "18px 0 10px", flexWrap: "wrap" }}>
+          <div style={{ fontWeight: 600, fontSize: 13, marginRight: 8 }}>Processos avaliados</div>
+          <Sel label="Ciclo" value={ano} onChange={setAno} options={anos} all="—" />
+          <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>Como no PBI: "avaliado no ciclo" = processo alterado pela última vez naquele ano (coluna Modificado).</span>
+        </div>
+        <div className="kpi-grid">
+          <Kpi label="Estoque de processos" val={P.length} cls="c-slate" />
+          <Kpi label={`Avaliados em ${ano}`} val={avAno.length} cls="c-indigo" />
+        </div>
+        <div className="grc-charts" style={{ gridTemplateColumns: "repeat(2,minmax(0,1fr))" }}>
+          <BarList title={`Processos avaliados por diretoria (ciclo ${ano})`} data={contar(avAno, p => p.diretoria)} onPick={noop} max={10} />
+          <BarList title={`Processos por diretoria (estoque até ${ano})`} data={contar(estoque, p => p.diretoria)} onPick={noop} max={10} />
+        </div>
+        <div style={{ fontWeight: 600, fontSize: 13, margin: "8px 0 10px" }}>Evolução (estoque ao final de cada período)</div>
+        <div className="grc-charts">
+          <BarList title="Processos avaliados" sub="estoque" data={evo.map(e => ({ k: e.periodo, n: e.processos }))} onPick={noop} />
+          <Empilhada title="Riscos mapeados por grau inerente" linhas={evoL(GR_EVO)} series={GR_EVO.map(x => x[1])} cor={s => GRAU_COR[s]} />
+          <BarList title="Controles avaliados" sub="total" data={evo.map(e => ({ k: e.periodo, n: e.controles }))} onPick={noop} />
+          <Empilhada title="Apontamentos" sub="concluídos e em curso" linhas={evoL(AP_EVO)} series={AP_EVO.map(x => x[1])}
+            cor={s => s === "Concluídos" ? "var(--success)" : "#3b82f6"} />
+          <Empilhada title="Status dos apontamentos em 31/dez" sub="2023 e 2024" pct
+            linhas={Object.entries(SH).map(([k, v]) => ({ k, n: Object.values(v).reduce((a, b) => a + b, 0), v }))} series={shSeries} cor={s => SH_COR[s] || "var(--text-subtle)"} />
+        </div>
+        <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: -6, marginBottom: 10 }}>2023 e 2024 vêm da planilha de histórico do PBI (valores fixos); "hoje" é calculado ao vivo das listas.</div>
+      </>}
     </>
   );
 }
@@ -781,8 +888,8 @@ function ApontamentosPlanos({ toast }) {
 
 const wrap = C => props => <GrcBoundary><C {...props} /></GrcBoundary>;
 // Peças compartilhadas com as abas de frontend/grc_cadastros.jsx (Riscos, Controles, Processos, Planos propostos).
-window.GrcKit = { useGrc, useAmb, getAmb: () => AMB, grcPost, StatusBar, Sel, Kpi, Modal, KV, Campo, BarList, Colunas, Chips,
-  cross, contar, fmtD, uniq, norm, wrap, GRAU_COR, MATRIZ, PESO, hojeISO };
+window.GrcKit = { useGrc, useAmb, getAmb: () => AMB, grcGet, grcPost, StatusBar, Sel, Kpi, Modal, KV, Campo, BarList, Colunas, Chips,
+  cross, contar, fmtD, uniq, norm, wrap, GRAU_COR, MATRIZ, PESO, hojeISO, Empilhada, empilhar, Legenda, CRIT_ORDEM, CRIT_COR, StBadge, ST_COR };
 window.GrcPages = {
   painel: { label: "Painel de Apontamentos", titulo: "Painel de Apontamentos", icon: "chart", C: wrap(PainelApontamentos) },
   apontamentos: { label: "Apontamentos & Planos", titulo: "Apontamentos & Planos", icon: "flag", C: wrap(ApontamentosPlanos) },

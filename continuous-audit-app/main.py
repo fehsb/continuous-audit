@@ -2414,6 +2414,12 @@ def grc_cad_jsx():
     return FileResponse(FRONTEND_GRC.replace("grc.jsx", "grc_cadastros.jsx"), media_type="text/babel",
                         headers={"Cache-Control": "no-cache"})
 
+
+@app.get("/grc_diligencia.jsx", include_in_schema=False)
+def grc_dil_jsx():
+    return FileResponse(FRONTEND_GRC.replace("grc.jsx", "grc_diligencia.jsx"), media_type="text/babel",
+                        headers={"Cache-Control": "no-cache"})
+
 @app.get("/{full_path:path}", include_in_schema=False)
 def spa_fallback(full_path: str):
     if os.path.isfile(FRONTEND_INDEX):

@@ -219,12 +219,34 @@ def com_permissao(fila: dict, user_email: str) -> dict:
 
 
 # ── Matriz de riscos (3.9) ──────────────────────────────────────────────────
+# Histórico fechado do PBI "[PRD] Ferramenta_GRC - Dashboard Matriz de Riscos" (tabelas Evolucao_GRC,
+# 2023_Status_Apontamentos e 2024_Status_Apontamentos, importadas de planilha; lidas em 04/12/2026).
+EVOLUCAO_HIST = [
+    {"periodo": "2023", "processos_periodo": 280, "processos": 280, "ap_atraso": 7, "ap_andamento": 41, "ap_replanejados": 11,
+     "ap_concluidos": 51, "ap_em_curso": 52, "ap_total": 110, "riscos_alto": 87, "riscos_medio": 156, "riscos_baixo": 65,
+     "riscos_critico": 0, "riscos": 308, "controles": 205, "ctrl_preventivo": 171, "ctrl_detectivo": 42, "ctrl_diretivo": 12,
+     "ctrl_corretivo": 4},
+    {"periodo": "2024", "processos_periodo": 128, "processos": 328, "ap_atraso": 42, "ap_andamento": 28, "ap_replanejados": 6,
+     "ap_concluidos": 126, "ap_em_curso": 34, "ap_total": 202, "riscos_alto": 127, "riscos_medio": 205, "riscos_baixo": 118,
+     "riscos_critico": 4, "riscos": 454, "controles": 434, "ctrl_preventivo": 104, "ctrl_detectivo": 23, "ctrl_diretivo": 17,
+     "ctrl_corretivo": 3},
+]
+STATUS_HIST = {"2023": {"Concluído": 51, "Em andamento": 41, "Prazo reagendado": 11, "Em atraso": 7},
+               "2024": {"Concluído": 126, "Em atraso": 42, "Em andamento": 28, "Prazo replanejado": 6}}
+
+
 def matriz() -> dict:
-    _prefetch(L_RISCOS, L_ASSESS, L_CONTROLES, L_APONT)
+    _prefetch(L_RISCOS, L_ASSESS, L_CONTROLES, L_APONT, "PROCESSOS", "SUBCATEGORIA_RISCOS_R1", L_AREAS, L_DIRET)
     riscos = sp.items(L_RISCOS)
     assess = sp.items(L_ASSESS)
     controles = sp.items(L_CONTROLES)
     aponts = sp.items(L_APONT)
+    processos = sp.items("PROCESSOS")
+    r1 = {str(x["_id"]): x.get("SUBCATEGORIA_RISCO_R1") for x in sp.items("SUBCATEGORIA_RISCOS_R1")}
+    areas = {str(a["_id"]): a.get("Area") for a in sp.items(L_AREAS)}
+    diret = {str(d["_id"]): d.get("Diretoria") for d in sp.items(L_DIRET)}
+    proc = {str(p["_id"]): {"diretoria": diret.get(_lk(p, "DIRETORIA_PROCESSO") or ""), "area": areas.get(_lk(p, "AREA_PROCESSO") or ""),
+                            "modificado": (p.get("Modified") or p.get("_modified") or "")[:10]} for p in processos}
     por_risco = defaultdict(list)
     for a in assess:
         rid = _lk(a, "RISCO_AVALIADO")
@@ -251,6 +273,18 @@ def matriz() -> dict:
             "impacto_residual": v["impacto_residual"], "grau_residual": v["grau_residual"],
             "controles": ctrl_por_risco.get(rid, 0), "apontamentos_abertos": abertos_por_risco.get(rid, 0),
             "processos": len(_multi(r, "PROCESSOS_RELACIONADOS")),
+            "subcategoria": r1.get(_lk(r, "SUBCATEGORIA_RISCO_R1") or ""),
+            "diretorias": sorted({proc[p]["diretoria"] for p in _multi(r, "PROCESSOS_RELACIONADOS") if p in proc and proc[p]["diretoria"]}),
+            "areas": sorted({proc[p]["area"] for p in _multi(r, "PROCESSOS_RELACIONADOS") if p in proc and proc[p]["area"]}),
         })
     out.sort(key=lambda x: x["id"] or "")
-    return {"site": sp.SITE_PATH, "riscos": out, "probs": rules.PROBS, "impactos": rules.IMPACTOS}
+    fechados = sum(1 for a in aponts if a.get("Data_Fechamento"))
+    hoje_ = {"periodo": f"hoje ({hoje().strftime('%d/%m/%Y')})", "processos": len(processos), "riscos": len(out),
+             "riscos_critico": sum(1 for x in out if x["grau_inerente"] == "Crítico"),
+             "riscos_alto": sum(1 for x in out if x["grau_inerente"] == "Alto"),
+             "riscos_medio": sum(1 for x in out if x["grau_inerente"] == "Médio"),
+             "riscos_baixo": sum(1 for x in out if x["grau_inerente"] == "Baixo"),
+             "controles": len(controles), "ap_concluidos": fechados, "ap_em_curso": len(aponts) - fechados, "ap_total": len(aponts)}
+    return {"site": sp.SITE_PATH, "riscos": out, "probs": rules.PROBS, "impactos": rules.IMPACTOS,
+            "totais": {"processos": len(processos), "riscos": len(out), "controles": len(controles)},
+            "processos": list(proc.values()), "evolucao": EVOLUCAO_HIST + [hoje_], "status_hist": STATUS_HIST}

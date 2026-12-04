@@ -5,7 +5,7 @@ F3 estiverem em uso em PRD, gravar pela ferramenta duplicaria a decisão e o e-m
 """
 import json
 import os
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
 from zoneinfo import ZoneInfo
 
@@ -13,7 +13,7 @@ from fastapi import APIRouter, Body, Header, HTTPException
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from . import apontamentos, cache, cadastros, rules, service, sim, sharepoint as sp
+from . import apontamentos, cache, cadastros, diligencia, rules, service, sim, sharepoint as sp
 
 router = APIRouter(prefix="/api/grc")
 WRITE_ENABLED = os.getenv("GRC_WRITE_ENABLED", "0") == "1"
@@ -79,7 +79,8 @@ def _fila():
 
 
 cache.warm({"prd:painel": service.painel, "prd:matriz": service.matriz, "prd:extensoes": _fila,
-            "prd:cadastros": lambda: cadastros.visao(), "prd:planos": lambda: cadastros.fila_planos()})
+            "prd:cadastros": lambda: cadastros.visao(), "prd:planos": lambda: cadastros.fila_planos(),
+            "prd:diligencia": diligencia.base})
 
 
 def _fresh_sp():
@@ -101,6 +102,40 @@ def _ler(amb, key, fn, fresh):
 async def grc_painel(fresh: bool = False, amb: Optional[str] = None):
     amb = _amb(amb)
     return await _ler(amb, "painel", service.painel, fresh)
+
+
+def _dt(v, nome):
+    if not v:
+        return None
+    try:
+        return date.fromisoformat(v[:10])
+    except ValueError:
+        raise HTTPException(400, f"Data inválida em {nome}: {v}")
+
+
+def _diligencia(amb, fresh, q):
+    b = _cached(amb, "diligencia", diligencia.base, fresh)
+    pad = diligencia.padrao(b["hoje"])
+    d2 = q["d2"] or pad["d2"]
+    d1 = q["d1"] or pad["d1"]
+    if d1 > d2:
+        raise HTTPException(400, "A data inicial do comparativo precisa ser anterior à final.")
+    r = diligencia.calcular(b, d1, d2, q["corte"] or pad["corte"], q["f"],
+                            q["ini"] or pad["conc_ini"], q["fim"] or pad["conc_fim"])
+    r["_cache"] = b["_cache"]
+    return r
+
+
+@router.get("/diligencia")
+async def grc_diligencia(fresh: bool = False, amb: Optional[str] = None, d1: Optional[str] = None, d2: Optional[str] = None,
+                         corte: Optional[str] = None, ini: Optional[str] = None, fim: Optional[str] = None,
+                         origem: Optional[str] = None, diretoria: Optional[str] = None, area: Optional[str] = None,
+                         criticidade: Optional[str] = None):
+    """Página "Diligência com Apontamentos" do PBI, com as mesmas datas e filtros."""
+    amb = _amb(amb)
+    q = {"d1": _dt(d1, "d1"), "d2": _dt(d2, "d2"), "corte": _dt(corte, "corte"), "ini": _dt(ini, "ini"), "fim": _dt(fim, "fim"),
+         "f": {"origem": origem, "diretoria": diretoria, "area": area, "criticidade": criticidade}}
+    return await run_in_threadpool(_wrap, amb, "", _diligencia, amb, fresh, q)
 
 
 @router.get("/extensoes")
@@ -140,7 +175,7 @@ def _salvar_ap(item_id, body: ApontamentoIn, user, amb):
     r = apontamentos.salvar(item_id, body.model_dump(), body.etag, ref)
     antes, depois = r.pop("antes"), r.pop("depois")
     aviso = _audit(user, service.L_APONT, r["item_id"], antes, depois) if amb == "prd" else None
-    cache.invalidate(f"{amb}:painel", f"{amb}:extensoes", f"{amb}:matriz")
+    cache.invalidate(f"{amb}:painel", f"{amb}:extensoes", f"{amb}:matriz", f"{amb}:diligencia")
     return {**r, "aviso": aviso}
 
 
@@ -165,7 +200,7 @@ async def grc_ap_editar(item_id: str, body: ApontamentoIn, amb: Optional[str] = 
 @router.post("/simulacao/zerar")
 async def grc_sim_zerar(x_forwarded_email: Optional[str] = Header(None)):
     n = await run_in_threadpool(sim.reset)
-    for k in ("painel", "extensoes", "matriz", "apref", "cadastros", "planos"):
+    for k in ("painel", "extensoes", "matriz", "apref", "cadastros", "planos", "diligencia"):
         cache.invalidate(f"sim:{k}")
     return {"ok": True, "apagadas": n}
 
@@ -224,7 +259,7 @@ def _decidir(item_id: str, body: DecisaoIn, user: str) -> dict:
     aviso = None if sim_ else _audit(user, service.L_REQ, item_id, antes, campos)
     if campos.get("AprovacaoGestor") == "Solicitação Aprovada":            # R6.6
         aviso = _criar_extensao(item_id, user) or aviso
-    cache.invalidate(f"{sp.MODO.get()}:painel", f"{sp.MODO.get()}:extensoes")
+    cache.invalidate(f"{sp.MODO.get()}:painel", f"{sp.MODO.get()}:extensoes", f"{sp.MODO.get()}:diligencia")
     return {"ok": True, "aviso": aviso}
 
 
@@ -254,7 +289,7 @@ async def grc_decisao(item_id: str, body: DecisaoIn, amb: Optional[str] = None, 
 
 
 # ── Riscos, Controles, Processos (3.3–3.5) e Planos propostos (3.7) ─────────
-TODAS = ("painel", "extensoes", "matriz", "apref", "cadastros", "planos")
+TODAS = ("painel", "extensoes", "matriz", "apref", "cadastros", "planos", "diligencia")
 
 
 @router.get("/cadastros")

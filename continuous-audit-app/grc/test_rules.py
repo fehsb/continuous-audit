@@ -184,3 +184,21 @@ def test_controle_processo_e_fila_planos():
     assert any("justificativa" in e for e in r.validar_decisao_plano("Em análise", "Reprovado", " "))
     assert any("já está" in e for e in r.validar_decisao_plano("Aprovado", "Aprovado", ""))
     assert r.norm_id(" grcap-1428 ") == "GRCAP-1428"
+
+
+def test_diligencia_estado_na_data():
+    from datetime import date
+    from grc import diligencia as dg
+    assert dg._edate(date(2026, 3, 31), -1) == date(2026, 2, 28)
+    assert dg._edate(date(2026, 1, 15), -3) == date(2025, 10, 15)
+    base = {"abertura": date(2026, 1, 1), "fechamento": None, "prazo_cp": date(2026, 3, 1), "plano_desde": None, "extensoes": []}
+    assert dg._estado(base, date(2025, 12, 31)) is None                     # ainda não aberto
+    assert dg._estado(base, date(2026, 1, 20)) == "and"                    # sem plano, dentro dos 30 dias
+    assert dg._estado(base, date(2026, 2, 5)) == "atr_sp"                  # sem plano depois de 30 dias
+    com_plano = {**base, "plano_desde": date(2026, 1, 10)}
+    assert dg._estado(com_plano, date(2026, 3, 2)) == "atr_cp"             # plano e prazo vencido
+    ext = {**com_plano, "extensoes": [(date(2026, 2, 20), date(2026, 6, 1))]}
+    assert dg._estado(ext, date(2026, 3, 2)) == "repl"                     # extensão acordada antes da data
+    assert dg._estado(ext, date(2026, 2, 19)) == "and"                     # extensão ainda não acordada
+    assert dg._estado({**ext, "fechamento": date(2026, 3, 1)}, date(2026, 3, 2)) is None   # já fechado
+    assert dg._sem_plano(base, date(2026, 1, 5)) and not dg._sem_plano(com_plano, date(2026, 1, 15))
