@@ -3270,7 +3270,7 @@ function TestList({tests, loading, onSelect, onNew, risks, alertSel="", onClearA
       </div>
       {loading?<div className="loading"><div className="spinner"/>Carregando...</div>:
        sorted.length===0?<div className="empty"><div className="empty-icon"><Icon name="search" size={30}/></div><div className="empty-title">Nenhum teste encontrado</div></div>:(
-        <table>
+        <table className="tl-tests">
           <thead><tr>
             <th className="th-sort" style={{whiteSpace:"nowrap"}}>
               <span onClick={()=>toggleSort("name")} title="Ordenar pelo nome do teste">

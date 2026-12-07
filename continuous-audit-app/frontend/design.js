@@ -60,7 +60,7 @@
   function cards() {
     document.querySelectorAll("#root table").forEach(t => {
       const ths = t.tHead ? [...t.tHead.rows[0]?.cells || []] : [];
-      if (ths.length < 3 || t.closest(".prev-wrap") || t.style.minWidth || t.dataset.nocards != null) return;
+      if (ths.length < 3 || t.closest(".prev-wrap") || t.style.minWidth || t.dataset.nocards != null || t.querySelector(".ag-heat")) return;
       if (!t.classList.contains("ag-cards")) t.classList.add("ag-cards");
       const nomes = ths.map(th => th.textContent.replace(/[▲▼↑↓⇅↕⌃⌄]/g, "").trim());
       [...t.tBodies].forEach(tb => [...tb.rows].forEach(tr => {
@@ -71,8 +71,36 @@
     });
   }
 
+  // ── Celular: listas longas mostram 10 cartões por vez, com botão para ver mais (nada some) ──
+  const CEL = matchMedia("(max-width:760px)");
+  const PASSO = 10;
+  function limitar() {
+    document.querySelectorAll("#root .ag-more").forEach(b => { const t = b.previousElementSibling; if (!t || !t.matches("table.ag-cards")) b.remove(); });
+    document.querySelectorAll("#root table.ag-cards").forEach(t => {
+      const rows = [...t.querySelectorAll("tbody tr:not(.ag-cards-full):not(.grp-row)")];
+      let b = t.nextElementSibling && t.nextElementSibling.classList.contains("ag-more") ? t.nextElementSibling : null;
+      if (!CEL.matches || rows.length <= PASSO + 2) {
+        rows.forEach(r => r.classList.contains("ag-hide") && r.classList.remove("ag-hide"));
+        if (b) b.hidden = true;
+        return;
+      }
+      const lim = +(t.dataset.lim || PASSO);
+      rows.forEach((r, i) => { const h = i >= lim; if (r.classList.contains("ag-hide") !== h) r.classList.toggle("ag-hide", h); });
+      if (!b) {
+        b = document.createElement("button"); b.type = "button"; b.className = "ag-more";
+        b.addEventListener("click", () => { t.dataset.lim = (+(t.dataset.lim || PASSO)) + PASSO * 2; tick(); });
+        t.after(b);
+      }
+      const falta = rows.length - lim;
+      b.hidden = falta <= 0;
+      const txt = `Mostrar mais ${Math.min(falta, PASSO * 2)} · ${falta} restante${falta > 1 ? "s" : ""}`;
+      if (b.textContent !== txt) b.textContent = txt;
+    });
+  }
+  CEL.addEventListener?.("change", () => tick());
+
   let raf = 0;
-  const tick = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { pill(); kbar(); cards(); }); };
+  const tick = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { pill(); kbar(); cards(); limitar(); }); };
   new MutationObserver(tick).observe(document.getElementById("root"), { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
   addEventListener("resize", tick);
 

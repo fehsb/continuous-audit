@@ -594,12 +594,90 @@ button.ov-tile{font:inherit;color:inherit;text-align:left;cursor:pointer;width:1
   .review-card-head,.review-actions{flex-wrap:wrap}
   .review-card-title{min-width:0;overflow-wrap:anywhere}
   /* grades montadas na própria tela (colunas fixas largas) viram uma coluna */
-  .content div[style*="grid-template-columns"]:not([style*="auto-fill"]):not([style*="auto-fit"]),
+  .content div[style*="grid-template-columns"]:not([style*="auto-fill"]):not([style*="auto-fit"]):not(:has(> .ag-heat)):not(:has(> .grc-ch)),
   .content div[style*="auto-fit, minmax(3"],.content div[style*="auto-fit, minmax(4"],.content div[style*="auto-fill, minmax(3"],
   .sheet div[style*="grid-template-columns"]:not([style*="auto-fill"]):not([style*="auto-fit"]),
   .modal div[style*="grid-template-columns"]:not([style*="auto-fill"]):not([style*="auto-fit"]){grid-template-columns:minmax(0,1fr)!important}
-  .content div[style*="grid-template-columns"]>*,.modal div[style*="grid-template-columns"]>*{grid-column:auto!important;min-width:0}
+  .content div[style*="grid-template-columns"]:not(:has(> .ag-heat))>*,.modal div[style*="grid-template-columns"]>*{grid-column:auto!important;min-width:0}
+  .content div[style*="grid-template-columns"]:has(> .ag-heat){gap:5px!important}
+  .ag-heat{min-height:46px;padding:4px!important}.ag-heat span{font-size:9.5px}
   .chart-wrap,.chart-box{max-height:220px}
 
 }
 @keyframes ag-sheetup{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+
+/* ── Celular, versão enxuta: menos rolagem sem esconder função ─────────────────── */
+@media (max-width:760px){
+  /* cartões de tabela: 3 colunas, rótulo pequeno, menos espaço */
+  table.ag-cards tr{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px;padding:11px 12px}
+  table.ag-cards td{font-size:12.5px;gap:1px}
+  table.ag-cards td::before{font-size:10.5px}
+  table.ag-cards td:first-child{font-size:13.5px}
+  table.ag-cards td.w,table.ag-cards td:has(> .clip){grid-column:1/-1}
+
+  /* lista de testes: cartão de 3 linhas (nome · alerta e achados · área, risco, frequência, execução, status) */
+  table.tl-tests tr:not(.grp-row){display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:12px 14px}
+  table.tl-tests td{flex:0 0 auto;flex-direction:row;align-items:center;gap:5px}
+  table.tl-tests td::before{display:none}
+  table.tl-tests td:nth-child(1){flex:1 1 100%;order:0}
+  table.tl-tests td:nth-child(7){order:1}
+  table.tl-tests td:nth-child(8){order:2;margin-right:auto}
+  table.tl-tests td:nth-child(8)::before{display:block;content:"achados";order:2;font-size:11.5px;color:var(--text-subtle)}
+  table.tl-tests td:nth-child(9){order:3}
+  table.tl-tests td:nth-child(2){order:4;flex:1 1 100%;font-size:12px!important}
+  table.tl-tests td:nth-child(3){order:5}
+  table.tl-tests td:nth-child(4),table.tl-tests td:nth-child(5){order:6;font-size:11.5px!important;color:var(--text-subtle)}
+  table.tl-tests td:nth-child(5)::before{display:block;content:"· rodou";font:inherit;color:inherit}
+  table.tl-tests td:nth-child(6){display:none}            /* tendência fica no detalhe do teste */
+  table.tl-tests td:nth-child(2){order:7;flex:0 1 auto}
+  table.tl-tests tr.grp-row td{display:block;padding:10px 14px!important}
+  .table-toolbar{gap:8px}
+  .table-toolbar .table-title{flex:1 1 100%}
+  .table-toolbar .inp-search{flex:1 1 100%;width:100%}
+
+  /* resumo dos testes: anel menor e 3 cartões por linha */
+  .ov-body{gap:14px}
+  .ov-ring{width:118px!important;height:118px!important}
+  .ov-grid,.ov-grid.g3{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:7px}
+  .ov-tile{padding:8px 9px 7px;border-radius:13px}
+  .ov-lbl{font-size:11px;gap:5px;white-space:normal;line-height:1.2}
+  .ov-lbl i{width:6px;height:6px}
+  .ov-num{font-size:20px;margin-top:3px;gap:4px;flex-wrap:wrap}
+  .ov-num small{font-size:10px;padding:0 5px}
+
+  /* indicadores (GRC e painéis): 3 por linha, número menor */
+  .kpi-grid,.stats-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:7px!important}
+  .kpi-card,.stat-card{padding:9px 10px 9px;border-radius:13px}
+  .kpi-card .kpi-label,.stat-card .stat-label,.kpi-card>div:first-child{font-size:11px!important;line-height:1.2}
+  .kpi-val,.stat-val,.kpi-card .kpi-val,.stat-card .stat-val{font-size:20px!important;margin-top:4px!important}
+  .kpi-card[class]::after,.stat-card[class]::after{left:10px;right:10px}
+
+  /* gráficos do GRC: carrossel lateral (todos continuam lá, um ao lado do outro) */
+  html body .grc-charts{display:flex!important;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;margin:0 -12px 14px;padding:2px 12px 8px;
+    scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  html body .grc-charts::-webkit-scrollbar{display:none}
+  html body .grc-charts>*{flex:0 0 84%;min-width:0;scroll-snap-align:center;grid-column:auto!important}
+
+
+  /* filtros: dois por linha */
+  .content select{max-width:100%}
+}
+.ag-more{display:none}
+@media (max-width:760px){
+  table.ag-cards tr.ag-hide{display:none!important}
+  .ag-more:not([hidden]){display:flex;align-items:center;justify-content:center;width:calc(100% - 24px);margin:10px 12px 12px;min-height:42px;border-radius:12px;
+    border:1px dashed color-mix(in srgb,var(--primary) 40%,var(--border));background:var(--primary-soft);color:var(--primary);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+  /* matriz de calor segue como grade, apertada para caber */
+  .content table:has(.ag-heat){font-size:11px}
+  .content table:has(.ag-heat) td,.content table:has(.ag-heat) th{padding:4px!important}
+}
+@media (max-width:760px){
+  /* painéis lado a lado (gráfico + totais + gráfico) também viram carrossel */
+  .content div[style*="grid-template-columns"]:has(> .grc-ch){display:flex!important;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px!important;
+    margin-left:-12px;margin-right:-12px;padding:2px 12px 8px;scrollbar-width:none}
+  .content div[style*="grid-template-columns"]:has(> .grc-ch)::-webkit-scrollbar{display:none}
+  .content div[style*="grid-template-columns"]:has(> .grc-ch)>*{flex:0 0 84%;min-width:0;scroll-snap-align:center}
+  /* barras de filtro: dois campos por linha */
+  .content div[style*="flex-wrap: wrap"][style*="align-items: flex-end"]>*{flex:1 1 calc(50% - 10px)!important;min-width:0!important}
+  .content div[style*="flex-wrap: wrap"][style*="align-items: flex-end"] :is(input,select){width:100%!important;min-width:0!important}
+}
