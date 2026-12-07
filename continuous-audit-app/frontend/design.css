@@ -185,22 +185,30 @@ tr.grp-row td{font-size:12px;font-weight:650;color:var(--text)}
 .ov-head>div:first-child{flex:1;min-width:220px}
 .ov-title{font-size:16px;font-weight:650;letter-spacing:-.3px}
 .ov-sub{font-size:12.5px;color:var(--text-muted);margin-top:2px}
-.ov-bar{display:flex;gap:3px;height:8px;border-radius:8px;overflow:hidden;margin-bottom:14px;background:var(--surface-alt)}
-.ov-bar span{display:block;min-width:6px;background:var(--c);border-radius:3px;transform-origin:left;animation:ag-grow .9s var(--ease) both;transition:flex-grow .6s var(--ease)}
-.ov-bar span:first-child{border-radius:8px 3px 3px 8px}.ov-bar span:last-child{border-radius:3px 8px 8px 3px}.ov-bar span:only-child{border-radius:8px}
-.ov-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.ov-body{display:grid;grid-template-columns:150px minmax(0,1fr);gap:20px;align-items:center}
+.ov-ring{position:relative;width:150px;height:150px}
+.ov-ring svg{width:100%;height:100%;transform:rotate(-90deg);overflow:visible}
+.ov-ring .trk{fill:none;stroke:var(--surface-alt);stroke-width:13}
+.ov-ring .arc{fill:none;stroke-width:13;stroke-linecap:round;animation:ag-ring 1s var(--ease) both;transition:stroke-width .25s var(--ease),filter .25s;cursor:default}
+.ov-ring .arc:hover{stroke-width:16;filter:drop-shadow(0 2px 6px rgba(0,0,0,.18))}
+@keyframes ag-ring{from{stroke-dasharray:0 999}}
+.ov-ring-c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;text-align:center}
+.ov-ring-c b{font-size:30px;font-weight:650;letter-spacing:-1.2px;line-height:1;font-variant-numeric:tabular-nums}
+.ov-ring-c span{font-size:11.5px;color:var(--text-subtle);margin-top:4px;max-width:90px;line-height:1.25}
+.ov-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .ov-grid.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
-.ov-tile{border-radius:16px;padding:13px 14px 12px;background:color-mix(in srgb,var(--surface-solid) 55%,transparent);border:1px solid var(--border);
+.ov-tile{border-radius:16px;padding:11px 14px 10px;background:color-mix(in srgb,var(--surface-solid) 55%,transparent);border:1px solid var(--border);
   box-shadow:inset 0 1px 0 var(--glass-hi);transition:transform .45s var(--spring),border-color .3s,box-shadow .3s;overflow:hidden}
 .ov-tile:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--c) 35%,transparent);box-shadow:inset 0 1px 0 var(--glass-hi),0 14px 30px -18px color-mix(in srgb,var(--c) 70%,transparent)}
 .ov-lbl{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ov-lbl i{width:8px;height:8px;border-radius:50%;background:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 18%,transparent);flex:none}
-.ov-num{display:flex;align-items:baseline;gap:8px;font-size:30px;font-weight:650;letter-spacing:-1.2px;margin-top:8px;line-height:1.05;font-variant-numeric:tabular-nums}
+.ov-num{display:flex;align-items:baseline;gap:8px;font-size:26px;font-weight:650;letter-spacing:-1px;margin-top:6px;line-height:1.05;font-variant-numeric:tabular-nums}
 .ov-num small{font-size:12px;font-weight:600;letter-spacing:0;color:var(--c);padding:1px 7px;border-radius:99px;background:color-mix(in srgb,var(--c) 11%,transparent)}
 .ov-desc{font-size:12px;color:var(--text-subtle);margin-top:4px;line-height:1.4}
 .ov-tile.zero .ov-num{color:var(--text-subtle)}
 .ov-tile.zero .ov-lbl i{background:var(--c-neutral);box-shadow:none}
-@media (max-width:1250px){.ov-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:1000px){.ov-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:760px){.ov-body{grid-template-columns:minmax(0,1fr);justify-items:center}.ov-body>.ov-grid{width:100%}}
 @media (max-width:620px){.ov-grid,.ov-grid.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @keyframes ag-grow{from{transform:scaleX(0)}}
 
@@ -460,3 +468,4 @@ tbody tr:nth-child(6){animation-delay:.1s}tbody tr:nth-child(7){animation-delay:
 @keyframes ag-pip{from{transform:scale(0)}}
 .sidebar.collapsed .nav-item{justify-content:center;padding:7px 0}
 .sidebar.collapsed .nav-item .nav-label{display:none}
+@media (max-width:620px){.ov-lbl{white-space:normal}.ov-num small{font-size:11px;padding:1px 6px}}

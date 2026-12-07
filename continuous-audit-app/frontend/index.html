@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Auditoria Contínua</title>
+  <title>Governança CERC</title>
   <script>
     // Tema: claro por padrão; escuro só se o usuário escolheu. Aplicado antes do
     // React para não haver flash nem atraso ("auto" legado vira claro).
@@ -4444,7 +4444,7 @@ function App() {
 
   const reviewCount = tests.filter(t=>["UNDER_REVIEW","PENDING_DELETE"].includes(t.status) || t.has_pending_review).length;
   useEffect(() => {
-    document.title = reviewCount > 0 ? `(${reviewCount}) Auditoria Contínua` : "Auditoria Contínua";
+    document.title = reviewCount > 0 ? `(${reviewCount}) Governança CERC` : "Governança CERC";
   }, [reviewCount]);
 
   const NAV = [
@@ -4489,12 +4489,12 @@ function App() {
             </button>
             <span className="brand-mark" style={{display:"flex"}}><BrandMark size={24}/></span>
             <div className="brand-text">
-              <div className="brand-title">Auditoria Contínua</div>
+              <div className="brand-title">Governança CERC</div>
             </div>
           </div>
 
           <nav className="nav">
-            <div className="nav-label" style={{padding:"6px 12px 4px"}}>Auditoria</div>
+            <div className="nav-label" style={{padding:"6px 12px 4px"}}>Auditoria Contínua</div>
             {NAV.map(n=>(
               <NavBtn key={n.id} n={n} active={page===n.id} collapsed={collapsed} onClick={()=>setPage(n.id)}/>
             ))}
@@ -4591,17 +4591,36 @@ function App() {
                           <button role="tab" aria-selected={!cur} className={!cur?"on":""} onClick={()=>setStatsView("30d")}>30 dias</button>
                         </div>
                       </div>
-                      <div className="ov-bar" key={statsView} aria-hidden="true">
-                        {ITEMS.filter(x=>x.v>0).map(x=><span key={x.k} title={`${x.l}: ${x.v}`} style={{"--c":x.c,flexGrow:x.v}}/>)}
-                      </div>
-                      <div className={`ov-grid${cur?"":" g3"}`} key={"g"+statsView}>
-                        {ITEMS.map(x=>(
-                          <div key={x.k} className={`ov-tile${x.v===0?" zero":""}`} style={{"--c":x.c}}>
-                            <div className="ov-lbl"><i/>{x.l}</div>
-                            <div className="ov-num">{fmtNum(x.v)}{x.v>0&&<small>{pct(x.v)}%</small>}</div>
-                            <div className="ov-desc">{x.d}</div>
-                          </div>
-                        ))}
+                      <div className="ov-body">
+                        {(()=>{
+                          // Anel: cada status é um arco na sua cor; no centro, a parte sem achados.
+                          // pontas arredondadas somam a espessura do traço ao arco; o vão desconta isso.
+                          const R=54, C=2*Math.PI*R, gap=ITEMS.filter(x=>x.v>0).length>1?18:0;
+                          let ini=0;
+                          const arcs = ITEMS.filter(x=>x.v>0).map(x=>{ const len=x.v/tot*C, a={...x,len:Math.max(.5,len-gap),ini:ini+gap/2}; ini+=len; return a; });
+                          return (
+                            <div className="ov-ring" key={"r"+statsView}>
+                              <svg viewBox="0 0 132 132" role="img" aria-label={ITEMS.map(x=>`${x.l}: ${x.v}`).join(", ")}>
+                                <circle cx="66" cy="66" r={R} className="trk"/>
+                                {arcs.map((a,i)=>(
+                                  <circle key={a.k} cx="66" cy="66" r={R} className="arc" style={{stroke:a.c,strokeDasharray:`${a.len} ${C}`,strokeDashoffset:-a.ini,animationDelay:`${i*60}ms`}}>
+                                    <title>{`${a.l}: ${fmtNum(a.v)} (${pct(a.v)}%)`}</title>
+                                  </circle>
+                                ))}
+                              </svg>
+                              <div className="ov-ring-c"><b>{tot>0?pct(ITEMS[0].v):0}%</b><span>{cur?"sem achados":"execuções limpas"}</span></div>
+                            </div>
+                          );
+                        })()}
+                        <div className={`ov-grid${cur?"":" g3"}`} key={"g"+statsView}>
+                          {ITEMS.map(x=>(
+                            <div key={x.k} className={`ov-tile${x.v===0?" zero":""}`} style={{"--c":x.c}}>
+                              <div className="ov-lbl"><i/>{x.l}</div>
+                              <div className="ov-num">{fmtNum(x.v)}{x.v>0&&<small>{pct(x.v)||"<1"}%</small>}</div>
+                              <div className="ov-desc">{x.d}</div>
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     </section>
                   );
