@@ -8,12 +8,12 @@ const K = window.GrcKit;
 const { useGrc, StatusBar, Sel, Modal, KV, fmtD, norm, Empilhada, Legenda, StBadge, CRIT_COR } = K;
 
 const ST5 = [["conc", "Concluído"], ["and", "Em andamento"], ["atr_cp", "Em atraso c/ plano"], ["atr_sp", "Em atraso s/ plano"], ["repl", "Prazo replanejado"]];
-const ST5_COR = { "Concluído": "var(--success)", "Em andamento": "#3b82f6", "Em atraso c/ plano": "var(--danger)",
-  "Em atraso s/ plano": "#7f1d1d", "Prazo replanejado": "#d97706" };
+const ST5_COR = { "Concluído": "var(--success)", "Em andamento": "var(--c-trt)", "Em atraso c/ plano": "var(--danger)",
+  "Em atraso s/ plano": "var(--c-crit)", "Prazo replanejado": "var(--c-err)" };
 const PRAZO_COR = { "Dentro do prazo": "var(--success)", "Fora do prazo": "var(--danger)" };
-const AGING_COR = { "Até 30 dias": "#f59e0b", "Entre 30 a 90 dias": "#ea580c", "Entre 30 e 90 dias": "#ea580c", "Acima de 90 dias": "var(--danger)" };
-const RAS_COR = { "Dentro dos limites da RAS": "var(--success)", "Dentro do Prazo estendido (com aprovação)": "#3b82f6",
-  "Acima dos limites da RAS": "var(--danger)", "Plano de ação em atraso": "#d97706" };
+const AGING_COR = { "Até 30 dias": "var(--c-amber)", "Entre 30 a 90 dias": "var(--c-per)", "Entre 30 e 90 dias": "var(--c-per)", "Acima de 90 dias": "var(--danger)" };
+const RAS_COR = { "Dentro dos limites da RAS": "var(--success)", "Dentro do Prazo estendido (com aprovação)": "var(--c-trt)",
+  "Acima dos limites da RAS": "var(--danger)", "Plano de ação em atraso": "var(--c-err)" };
 const MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const triRot = s => `${MES[+s.slice(5, 7) - 1]}/${s.slice(2, 4)}`;
 const pc = (x, casas = 0) => x == null ? "—" : `${(100 * x).toFixed(casas).replace(".", ",")}%`;
@@ -112,7 +112,7 @@ function TabPct({ title, sub, cols, linhas, cel, total, rodape }) {
   );
 }
 
-const corPct = v => v == null ? "inherit" : v >= .3 ? "var(--danger)" : v >= .15 ? "#d97706" : "var(--text)";
+const corPct = v => v == null ? "inherit" : v >= .3 ? "var(--danger)" : v >= .15 ? "var(--c-err)" : "var(--text)";
 
 function Diligencia({ toast }) {
   const [q, setQ] = useState({ corte: "", d1: "", d2: "", ini: "", fim: "", origem: "", diretoria: "", area: "", criticidade: "" });
@@ -233,8 +233,8 @@ function Diligencia({ toast }) {
 const antes = window.GrcPages, novo = {};
 Object.keys(antes).forEach(k => {
   novo[k] = antes[k];
-  if (k === "painel") novo.diligencia = { label: "Diligência", titulo: "Diligência com Apontamentos", icon: "chart", grupo: "Acompanhar", ordem: 2, C: K.wrap(Diligencia) };
+  if (k === "painel") novo.diligencia = { label: "Diligência", titulo: "Diligência com Apontamentos", icon: "radar", grupo: "Acompanhar", ordem: 2, C: K.wrap(Diligencia) };
 });
-if (!novo.diligencia) novo.diligencia = { label: "Diligência", titulo: "Diligência com Apontamentos", icon: "chart", grupo: "Acompanhar", ordem: 2, C: K.wrap(Diligencia) };
+if (!novo.diligencia) novo.diligencia = { label: "Diligência", titulo: "Diligência com Apontamentos", icon: "radar", grupo: "Acompanhar", ordem: 2, C: K.wrap(Diligencia) };
 window.GrcPages = novo;
 })();

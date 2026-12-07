@@ -164,18 +164,19 @@ function Sel({ label, value, onChange, options, all = "Todos" }) {
 
 function Kpi({ label, val, cls, onClick, active }) {
   return (
-    <div className={`kpi-card ${cls}`} onClick={onClick}
-      style={{ cursor: onClick ? "pointer" : "default", outline: active ? "2px solid var(--primary)" : "none" }}>
+    <div className={`kpi-card ${cls}${active ? " on" : ""}`} onClick={onClick}
+      style={{ cursor: onClick ? "pointer" : "default" }}>
       <div className="kpi-label">{label}</div>
       <div className="kpi-val">{val}</div>
     </div>
   );
 }
 
-const ST_COR = { "Em atraso": "var(--danger)", "Prazo replanejado": "#d97706", "Em andamento": "#3b82f6",
+const ST_COR = { "Em atraso": "var(--danger)", "Prazo replanejado": "var(--c-err)", "Em andamento": "var(--c-trt)",
   "Concluído": "var(--success)", "Cancelado": "var(--text-subtle)" };
 function StBadge({ s }) {
-  return <span className="badge" style={{ color: ST_COR[s] || "var(--text-muted)", border: `1px solid ${ST_COR[s] || "var(--border)"}`, background: "transparent" }}>{s || "—"}</span>;
+  const c = ST_COR[s] || "var(--text-muted)";
+  return <span className="badge" style={{ color: c, border: `1px solid color-mix(in srgb,${c} 28%,transparent)`, background: `color-mix(in srgb,${c} 10%,transparent)` }}>{s || "—"}</span>;
 }
 
 function Modal({ title, sub, onClose, children, foot }) {
@@ -184,7 +185,7 @@ function Modal({ title, sub, onClose, children, foot }) {
     <div className="overlay" onMouseDown={e => e.target === e.currentTarget && onClose()}>
       <div className="modal modal-lg">
         <div className="modal-head"><div><div className="modal-title">{title}</div>{sub && <div className="modal-sub">{sub}</div>}</div>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}>✕</button></div>
+          <button className="btn btn-ghost btn-sm" onClick={onClose}><Icon name="x" size={15}/></button></div>
         <div className="modal-body">{children}</div>
         {foot && <div className="modal-foot">{foot}</div>}
       </div>
@@ -224,7 +225,7 @@ function BarList({ title, sub, data, sel, onPick, cor, max = 8 }) {
         <div key={x.k} className={`grc-br ${sel === x.k ? "on" : sel ? "dim" : ""}`} title={`${x.k}: ${x.n} · clique para filtrar`}
           onClick={() => onPick(sel === x.k ? "" : x.k)}>
           <span className="l">{x.k}</span>
-          <span className="t"><span className="b" style={{ display: "block", width: `${(x.n / top) * 100}%`, background: (cor && cor(x.k)) || "var(--primary)" }} /></span>
+          <span className="t"><span className="b" style={{ display: "block", width: `${(x.n / top) * 100}%`, "--bc": (cor && cor(x.k)) || "var(--s1)" }} /></span>
           <span className="v">{x.n}</span>
         </div>))}
       {!data.length && <div style={{ fontSize: 12, color: "var(--text-muted)", padding: 6 }}>Sem dados com esses filtros</div>}
@@ -243,7 +244,7 @@ function Colunas({ title, sub, data, sel, onPick, cor, rotulo }) {
           <div key={x.k} className={`grc-col ${sel === x.k ? "on" : sel ? "dim" : ""}`} title={`${rotulo ? rotulo(x.k) : x.k}: ${x.n} · clique para filtrar`}
             onClick={() => onPick(sel === x.k ? "" : x.k)}>
             <span className="v">{x.n || ""}</span>
-            <span className="b" style={{ height: `${(x.n / top) * 100}%`, background: (cor && cor(x.k)) || "var(--primary)" }} />
+            <span className="b" style={{ height: `${(x.n / top) * 100}%`, "--bc": (cor && cor(x.k)) || "var(--s1)" }} />
             <span className="x">{rotulo ? rotulo(x.k) : x.k}</span>
           </div>))}
       </div>
@@ -252,7 +253,7 @@ function Colunas({ title, sub, data, sel, onPick, cor, rotulo }) {
 }
 // Barras horizontais empilhadas (série por cor). pct = cada barra soma 100%.
 const CRIT_ORDEM = ["Crítica", "Alta", "Média", "Baixa", "Externo"];
-const CRIT_COR = { "Crítica": "#7f1d1d", "Alta": "#dc2626", "Média": "#f59e0b", "Baixa": "#64748b", "Externo": "#3b82f6" };
+const CRIT_COR = { "Crítica": "var(--c-crit)", "Alta": "var(--c-new)", "Média": "var(--c-amber)", "Baixa": "var(--c-slate)", "Externo": "var(--c-trt)" };
 function empilhar(rows, fnK, fnS, ordemS) {
   const m = {};
   rows.forEach(r => { const k = fnK(r), s = fnS(r); if (k == null || k === "" || s == null || s === "") return;
@@ -312,8 +313,8 @@ const rasGrp = s => !s ? null : s.includes("Prazo estendido") ? "Prazo estendido
 const COR_RAS = s => ({ "Dentro dos limites da RAS": "var(--success)", "Acima dos limites da RAS": "var(--danger)",
   "Plano de ação em atraso": "var(--warning)", "Prazo estendido (com aprovação)": "var(--primary)" })[s];
 const COR_CAT = s => s && s.startsWith("Em Atraso") ? "var(--danger)" : s === "Pendente de Plano de Ação" ? "var(--warning)"
-  : s === "A Vencer nos Próximos 30 Dias" ? "#d4a017" : "var(--primary)";
-const COR_AGING = s => ({ "Até 30 dias": "#f59e0b", "Entre 30 a 90 dias": "#ea580c", "Acima de 90 dias": "var(--danger)" })[s];
+  : s === "A Vencer nos Próximos 30 Dias" ? "var(--c-amber)" : "var(--primary)";
+const COR_AGING = s => ({ "Até 30 dias": "var(--c-amber)", "Entre 30 a 90 dias": "var(--c-per)", "Acima de 90 dias": "var(--danger)" })[s];
 
 // ── Painel de apontamentos (3.8) ────────────────────────────────────────────
 function mesesDe(hoje) {
@@ -472,7 +473,7 @@ function FilaExtensoes({ toast }) {
     setSaving(true);
     try {
       const r = await grcPost(`extensoes/${sel.item_id}/decisao`, { etag: sel.etag, ...body });
-      toast && toast(r.aviso ? `Gravado · ${r.aviso}` : "Gravado ✓");
+      toast && toast(r.aviso ? `Gravado · ${r.aviso}` : "Gravado");
       setSel(null); reload();
     } catch (e) { toast ? toast(e.message, "error") : alert(e.message); }
     finally { setSaving(false); }
@@ -568,7 +569,7 @@ function FilaExtensoes({ toast }) {
 }
 
 // ── Matriz de riscos (3.9) ──────────────────────────────────────────────────
-const GRAU_COR = { "Baixo": "#16a34a", "Médio": "#f59e0b", "Alto": "#ea580c", "Crítico": "#dc2626" };
+const GRAU_COR = { "Baixo": "var(--c-ok)", "Médio": "var(--c-amber)", "Alto": "var(--c-per)", "Crítico": "var(--c-new)" };
 const MATRIZ = { "Baixa": ["Baixo", "Baixo", "Médio", "Médio"], "Média": ["Baixo", "Baixo", "Médio", "Alto"],
   "Alta": ["Baixo", "Médio", "Alto", "Crítico"], "Muito Alta": ["Baixo", "Médio", "Alto", "Crítico"] };
 
@@ -657,7 +658,7 @@ function MatrizRiscos({ toast }) {
   const AP_EVO = [["ap_concluidos", "Concluídos"], ["ap_em_curso", "Em curso"]];
   const SH = D.status_hist || {};
   const shSeries = [...new Set(Object.values(SH).flatMap(o => Object.keys(o)))];
-  const SH_COR = { "Concluído": "var(--success)", "Em andamento": "#3b82f6", "Em atraso": "var(--danger)", "Prazo reagendado": "#d97706", "Prazo replanejado": "#d97706" };
+  const SH_COR = { "Concluído": "var(--success)", "Em andamento": "var(--c-trt)", "Em atraso": "var(--danger)", "Prazo reagendado": "var(--c-err)", "Prazo replanejado": "var(--c-err)" };
   const noop = () => {};
   const by = k => cross(ALL, DIMS, f, k);
   const R = by(null);
@@ -682,17 +683,16 @@ function MatrizRiscos({ toast }) {
   const Heat = ([t, titulo, sub]) => (
     <div key={t} className="table-card" style={{ padding: 16 }}>
       <div style={{ fontWeight: 600, marginBottom: 8 }}>{titulo} <span style={{ fontWeight: 400, fontSize: 12, color: "var(--text-muted)" }}>· {sub}</span></div>
-      <div style={{ display: "grid", gridTemplateColumns: `96px repeat(${imps.length}, 1fr)`, gap: 6 }}>
+      <div style={{ display: "grid", gridTemplateColumns: `96px repeat(${imps.length}, 1fr)`, gap: 8 }}>
         {[...probs].reverse().map(p => (
           <React.Fragment key={p}>
             <div style={{ fontSize: 12, display: "flex", alignItems: "center", color: "var(--text-muted)" }}>{p}</div>
             {imps.map((i, ix) => {
               const n = conta(t, p, i).length, g = (MATRIZ[p] || [])[ix];
               const on = cel && cel[0] === t && cel[1] === p && cel[2] === i;
-              return <button key={i} title={`${titulo} · ${p} × ${i}: ${n} riscos · clique para listar`} onClick={() => { setCel(on ? null : [t, p, i]); setLista(null); }}
-                style={{ height: 58, border: on ? "3px solid var(--text)" : "1px solid var(--border)", borderRadius: 8, cursor: "pointer",
-                  background: GRAU_COR[g] || "var(--surface-alt)", opacity: n ? 1 : .35, color: "#fff", fontWeight: 700, fontSize: 19 }}>
-                {n}<div style={{ fontSize: 10, fontWeight: 400 }}>{g}</div></button>;
+              return <button key={i} className={`ag-heat${n ? "" : " zero"}${on ? " on" : ""}`} title={`${titulo} · ${p} × ${i}: ${n} riscos · clique para listar`} onClick={() => { setCel(on ? null : [t, p, i]); setLista(null); }}
+                style={{ "--h": GRAU_COR[g] || "var(--c-neutral)" }}>
+                <b>{n}</b><span>{g}</span></button>;
             })}
           </React.Fragment>))}
         <div />
@@ -782,7 +782,7 @@ function MatrizRiscos({ toast }) {
           <Empilhada title="Riscos mapeados por grau inerente" linhas={evoL(GR_EVO)} series={GR_EVO.map(x => x[1])} cor={s => GRAU_COR[s]} />
           <BarList title="Controles avaliados" sub="total" data={evo.map(e => ({ k: e.periodo, n: e.controles }))} onPick={noop} />
           <Empilhada title="Apontamentos" sub="concluídos e em curso" linhas={evoL(AP_EVO)} series={AP_EVO.map(x => x[1])}
-            cor={s => s === "Concluídos" ? "var(--success)" : "#3b82f6"} />
+            cor={s => s === "Concluídos" ? "var(--success)" : "var(--c-trt)"} />
           <Empilhada title="Status dos apontamentos em 31/dez" sub="2023 e 2024" pct
             linhas={Object.entries(SH).map(([k, v]) => ({ k, n: Object.values(v).reduce((a, b) => a + b, 0), v }))} series={shSeries} cor={s => SH_COR[s] || "var(--text-subtle)"} />
         </div>
@@ -862,7 +862,7 @@ function FormApontamento({ ap, rf: ref, gravacao, onClose, onSaved, toast }) {
     setSaving(true);
     try {
       const r = await grcPost(edicao ? `apontamentos/${ap.item_id}` : "apontamentos", { ...f, etag: edicao ? ap.etag : null });
-      toast && toast(`${r.id} ${edicao ? "atualizado" : "criado"}${AMB === "sim" ? " na simulação" : ""} ✓${r.aviso ? " · " + r.aviso : ""}`);
+      toast && toast(`${r.id} ${edicao ? "atualizado" : "criado"}${AMB === "sim" ? " na simulação" : ""}${r.aviso ? " · " + r.aviso : ""}`);
       onSaved(r);
     } catch (e) { toast ? toast(e.message, "error") : alert(e.message); }
     finally { setSaving(false); }
@@ -989,9 +989,11 @@ const lerParam = aba => { const p = window.GrcParam; if (p && p.aba === aba) { w
 window.GrcKit = { useGrc, useAmb, getAmb: () => AMB, grcGet, grcPost, StatusBar, Sel, Kpi, Modal, KV, Campo, BarList, Colunas, Chips,
   cross, contar, fmtD, uniq, norm, wrap, irPara, lerParam, GRAU_COR, MATRIZ, PESO, hojeISO, Empilhada, empilhar, Legenda, CRIT_ORDEM, CRIT_COR, StBadge, ST_COR };
 window.GrcPages = {
-  painel: { label: "Painel de Apontamentos", titulo: "Painel de Apontamentos", icon: "chart", grupo: "Acompanhar", ordem: 1, C: wrap(PainelApontamentos) },
-  matriz: { label: "Matriz de Riscos", titulo: "Matriz de Riscos", icon: "grid", grupo: "Acompanhar", ordem: 3, C: wrap(MatrizRiscos) },
-  extensoes: { label: "Pedidos de Prazo", titulo: "Fila de Pedidos de Prazo", icon: "check", grupo: "Filas de trabalho", ordem: 1, C: wrap(FilaExtensoes) },
-  apontamentos: { label: "Apontamentos & Planos", titulo: "Apontamentos & Planos", icon: "flag", grupo: "Cadastros", ordem: 1, C: wrap(ApontamentosPlanos) },
+  painel: { label: "Painel de Apontamentos", titulo: "Painel de Apontamentos", icon: "pie", grupo: "Acompanhar", ordem: 1, C: wrap(PainelApontamentos) },
+  matriz: { label: "Matriz de Riscos", titulo: "Matriz de Riscos", icon: "matrix", grupo: "Acompanhar", ordem: 3, C: wrap(MatrizRiscos) },
+  extensoes: { label: "Pedidos de Prazo", titulo: "Fila de Pedidos de Prazo", icon: "clock", grupo: "Filas de trabalho", ordem: 1, C: wrap(FilaExtensoes),
+    // Sinal no menu: pedidos que ainda esperam avaliação, aprovação ou comitê.
+    pend: { path: "extensoes", conta: d => (d.pedidos || []).filter(p => !["Aprovado", "Reprovado"].includes(p.status)).length } },
+  apontamentos: { label: "Apontamentos & Planos", titulo: "Apontamentos & Planos", icon: "alert", grupo: "Cadastros", ordem: 1, C: wrap(ApontamentosPlanos) },
 };
 })();

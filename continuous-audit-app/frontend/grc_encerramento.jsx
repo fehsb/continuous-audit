@@ -153,7 +153,7 @@ function Baixa({ id, cad, cadReload, gravacao, toast, onBack, onDone }) {
     try {
       const r = await grcPost(`encerramento/${id}`, { decisao, mudancas, novos: novos.map(({ area_nome, ...n }) => n),
         evidencias: evid.map(({ nome, conteudo }) => ({ nome, conteudo })), etags: Object.fromEntries(det.planos.map(p => [p.item_id, p.etag])) });
-      toast && toast(`${r.id} ✓${K.getAmb() === "sim" ? " (simulação)" : ""}${r.aviso ? " · " + r.aviso : ""}`);
+      toast && toast(`${r.id} gravado${K.getAmb() === "sim" ? " (simulação)" : ""}${r.aviso ? " · " + r.aviso : ""}`);
       setRes(r); cadReload(); onDone();
     } catch (e) { toastErr(toast, e); }
     finally { setSaving(false); }
@@ -172,7 +172,7 @@ function Baixa({ id, cad, cadReload, gravacao, toast, onBack, onDone }) {
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {res.reavaliar.map(x => { const r = d.riscos.find(y => y.item_id === x.item_id);
               return <button key={x.item_id} className={`btn ${reavaliados[x.item_id] ? "btn-ghost" : "btn-primary"}`} disabled={!r || !gravacao}
-                onClick={() => setJanela({ reav: r })}>{reavaliados[x.item_id] ? "✓ " : ""}Reavaliar {x.codigo}{r ? ` (residual ${r.grau_residual || "—"})` : ""}</button>; })}
+                onClick={() => setJanela({ reav: r })}>{reavaliados[x.item_id] ? <Icon name="check" size={12} /> : null}Reavaliar {x.codigo}{r ? ` (residual ${r.grau_residual || "—"})` : ""}</button>; })}
           </div></>}
         <div style={{ marginTop: 16, display: "flex", gap: 8 }}><button className="btn btn-ghost" onClick={onBack}>Voltar à lista</button>
           <button className="btn btn-ghost" onClick={() => K.irPara("apontamentos", { item_id: String(id) })}>Ver o apontamento</button></div>
@@ -221,7 +221,7 @@ function Baixa({ id, cad, cadReload, gravacao, toast, onBack, onDone }) {
             <table className="tbl"><thead><tr><th>Plano</th><th>Descrição</th><th>Área</th><th>Prazo</th><th>Status de exceção</th><th>Data de fechamento</th><th>Observação</th><th /></tr></thead>
               <tbody>{final.map(p => (
                 <tr key={p.item_id} style={{ background: p.novo ? "var(--warning-soft)" : undefined }}>
-                  <td className="cell-mono">{p.trav ? "🔒 " : ""}{p.codigo}</td>
+                  <td className="cell-mono">{p.trav ? <Icon name="lock" size={11} style={{verticalAlign:"-2px",marginRight:5}}/> : null}{p.codigo}</td>
                   <td style={{ minWidth: 260, maxWidth: 380, fontSize: 12 }} title={p.descricao}>{(p.descricao || "").slice(0, 160)}</td>
                   <td style={{ fontSize: 12 }}>{p.area}</td>
                   <td className="cell-mono">{p.prazo ? fmtD(p.prazo) : p.novo ? "calculado" : "—"}</td>
@@ -233,7 +233,7 @@ function Baixa({ id, cad, cadReload, gravacao, toast, onBack, onDone }) {
                     : <input type="date" className="filter-input" max={hoje} value={p.fech || ""} onChange={e => mexer(p.item_id, "fech", e.target.value || null)} />}</td>
                   <td>{p.travaObs ? <span style={{ fontSize: 11.5, color: "var(--text-muted)" }} title={p.obs}>{(p.obs || "—").slice(0, 70)}</span>
                     : <input className="filter-input" style={{ width: 200 }} value={p.obs || ""} onChange={e => mexer(p.item_id, "obs", e.target.value)} />}</td>
-                  <td>{p.novo ? <button className="btn btn-ghost btn-sm" onClick={() => setNovos(ns => ns.filter((_, i) => i !== p.idx))}>✕</button>
+                  <td>{p.novo ? <button className="btn btn-ghost btn-sm" onClick={() => setNovos(ns => ns.filter((_, i) => i !== p.idx))}><Icon name="x" size={15}/></button>
                     : mud[p.item_id] ? <button className="btn btn-ghost btn-sm" title="Desfazer" onClick={() => setMud(m => { const c = { ...m }; delete c[p.item_id]; return c; })}>↺</button> : null}</td>
                 </tr>))}
                 {!final.length && <tr><td colSpan={8} style={{ color: "var(--text-muted)", textAlign: "center" }}>Sem plano de ação</td></tr>}</tbody></table>
@@ -255,13 +255,13 @@ function Baixa({ id, cad, cadReload, gravacao, toast, onBack, onDone }) {
           <h4>4. Evidência<small>{decisao === DEC_PLANOS ? "opcional" : "obrigatória"} · até {det.max_evidencia_mb} MB por arquivo</small></h4>
           <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 6 }}>Vai para Documentos Compartilhados/{det.pasta_evidencias}, com o nome "{hoje.slice(0, 4)}-{ap.id}-arquivo" (a mesma pasta do fluxo atual).</div>
           <input type="file" multiple onChange={e => { anexar([...e.target.files]); e.target.value = ""; }} />
-          {evid.map((f, i) => <div key={i} style={{ fontSize: 12.5, marginTop: 4 }}>📎 {f.nome} ({mb(f.tam)}) <button className="btn btn-ghost btn-sm" onClick={() => setEvid(v => v.filter((_, j) => j !== i))}>✕</button></div>)}
+          {evid.map((f, i) => <div key={i} style={{ fontSize: 12.5, marginTop: 4 }}><Icon name="clip" size={12} style={{verticalAlign:"-2px",marginRight:5}}/>{f.nome} ({mb(f.tam)}) <button className="btn btn-ghost btn-sm" onClick={() => setEvid(v => v.filter((_, j) => j !== i))}><Icon name="x" size={15}/></button></div>)}
         </div>
 
         {erros.length > 0 && <div className="alert alert-warn" style={{ fontSize: 12.5, marginBottom: 10 }}>
           <strong>Para salvar, falta:</strong>{[...new Set(erros)].map(e => <div key={e}>• {e}</div>)}</div>}
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          {erros.length === 0 && gravacao && <span style={{ fontSize: 12.5, color: "var(--success)" }}>✓ Tudo pronto para salvar.</span>}
+          {erros.length === 0 && gravacao && <span style={{ fontSize: 12.5, color: "var(--success)" }}><Icon name="check" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>Tudo pronto para salvar.</span>}
           {!gravacao && <span style={{ fontSize: 12, color: "var(--text-muted)" }}>Produção está em modo leitura. Troque para Simulação para testar a gravação.</span>}
           <span style={{ flex: 1 }} />
           <button className="btn btn-primary" disabled={!gravacao || saving || erros.length > 0} onClick={salvar}>{saving ? "Salvando…" : "Salvar baixa"}</button>
@@ -314,6 +314,6 @@ function Encerramento({ toast }) {
 }
 
 Object.assign(window.GrcPages, {
-  encerramento: { label: "Baixa de Apontamentos", titulo: "Baixa de Apontamentos", icon: "check", grupo: "Filas de trabalho", ordem: 3, C: K.wrap(Encerramento) },
+  encerramento: { label: "Baixa de Apontamentos", titulo: "Baixa de Apontamentos", icon: "archive", grupo: "Filas de trabalho", ordem: 3, C: K.wrap(Encerramento) },
 });
 })();

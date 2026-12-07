@@ -2425,6 +2425,20 @@ def grc_enc_jsx():
     return FileResponse(FRONTEND_GRC.replace("grc.jsx", "grc_encerramento.jsx"), media_type="text/babel",
                         headers={"Cache-Control": "no-cache"})
 
+FRONTEND_DIR = os.path.dirname(FRONTEND_INDEX)
+
+
+# Camada visual (vidro líquido): folha de estilo e interações fora do React.
+@app.get("/design.css", include_in_schema=False)
+def design_css():
+    return FileResponse(os.path.join(FRONTEND_DIR, "design.css"), media_type="text/css", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/design.js", include_in_schema=False)
+def design_js():
+    return FileResponse(os.path.join(FRONTEND_DIR, "design.js"), media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/{full_path:path}", include_in_schema=False)
 def spa_fallback(full_path: str):
     if os.path.isfile(FRONTEND_INDEX):

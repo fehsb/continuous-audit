@@ -341,9 +341,11 @@
       .modal,.modal-lg,.modal-xl{width:100%}
     }
   </style>
+  <link rel="stylesheet" href="/design.css"/>
 </head>
 <body>
 <div id="root"></div>
+<script src="/design.js"></script>
 <script type="text/babel" src="/grc.jsx"></script>
 <script type="text/babel" src="/grc_cadastros.jsx"></script>
 <script type="text/babel" src="/grc_diligencia.jsx"></script>
@@ -539,7 +541,7 @@ function AlertStatusBadge({status}) {
   return <span className={`badge badge-${m.cls}`} style={{gap:6}} title={m.desc||m.label}><span className="dot-ic"/>{m.label}</span>;
 }
 const R_CLS   = {PASSED:"cleared",FAILED:"flagged",ERROR:"error"};
-const CHG_LBL = {CREATED:"✦ Criado",EDITED:"✎ Editado",EDITED_PENDING_REVIEW:"✎ Alteração Submetida",SUBMITTED_FOR_REVIEW:"→ Submetido",EDITED_UNDER_REVIEW:"✎ Editado em Revisão",WITHDRAWN_FROM_REVIEW:"↩ Retirado da Revisão",APPROVED:"✓ Aprovado",REJECTED:"✕ Rejeitado",PAUSED:"⏸ Pausado",REACTIVATED:"▶ Reativado",CANCELLED:"⊗ Cancelamento Aprovado"};
+const CHG_LBL = {CREATED:"Criado",EDITED:"Editado",EDITED_PENDING_REVIEW:"Alteração enviada",SUBMITTED_FOR_REVIEW:"Enviado para revisão",EDITED_UNDER_REVIEW:"Editado em revisão",WITHDRAWN_FROM_REVIEW:"Retirado da revisão",APPROVED:"Aprovado",REJECTED:"Rejeitado",PAUSED:"Pausado",REACTIVATED:"Reativado",CANCELLED:"Cancelamento aprovado"};
 // Todas as datas/horas são exibidas em Brasília (GMT-3), independente do fuso
 // do navegador — a API entrega os instantes com offset -03:00 explícito.
 const TZ_BRT = {timeZone:"America/Sao_Paulo"};
@@ -606,6 +608,37 @@ const ICON_PATHS = {
   clone:   <><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/></>,
   download:<><path d="M12 3v11"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/></>,
   restore: <><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></>,
+  flask:   <><path d="M9 3h6"/><path d="M10 3v6L4.6 18.2A2 2 0 0 0 6.3 21h11.4a2 2 0 0 0 1.7-2.8L14 9V3"/><path d="M7.5 15h9"/></>,
+  inbox:   <><path d="M4 13l2.5-8h11L20 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M4 13h4.5l1 2.5h5l1-2.5H20"/></>,
+  eyeoff:  <><path d="M3 3l18 18"/><path d="M10.6 5.1A9.6 9.6 0 0 1 12 5c5.5 0 9 7 9 7a15 15 0 0 1-2.6 3.4"/><path d="M6.4 6.4A15.6 15.6 0 0 0 3 12s3.5 7 9 7a8.6 8.6 0 0 0 4.6-1.4"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></>,
+  dash:    <><rect x="3" y="3" width="8" height="10" rx="2"/><rect x="13" y="3" width="8" height="6" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/></>,
+  pie:     <><path d="M21 12A9 9 0 1 1 12 3"/><path d="M12 3a9 9 0 0 1 9 9h-9z"/></>,
+  radar:   <><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/><path d="M8 11h6"/><path d="M11 8v6"/></>,
+  matrix:  <><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></>,
+  clock:   <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
+  route:   <><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h8.5a3.5 3.5 0 0 0 0-7h-9a3.5 3.5 0 0 1 0-7H16"/></>,
+  archive: <><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></>,
+  alert:   <><path d="M12 3l9.5 16.5H2.5z"/><path d="M12 10v4"/><path d="M12 17h.01"/></>,
+  shield:  <><path d="M12 3l8 3v6c0 4.6-3.4 8.3-8 9-4.6-.7-8-4.4-8-9V6z"/><path d="M9 12l2 2 4-4"/></>,
+  sliders: <><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></>,
+  flow:    <><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="15" width="6" height="6" rx="1.5"/><rect x="15" y="3" width="6" height="6" rx="1.5"/><path d="M9 6h6M18 9v6"/></>,
+  pause:   <><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></>,
+  edit:    <><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></>,
+  trash:   <><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4h6v3"/></>,
+  x:       <><path d="M6 6l12 12M18 6L6 18"/></>,
+  copy:    <><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></>,
+  info:    <><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></>,
+  code:    <><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></>,
+  history: <><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 8v4l3 2"/></>,
+  list:    <><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></>,
+  bell:    <><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9"/><path d="M10 20a2 2 0 0 0 4 0"/></>,
+  bellOff: <><path d="M3 3l18 18"/><path d="M8.5 4.6A6 6 0 0 1 18 9c0 3 .6 4.9 1.3 6"/><path d="M6.2 8.2C6 8.5 6 8.7 6 9c0 6-2.5 7.5-2.5 7.5H17"/><path d="M10 20a2 2 0 0 0 4 0"/></>,
+  search:  <><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></>,
+  lock:    <><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></>,
+  clip:    <path d="M20 11.5l-7.8 7.8a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>,
+  bulb:    <><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></>,
+  box:     <><path d="M21 8l-9-5-9 5 9 5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></>,
+  gear:    <><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 4.1V4a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></>,
 };
 const Icon = ({name, size=15, style}) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -643,26 +676,27 @@ const BrandMark = ({size=26}) => (
 // ponto vermelho em FAILED, losango âmbar em ERROR.
 function Sparkline({trend}) {
   if (!trend || trend.length < 2) return <span style={{color:"var(--text-subtle)",fontSize:11}}>—</span>;
-  const W = 88, H = 22, P = 2;
+  const W = 92, H = 26, P = 3;
   const max = Math.max(1, ...trend.map(t => t.n || 0));
   const x = i => P + i * (W - 2*P) / (trend.length - 1);
   const y = n => H - P - (n / max) * (H - 2*P);
-  const pts = trend.map((t, i) => `${x(i).toFixed(1)},${y(t.n||0).toFixed(1)}`).join(" ");
+  const pts = trend.map((t, i) => [x(i), y(t.n||0)]);
+  let d = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i=1;i<pts.length;i++){ const [x0,y0]=pts[i-1],[x1,y1]=pts[i],mx=(x0+x1)/2; d+=` C${mx},${y0} ${mx},${y1} ${x1},${y1}`; }
   const last = trend[trend.length - 1];
-  const lastColor = last.r === "ERROR" ? "var(--warning)" : (last.n||0) > 0 ? "var(--danger)" : "var(--success)";
+  const col = last.r === "ERROR" ? "var(--c-err)" : (last.n||0) > 0 ? "var(--c-new)" : "var(--c-ok)";
+  const gid = "sp"+(window.__spc=(window.__spc||0)+1);
   return (
-    <svg width={W} height={H} style={{display:"block"}} aria-hidden="true">
+    <svg width={W} height={H} style={{display:"block",overflow:"visible"}} aria-hidden="true">
       <title>{trend.map(t=>`${String(t.d).slice(5,10)}: ${t.n}${t.r==="ERROR"?" (erro)":""}`).join("\n")}</title>
-      <polyline points={pts} fill="none" stroke="var(--border-strong)" strokeWidth="1.4"/>
-      {trend.map((t, i) =>
-        t.r === "ERROR"
-          ? <rect key={i} x={x(i)-2.2} y={y(t.n||0)-2.2} width="4.4" height="4.4"
-                  transform={`rotate(45 ${x(i)} ${y(t.n||0)})`} fill="var(--warning)"/>
-          : (t.n||0) > 0
-            ? <circle key={i} cx={x(i)} cy={y(t.n)} r="2.1" fill="var(--danger)"/>
-            : null
-      )}
-      <circle cx={x(trend.length-1)} cy={y(last.n||0)} r="2.6" fill={lastColor}/>
+      <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={col} stopOpacity=".28"/><stop offset="1" stopColor={col} stopOpacity="0"/></linearGradient></defs>
+      <path d={`${d} L${pts[pts.length-1][0]},${H} L${pts[0][0]},${H} Z`} fill={`url(#${gid})`}/>
+      <path d={d} fill="none" stroke={col} strokeWidth="1.6" strokeLinecap="round"/>
+      {trend.map((t, i) => t.r === "ERROR"
+          ? <rect key={i} x={x(i)-2.2} y={y(t.n||0)-2.2} width="4.4" height="4.4" rx="1" transform={`rotate(45 ${x(i)} ${y(t.n||0)})`} fill="var(--c-err)"/>
+          : null)}
+      <circle cx={x(trend.length-1)} cy={y(last.n||0)} r="5" fill={col} opacity=".18"/>
+      <circle cx={x(trend.length-1)} cy={y(last.n||0)} r="2.6" fill={col}/>
     </svg>
   );
 }
@@ -673,14 +707,14 @@ const TypeBadge   = ({t}) => <span className={`badge badge-${(t||"").toLowerCase
 
 // ── Color Palettes (for custom dashboard views) ──────────────────────────────
 const PALETTE_COLORS = {
-  blue:  ["#3b82f6","#6366f1","#8b5cf6","#0ea5e9","#06b6d4","#14b8a6","#22c55e","#84cc16"],
-  warm:  ["#ef4444","#f97316","#f59e0b","#eab308","#e11d48","#ec4899","#d97706","#dc2626"],
-  earth: ["#059669","#0d9488","#0891b2","#10b981","#6ee7b7","#34d399","#1d4ed8","#7c3aed"],
+  blue:  ["#5b5bd6","#1fa7c7","#8d5be8","#3b6fe0","#18a57b","#d23f87","#e5a51a","#ef6c1a"],
+  warm:  ["#e5484d","#ef6c1a","#e5a51a","#d23f87","#c2410c","#f59e9e","#b45309","#8d5be8"],
+  earth: ["#18a57b","#1fa7c7","#0f766e","#3b6fe0","#65a30d","#5b5bd6","#0891b2","#e5a51a"],
 };
 const PALETTE_META = [
-  {value:"blue",  label:"Azul / Roxo",           colors:["#3b82f6","#6366f1","#8b5cf6","#0ea5e9"]},
-  {value:"warm",  label:"Quente (Verm/Âmbar)",   colors:["#ef4444","#f97316","#f59e0b","#e11d48"]},
-  {value:"earth", label:"Natural (Verde/Teal)",   colors:["#059669","#0d9488","#10b981","#0891b2"]},
+  {value:"blue",  label:"Vidro (índigo e ciano)", colors:PALETTE_COLORS.blue.slice(0,4)},
+  {value:"warm",  label:"Quente (vermelho e âmbar)", colors:PALETTE_COLORS.warm.slice(0,4)},
+  {value:"earth", label:"Natural (verde e azul)", colors:PALETTE_COLORS.earth.slice(0,4)},
 ];
 
 // ── Toast ────────────────────────────────────────────────────────────────────
@@ -688,9 +722,10 @@ const Toasts = ({toasts, onDismiss}) => (
   <div className="toast-wrap">
     {toasts.map(t=>(
       <div key={t.id} className={`toast ${t.type}`}>
-        <span style={{flex:1}}>{t.type==="success"?"✅":t.type==="error"?"❌":"⚠️"} {t.msg}</span>
+        <span style={{display:"grid",placeItems:"center",width:22,height:22,borderRadius:7,flex:"none",color:"#fff",background:t.type==="success"?"var(--c-ok)":t.type==="error"?"var(--c-new)":"var(--c-err)"}}><Icon name={t.type==="success"?"check":t.type==="error"?"x":"alert"} size={13}/></span>
+        <span style={{flex:1}}>{t.msg}</span>
         <button onClick={()=>onDismiss&&onDismiss(t.id)} title="Fechar"
-          style={{border:"none",background:"none",cursor:"pointer",color:"var(--text-subtle)",fontSize:14,lineHeight:1,padding:"0 0 0 8px"}}>✕</button>
+          style={{border:"none",background:"none",cursor:"pointer",color:"var(--text-subtle)",lineHeight:1,padding:"0 0 0 8px",display:"grid"}}><Icon name="x" size={14}/></button>
       </div>
     ))}
   </div>
@@ -757,7 +792,7 @@ function RiskCombobox({value, onChange, risks}) {
         <input className="field-input" value={value||""} onChange={e=>onChange(e.target.value)}
           placeholder="Digite o ID do risco manualmente..."/>
         <div style={{fontSize:10.5,color:"var(--danger)",marginTop:3}}>
-          ⚠️ Tabela de riscos indisponível — {risksErr.slice(0,80)}
+          <Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>Tabela de riscos indisponível — {risksErr.slice(0,80)}
         </div>
       </div>
     );
@@ -795,7 +830,7 @@ function RiskCombobox({value, onChange, risks}) {
       />
       {!open && invalid && (
         <div style={{fontSize:11,color:"var(--danger)",marginTop:3}}>
-          ⚠ “{String(value).slice(0,60)}” não é um risco do cadastro — selecione uma opção da lista
+          <Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>“{String(value).slice(0,60)}” não é um risco do cadastro — selecione uma opção da lista
         </div>
       )}
       {open && risksArr.length > 0 && (
@@ -827,7 +862,7 @@ function AreaSelect({value, onChange, areas}) {
         <input className="field-input" value={value||""} onChange={e=>onChange(e.target.value)}
           placeholder="Digite a área manualmente..."/>
         <div style={{fontSize:10.5,color:"var(--danger)",marginTop:3}}>
-          ⚠️ Tabela de áreas indisponível — {areasErr.slice(0,80)}
+          <Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>Tabela de áreas indisponível — {areasErr.slice(0,80)}
         </div>
       </div>
     );
@@ -948,18 +983,18 @@ function TestEditor({test, risks, areas, onClose, onSave, saving}) {
             <div className="modal-title">{isEdit?"Editar Teste":"Novo Teste de Auditoria"}</div>
             <div className="modal-sub">{isEdit?`v${form.version} · ${form.test_id}`:"Configure o teste e valide a query antes de submeter"}</div>
           </div>
-          <button className="btn btn-ghost btn-sm" onClick={attemptClose}>✕</button>
+          <button className="btn btn-ghost btn-sm" onClick={attemptClose}><Icon name="x" size={15}/></button>
         </div>
 
         <div className="modal-body">
           {inReview && (
             <div className="alert alert-info" style={{marginBottom:14}}>
-              ✎ Este teste está <strong>em revisão</strong>. <strong>Submeter</strong> mantém o teste na fila com as correções; <strong>Retirar da revisão</strong> salva como rascunho e o tira da fila até você submeter de novo.
+              <Icon name="edit" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>Este teste está <strong>em revisão</strong>. <strong>Submeter</strong> mantém o teste na fila com as correções; <strong>Retirar da revisão</strong> salva como rascunho e o tira da fila até você submeter de novo.
             </div>
           )}
           {isLive && (
             <div className="alert alert-warn" style={{marginBottom:14}}>
-              ⚠️ Este teste está <strong>{form.status==="PAUSED"?"pausado":"ativo"}</strong>. As alterações <strong>não entram no ar imediatamente</strong> — a versão aprovada continua valendo até um revisor aprovar esta mudança.
+              <Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>Este teste está <strong>{form.status==="PAUSED"?"pausado":"ativo"}</strong>. As alterações <strong>não entram no ar imediatamente</strong> — a versão aprovada continua valendo até um revisor aprovar esta mudança.
             </div>
           )}
           <div className="form-grid" style={{marginBottom:13}}>
@@ -975,8 +1010,8 @@ function TestEditor({test, risks, areas, onClose, onSave, saving}) {
                   ...(isLive?{background:"var(--surface-alt)",color:"var(--text-muted)",cursor:"not-allowed"}:{}),
                   ...(fieldErrs.test_name?{borderColor:"var(--danger)"}:{})
                 }}/>
-              {isLive&&<span style={{fontSize:10.5,color:"var(--text-subtle)"}}>🔒 Nome não pode ser alterado após aprovação</span>}
-              {fieldErrs.test_name&&<span style={{fontSize:11,color:"var(--danger)"}}>⚠ {fieldErrs.test_name}</span>}
+              {isLive&&<span style={{fontSize:10.5,color:"var(--text-subtle)"}}><Icon name="lock" size={11} style={{verticalAlign:"-2px",marginRight:5}}/>Nome não pode ser alterado após aprovação</span>}
+              {fieldErrs.test_name&&<span style={{fontSize:11,color:"var(--danger)"}}><Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>{fieldErrs.test_name}</span>}
             </div>
             <div className="field">
               <label className="field-label">Tabela de Achados<span className="req">*</span></label>
@@ -989,22 +1024,22 @@ function TestEditor({test, risks, areas, onClose, onSave, saving}) {
                   <input className="inp-prefix-input" value={form.output_table_suffix} onChange={e=>set("output_table_suffix",e.target.value.replace(/[^a-z0-9_]/g,""))} placeholder="categoria_nome"/>
                 </div>
               )}
-              {isLive&&<span style={{fontSize:10.5,color:"var(--text-subtle)"}}>🔒 Tabela não pode ser alterada após aprovação</span>}
-              {fieldErrs.output_table&&<span style={{fontSize:11,color:"var(--danger)"}}>⚠ {fieldErrs.output_table}</span>}
+              {isLive&&<span style={{fontSize:10.5,color:"var(--text-subtle)"}}><Icon name="lock" size={11} style={{verticalAlign:"-2px",marginRight:5}}/>Tabela não pode ser alterada após aprovação</span>}
+              {fieldErrs.output_table&&<span style={{fontSize:11,color:"var(--danger)"}}><Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>{fieldErrs.output_table}</span>}
             </div>
             <div className="field">
               <label className="field-label">Área Responsável<span className="req">*</span></label>
               <div style={fieldErrs.responsible_area?{borderRadius:"var(--rs)",outline:"1px solid var(--danger)"}:{}}>
                 <AreaSelect value={form.responsible_area} onChange={v=>set("responsible_area",v)} areas={areas}/>
               </div>
-              {fieldErrs.responsible_area&&<span style={{fontSize:11,color:"var(--danger)"}}>⚠ {fieldErrs.responsible_area}</span>}
+              {fieldErrs.responsible_area&&<span style={{fontSize:11,color:"var(--danger)"}}><Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>{fieldErrs.responsible_area}</span>}
             </div>
             <div className="field">
               <label className="field-label">ID do Risco<span className="req">*</span></label>
               <div style={fieldErrs.risco_id?{borderRadius:"var(--rs)",outline:"1px solid var(--danger)"}:{}}>
                 <RiskCombobox value={form.risco_id} onChange={v=>set("risco_id",v)} risks={risks}/>
               </div>
-              {fieldErrs.risco_id&&<span style={{fontSize:11,color:"var(--danger)"}}>⚠ {fieldErrs.risco_id}</span>}
+              {fieldErrs.risco_id&&<span style={{fontSize:11,color:"var(--danger)"}}><Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>{fieldErrs.risco_id}</span>}
             </div>
           </div>
 
@@ -1037,14 +1072,14 @@ function TestEditor({test, risks, areas, onClose, onSave, saving}) {
               placeholder="Descreva o que este teste monitora, que risco verifica e qual o critério de falha..."
               style={fieldErrs.description?{borderColor:"var(--danger)"}:{}}
             />
-            {fieldErrs.description&&<span style={{fontSize:11,color:"var(--danger)"}}>⚠ {fieldErrs.description}</span>}
+            {fieldErrs.description&&<span style={{fontSize:11,color:"var(--danger)"}}><Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>{fieldErrs.description}</span>}
           </div>
 
           <div style={{marginBottom:14}}>
             <label className="toggle-row" style={{cursor:"pointer"}}>
               <input type="checkbox" checked={form.should_activate_channel} onChange={e=>set("should_activate_channel",e.target.checked)}/>
               <span style={{fontSize:13,color:form.should_activate_channel?"var(--primary)":"var(--text-muted)"}}>
-                {form.should_activate_channel?"🔔 Notificar Slack quando houver achados":"🔕 Sem notificação"}
+                {form.should_activate_channel?"Notificar no Slack quando houver achados":"Sem notificação"}
               </span>
             </label>
           </div>
@@ -1062,7 +1097,7 @@ function TestEditor({test, risks, areas, onClose, onSave, saving}) {
           {form.query_type==="PYTHON" && (
             <div className="code-section">
               <div className="code-sec-hd">
-                <span>📦 Imports</span>
+                <span><Icon name="box" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>Imports</span>
                 <span className="code-tag" style={{background:"var(--purple-soft)",color:"var(--purple)"}}>Opcional</span>
                 <span style={{marginLeft:"auto",fontWeight:400,textTransform:"none",letterSpacing:0,fontSize:10,color:"var(--text-subtle)"}}>Uma biblioteca por linha</span>
               </div>
@@ -1072,7 +1107,7 @@ function TestEditor({test, risks, areas, onClose, onSave, saving}) {
 
           <div className="code-section">
             <div className="code-sec-hd">
-              <span>{form.query_type==="SQL"?"🔍 Query SQL":"⚙️ Código Python"}</span>
+              <span>{form.query_type==="SQL"?<><Icon name="code" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>Query SQL</>:<><Icon name="gear" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>Código Python</>}</span>
               <span className="code-tag" style={{background:"var(--primary-soft)",color:"var(--primary)"}}>Obrigatório</span>
               {form.query_type==="PYTHON" && (
                 <span style={{marginLeft:"auto",fontWeight:400,textTransform:"none",letterSpacing:0,fontSize:10,color:"var(--text-subtle)"}}>
@@ -1087,7 +1122,7 @@ function TestEditor({test, risks, areas, onClose, onSave, saving}) {
             />
           </div>
 
-          {hits.length>0 && <div className="val-error">⛔ <strong>{hits.join(" · ")}</strong></div>}
+          {hits.length>0 && <div className="val-error"><Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/><strong>{hits.join(" · ")}</strong></div>}
 
           {/* Validation / Run test */}
           <div style={{border:"1px solid var(--border)",borderRadius:"var(--rs)",overflow:"hidden",marginTop:10}}>
@@ -1098,7 +1133,7 @@ function TestEditor({test, risks, areas, onClose, onSave, saving}) {
                 disabled={testLoading||!form.query_code?.trim()}
                 style={{minWidth:140}}
               >
-                {testLoading ? "⏳ Executando..." : tested ? (form.query_type==="PYTHON" ? "✓ Sintaxe OK" : "✓ Query Validada") : (form.query_type==="PYTHON" ? "▶ Validar Sintaxe" : "▶ Validar e Testar Query")}
+                {testLoading ? "Executando…" : tested ? <><Icon name="check" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>{form.query_type==="PYTHON" ? "Sintaxe OK" : "Consulta validada"}</> : <><Icon name="play" size={12} style={{verticalAlign:"-2px",marginRight:5}}/>{form.query_type==="PYTHON" ? "Validar sintaxe" : "Validar e testar consulta"}</>}
               </button>
               {form.query_type==="PYTHON" && (
                 <span style={{fontSize:11,color:"var(--text-muted)"}}>
@@ -1129,7 +1164,7 @@ function TestEditor({test, risks, areas, onClose, onSave, saving}) {
                   {preview.sample !== undefined ? (
                     <>
                       <div style={{fontWeight:600,fontSize:13,color:"var(--success)",marginBottom:10}}>
-                        ✓ {preview.row_count === 0 ? "Query executada — 0 linhas retornadas (sem achados no momento)" : `✓ ${preview.row_count} linha(s) de amostra — df_incidents`}
+                        <Icon name="check" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>{preview.row_count === 0 ? "Query executada — 0 linhas retornadas (sem achados no momento)" : `${preview.row_count} linha(s) de amostra — df_incidents`}
                       </div>
                       {preview.sample?.length>0 && (
                         <div className="prev-wrap">
@@ -1143,7 +1178,7 @@ function TestEditor({test, risks, areas, onClose, onSave, saving}) {
                       )}
                     </>
                   ) : (
-                    <div style={{color:"var(--success)",fontSize:13}}>✓ {preview.message}</div>
+                    <div style={{color:"var(--success)",fontSize:13}}><Icon name="check" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>{preview.message}</div>
                   )}
                 </div>
               ) : (
@@ -1152,7 +1187,7 @@ function TestEditor({test, risks, areas, onClose, onSave, saving}) {
             )}
           </div>
 
-          {submitErr && <div className="val-error" style={{marginTop:10}}>⚠️ {submitErr}</div>}
+          {submitErr && <div className="val-error" style={{marginTop:10}}><Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>{submitErr}</div>}
         </div>
 
         <div className="modal-foot">
@@ -1228,7 +1263,7 @@ function ExecTable({execs, onDrill}) {
                 <td style={{whiteSpace:"nowrap"}}>
                   {e.TestResult==="FAILED"&&e.ExecutionDate&&(
                     <button className="btn btn-xs btn-ghost" title="Abrir os achados desta execução"
-                      onClick={()=>onDrill(String(e.ExecutionDate).slice(0,10))}>🔍 Ver achados</button>
+                      onClick={()=>onDrill(String(e.ExecutionDate).slice(0,10))}><Icon name="search" size={12}/> Ver achados</button>
                   )}
                 </td>
               )}
@@ -1276,7 +1311,7 @@ function AchadosTab({testId, testName, toast=()=>{}, drill=null, onDrillConsumed
         }
         {data?.count>0 && (
           <button className="btn btn-primary btn-sm" style={{marginLeft:"auto"}} onClick={()=>setShowModal(true)}>
-            🔍 Analisar Achados
+            <Icon name="search" size={13}/> Analisar achados
           </button>
         )}
       </div>
@@ -1284,17 +1319,17 @@ function AchadosTab({testId, testName, toast=()=>{}, drill=null, onDrillConsumed
       {/* Hash comparison banner */}
       {data?.count>0 && data?.is_same_as_previous && (
         <div className="alert alert-warn" style={{marginBottom:10,fontSize:12}}>
-          🔁 <strong>Achado Persistente</strong> — este conjunto de incidências é idêntico à execução anterior. O risco continua materializado sem resolução intermediária.
+          <Icon name="refresh" size={13} style={{verticalAlign:"-2px",marginRight:5}}/><strong>Achado Persistente</strong> — este conjunto de incidências é idêntico à execução anterior. O risco continua materializado sem resolução intermediária.
           {data?.last_hash_meta?.is_suppressed && " O alerta não foi disparado pois há um apontamento de risco em tratamento vinculado."}
           {!data?.last_hash_meta?.is_suppressed && " Nenhum novo alerta foi disparado — achado persistente em andamento."}
         </div>
       )}
       {data?.count>0 && data?.is_same_as_previous===false && data?.last_hash_meta && (
-        <div style={{fontSize:11,color:"var(--success)",marginBottom:8}}>✓ Achados diferentes da execução anterior</div>
+        <div style={{fontSize:11,color:"var(--success)",marginBottom:8}}><Icon name="check" size={12} style={{verticalAlign:"-2px",marginRight:5}}/>Achados diferentes da execução anterior</div>
       )}
       {fp_count>0 && (
         <div className="alert alert-info" style={{marginBottom:10,fontSize:12}}>
-          ⚑ <strong>{fp_count} linha{fp_count>1?"s marcadas":" marcada"} como Falso Positivo</strong> — não contabilizada{fp_count>1?"s":""} no threshold de alerta.
+          <Icon name="flag" size={13} style={{verticalAlign:"-2px",marginRight:5}}/><strong>{fp_count} linha{fp_count>1?"s marcadas":" marcada"} como Falso Positivo</strong> — não contabilizada{fp_count>1?"s":""} no threshold de alerta.
         </div>
       )}
 
@@ -1303,7 +1338,7 @@ function AchadosTab({testId, testName, toast=()=>{}, drill=null, onDrillConsumed
           <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:8,flexWrap:"wrap"}}>
             <span style={{fontSize:12,color:"var(--text-subtle)"}}>Prévia das primeiras 3 linhas</span>
             <span style={{fontSize:11,background:"var(--primary-soft)",color:"var(--primary)",padding:"2px 8px",borderRadius:"var(--rs)"}}>
-              💡 Em "Analisar Achados" você pode filtrar por data e marcar linhas como <strong>Falso Positivo</strong>
+              <Icon name="bulb" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>Em "Analisar Achados" você pode filtrar por data e marcar linhas como <strong>Falso Positivo</strong>
             </span>
           </div>
           <div style={{overflowX:"auto",border:"1px solid var(--border)",borderRadius:"var(--rs)"}}>
@@ -1322,7 +1357,7 @@ function AchadosTab({testId, testName, toast=()=>{}, drill=null, onDrillConsumed
           </div>
         </div>
       ) : (
-        <div className="empty"><div className="empty-icon">✅</div><div className="empty-title">Sem achados na última execução</div></div>
+        <div className="empty"><div className="empty-icon"><Icon name="check" size={30}/></div><div className="empty-title">Sem achados na última execução</div></div>
       )}
 
       {showModal && (
@@ -1357,10 +1392,10 @@ function FPMarkModal({row, columns, onConfirm, onClose}) {
       <div className="modal" style={{width:580,maxHeight:"92vh",display:"flex",flexDirection:"column"}}>
         <div className="modal-head">
           <div>
-            <div className="modal-title">⚑ Marcar como Falso Positivo</div>
+            <div className="modal-title">Marcar como falso positivo</div>
             <div className="modal-sub">Escolha de 1 a 3 campos que identificam este falso positivo</div>
           </div>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}>✕</button>
+          <button className="btn btn-ghost btn-sm" onClick={onClose}><Icon name="x" size={15}/></button>
         </div>
 
         <div className="modal-body" style={{overflowY:"auto"}}>
@@ -1430,7 +1465,7 @@ function FPMarkModal({row, columns, onConfirm, onClose}) {
           <button className="btn btn-ghost" onClick={onClose}>Cancelar</button>
           <button className="btn btn-warning" disabled={!canConfirm}
             onClick={()=>canConfirm && onConfirm(note.trim(), criteria)}>
-            ⚑ Confirmar FP
+            <Icon name="flag" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>Confirmar FP
           </button>
         </div>
       </div>
@@ -1446,7 +1481,7 @@ function FPUnmarkConfirm({onConfirm, onClose}) {
       <div className="modal" style={{width:400}}>
         <div className="modal-head">
           <div className="modal-title">Remover marcação de FP?</div>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}>✕</button>
+          <button className="btn btn-ghost btn-sm" onClick={onClose}><Icon name="x" size={15}/></button>
         </div>
         <div className="modal-body">
           <p style={{fontSize:13,color:"var(--text-muted)"}}>
@@ -1556,7 +1591,7 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
       <div className="modal modal-xl" style={{maxHeight:"95vh"}}>
         <div className="modal-head">
           <div style={{flex:1}}>
-            <div className="modal-title">🔍 Achados — {testName}</div>
+            <div className="modal-title">Achados — {testName}</div>
             <div className="modal-sub">
               {data?.count!=null && `${data.count} registro(s)`}
               {data?.search && " · busca em todo o histórico"}
@@ -1564,7 +1599,7 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
               {fp_count>0 && ` · ${fp_count} FP excluído${fp_count>1?"s":""}`}
             </div>
           </div>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}>✕</button>
+          <button className="btn btn-ghost btn-sm" onClick={onClose}><Icon name="x" size={15}/></button>
         </div>
 
         {/* Filters bar */}
@@ -1587,7 +1622,7 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
             <input type="date" className="field-input" style={{width:140}} value={dateTo} onChange={e=>setDateTo(e.target.value)}/>
           </div>
           <button className="btn btn-primary btn-sm" onClick={()=>loadData()} disabled={loading}>
-            {loading?"⏳":"⟳"} Buscar
+            {loading?<div className="spinner" style={{width:12,height:12,borderWidth:1.5}}/>:<Icon name="search" size={13}/>} Buscar
           </button>
           <button className="btn btn-ghost btn-sm" title="Exportar os achados filtrados (CSV para Excel)"
             onClick={()=>{
@@ -1602,14 +1637,14 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
           </button>
           {(dateFrom || dateTo) && (
             <button className="btn btn-ghost btn-sm" onClick={()=>{ setDateFrom(""); setDateTo(""); loadData({dateFrom:"", dateTo:""}); }}>
-              ✕ Limpar intervalo
+              Limpar intervalo
             </button>
           )}
           <div style={{marginLeft:"auto"}}>
-            <input className="inp-search" placeholder="🔍 Buscar em todos os campos..." style={{width:240}} value={search} onChange={e=>{setSearch(e.target.value);setEx(null);}}/>
+            <input className="inp-search" placeholder="Buscar em todos os campos…" style={{width:240}} value={search} onChange={e=>{setSearch(e.target.value);setEx(null);}}/>
           </div>
           {search && (
-            <button className="btn btn-ghost btn-sm" onClick={()=>setSearch("")}>✕ Limpar busca</button>
+            <button className="btn btn-ghost btn-sm" onClick={()=>setSearch("")}>Limpar busca</button>
           )}
         </div>
 
@@ -1617,13 +1652,13 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
           {/* Hash comparison banner */}
           {!loading && data?.is_same_as_previous && (
             <div className="alert alert-warn" style={{margin:"12px 22px 0",fontSize:12}}>
-              🔄 <strong>Achado Persistente — mesmas incidências da execução anterior.</strong>
+              <Icon name="refresh" size={13} style={{verticalAlign:"-2px",marginRight:5}}/><strong>Achado Persistente — mesmas incidências da execução anterior.</strong>
               {data?.last_hash_meta?.is_suppressed ? " Alerta silenciado — apontamento de risco em tratamento vinculado ao teste." : " Nenhum novo alerta disparado — risco persistente em monitoramento."}
             </div>
           )}
           {!loading && fp_count>0 && (
             <div className="alert alert-info" style={{margin:"12px 22px 0",fontSize:12}}>
-              ⚑ <strong>{fp_count} linha{fp_count>1?"s marcadas":" marcada"} como Falso Positivo</strong> — excluída{fp_count>1?"s":""} da contagem de achados e do threshold de alerta. Linhas marcadas aparecem com opacidade reduzida.
+              <Icon name="flag" size={13} style={{verticalAlign:"-2px",marginRight:5}}/><strong>{fp_count} linha{fp_count>1?"s marcadas":" marcada"} como Falso Positivo</strong> — excluída{fp_count>1?"s":""} da contagem de achados e do threshold de alerta. Linhas marcadas aparecem com opacidade reduzida.
             </div>
           )}
           {loading ? (
@@ -1631,7 +1666,7 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
           ) : data?.error ? (
             <div style={{padding:24}}><div className="val-error">{data.error}</div></div>
           ) : filtered.length===0 ? (
-            <div className="empty"><div className="empty-icon">🔎</div><div className="empty-title">{search?"Nenhum resultado para a busca":"Sem achados no período"}</div></div>
+            <div className="empty"><div className="empty-icon"><Icon name="search" size={30}/></div><div className="empty-title">{search?"Nenhum resultado para a busca":"Sem achados no período"}</div></div>
           ) : (
             <div style={{overflowX:"auto",overflowY:"auto",maxHeight:"calc(95vh - 220px)"}}>
               <table style={{minWidth:"max-content"}}>
@@ -1660,7 +1695,7 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
                               onClick={()=>setFpUnmarkRow(row)}
                               title={`FP: ${row._fp_note||""} · Por ${row._fp_marked_by||"?"}`}
                             >
-                              {fpActing===row._row_hash?"⏳":"FP ✓"}
+                              {fpActing===row._row_hash?"…":"FP ✓"}
                             </button>
                           ) : (
                             <button
@@ -1670,7 +1705,7 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
                               onClick={()=>setFpMarkRow(row)}
                               title="Marcar como falso positivo"
                             >
-                              {fpActing===row._row_hash?"⏳":"FP"}
+                              {fpActing===row._row_hash?"…":"FP"}
                             </button>
                           )}
                         </td>
@@ -1692,7 +1727,7 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
                           <td colSpan={displayCols.length+3} className="achados-expand">
                             {row._is_false_positive && (
                               <div style={{background:"var(--fp-row)",border:"1px solid var(--warning-b)",borderRadius:6,padding:"8px 12px",marginBottom:10,fontSize:12}}>
-                                <strong>⚑ Falso Positivo</strong>
+                                <strong><Icon name="flag" size={12} style={{verticalAlign:"-2px",marginRight:5}}/>Falso positivo</strong>
                                 {row._fp_note && <> — {row._fp_note}</>}
                                 <span style={{color:"var(--text-muted)",marginLeft:8}}>
                                   Por {row._fp_marked_by||"?"}{row._fp_marked_at ? ` em ${fmt(row._fp_marked_at)}` : ""}
@@ -1778,7 +1813,7 @@ function SuppressionTab({testId, testName, toast=()=>{}}) {
         note,
       });
       setShowAdd(false); setEntryQ(""); setSelected(null); setNote("");
-      toast(`Apontamento ${selected.RiskEntryId} vinculado ✓`);
+      toast(`Apontamento ${selected.RiskEntryId} vinculado`);
       load();
     } catch(e) {
       toast(e.message || "Não foi possível vincular o apontamento", "error");
@@ -1826,7 +1861,7 @@ function SuppressionTab({testId, testName, toast=()=>{}}) {
               <div style={{display:"flex",alignItems:"flex-start",gap:10}}>
                 <div style={{flex:1}}>
                   <div style={{fontWeight:600,fontSize:13}}>
-                    🔕 {s.linked_entry_id}
+                    <Icon name="bellOff" size={12} style={{verticalAlign:"-2px",marginRight:4}}/>{s.linked_entry_id}
                     {s.entry_criticality && <span className="badge badge-review" style={{marginLeft:8,fontSize:10}}>{s.entry_criticality}</span>}
                   </div>
                   <div style={{fontSize:12.5,color:"var(--text-muted)",marginTop:2}}>{s.entry_title||s.linked_entry_title}</div>
@@ -1879,7 +1914,7 @@ function SuppressionTab({testId, testName, toast=()=>{}}) {
             </div>
             {selected && (
               <div style={{marginTop:6,padding:"8px 12px",background:"var(--primary-soft)",borderRadius:"var(--rs)",fontSize:12}}>
-                ✓ <strong>{selected.RiskEntryId}</strong> — {cleanTitle(selected.RiskEntryTitle)}
+                <Icon name="check" size={13} style={{verticalAlign:"-2px",marginRight:5}}/><strong>{selected.RiskEntryId}</strong> — {cleanTitle(selected.RiskEntryTitle)}
                 {selected.ImplementationDeadline&&<span style={{marginLeft:8,color:"var(--text-muted)"}}>Prazo: {selected.ImplementationDeadline}</span>}
               </div>
             )}
@@ -1897,7 +1932,7 @@ function SuppressionTab({testId, testName, toast=()=>{}}) {
             </button>
             {!selected && entryQ.trim() && (
               <span style={{alignSelf:"center",fontSize:12,color:"var(--warning)"}}>
-                ⚠ Clique em um apontamento da lista para selecioná-lo
+                <Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>Clique em um apontamento da lista para selecioná-lo
               </span>
             )}
             <button className="btn btn-ghost" onClick={()=>{setShowAdd(false);setEntryQ("");setSelected(null);setNote("");}}>
@@ -1919,14 +1954,14 @@ function SuppressionTab({testId, testName, toast=()=>{}}) {
               <div style={{display:"flex",alignItems:"center",gap:8}}>
                 <span style={{fontWeight:500,fontSize:13}}>{s.linked_entry_id}</span>
                 {!s.entry_is_open
-                  ? <span className="badge badge-cleared" style={{fontSize:10}}>✓ Apontamento Fechado</span>
+                  ? <span className="badge badge-cleared">Apontamento fechado</span>
                   : <span className="badge badge-cancelled" style={{fontSize:10}}>Desativado Manualmente</span>
                 }
               </div>
               <div style={{fontSize:12,color:"var(--text-muted)",marginTop:2}}>{s.entry_title||s.linked_entry_title}</div>
               {!s.entry_is_open && s.entry_closing_date && (
                 <div style={{fontSize:11,color:"var(--success)",marginTop:3}}>
-                  ✓ Fechado em {s.entry_closing_date} — teste voltou a alertar normalmente
+                  <Icon name="check" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>Fechado em {s.entry_closing_date} — teste voltou a alertar normalmente
                 </div>
               )}
               {s.entry_is_open && (
@@ -1946,6 +1981,25 @@ function SuppressionTab({testId, testName, toast=()=>{}}) {
 }
 
 // ── TestDetail ────────────────────────────────────────────────────────────────
+// Abas do painel de detalhe: indicador deslizante medido no botão ativo.
+function ShTabs({tabs, tab, setTab, counts={}}) {
+  const wrap = useRef(); const [k, setK] = useState({x:0,w:0});
+  React.useLayoutEffect(()=>{
+    const el = wrap.current && wrap.current.querySelector("button.on");
+    if (el) setK({x:el.offsetLeft, w:el.offsetWidth});
+  },[tab, JSON.stringify(counts)]);
+  return (
+    <div className="sh-tabs" ref={wrap} role="tablist">
+      <span className="sh-knob" style={{transform:`translateX(${k.x}px)`,width:k.w}}/>
+      {tabs.map(([id,lbl,ic])=>(
+        <button key={id} role="tab" aria-selected={tab===id} className={tab===id?"on":""} onClick={()=>setTab(id)}>
+          <Icon name={ic} size={14}/>{lbl}{counts[id] ? <em>{counts[id]}</em> : null}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function TestDetail({test, user, risks, onClose, onEdit, onPause, onActivate, onRequestDelete, onClone, toast=()=>{}}) {
   useEscToClose(onClose);
   const [tab, setTab]       = useState("info");
@@ -1995,162 +2049,176 @@ function TestDetail({test, user, risks, onClose, onEdit, onPause, onActivate, on
       }, false);
       toast(["ACTIVE","PAUSED"].includes(test.status)
         ? "Versão restaurada como alteração pendente — aguarda revisão"
-        : "Versão restaurada ✓");
+        : "Versão restaurada");
       onClose();
     } catch(e) {
       toast(e.message || "Não foi possível restaurar a versão", "error");
     }
   }
 
+  const ALERT_COR = {sem_achados:"var(--c-ok)",novo_achado:"var(--c-new)",persistente:"var(--c-per)",reincidente:"var(--c-rec)",em_tratamento:"var(--c-trt)",erro:"var(--c-err)",nunca_rodou:"var(--c-neutral)"};
+  const tone = ALERT_COR[test.last_alert_status] || "var(--primary)";
+  const nAch = test.last_incident_count;
+  const tabCount = {
+    achados:      nAch != null ? fmtNum(nAch) : "",
+    executions:   execs !== null ? `${execs.length}${execsMore?"+":""}` : "",
+    suppressions: test.has_active_suppression ? "ativo" : "",
+  };
+  const TABS = [["info","Visão geral","info"],["query","Consulta","code"],["executions","Execuções","play"],["achados","Achados","flag"],["suppressions","Em tratamento","bell"],["history","Histórico","history"]];
+  const spin = <div className="spinner" style={{width:12,height:12,borderWidth:1.5}}/>;
+
   return (
     <>
-    <div className="overlay" onMouseDown={e=>e.target===e.currentTarget&&onClose()}>
-      <div className="modal modal-xl">
-        <div className="modal-head">
-          <div style={{flex:1}}>
-            <div style={{display:"flex",alignItems:"center",gap:9,marginBottom:5,flexWrap:"wrap"}}>
-              <div className="modal-title">{test.test_name}</div>
-              <StatusBadge s={acting ? "LOADING" : test.status}/>
+    <div className="overlay sheet-ov" onMouseDown={e=>e.target===e.currentTarget&&onClose()}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={test.test_name} style={{"--c":tone}}>
+        <div className="sh-head">
+          <div className="sh-top">
+            <div className="sh-eyebrow">
+              <span>Teste de auditoria · versão {test.version}</span>
+              {test.category && <code>{test.category}</code>}
             </div>
-            <div className="modal-sub">v{test.version} · {test.category||"sem categoria"} · criado por {test.created_by}</div>
+            <button className="sh-x" onClick={onClose} title="Fechar (Esc)" aria-label="Fechar"><Icon name="x" size={16}/></button>
           </div>
-          <div style={{display:"flex",gap:7,flexShrink:0}}>
+          <h2 className="sh-title">{test.test_name}</h2>
+          {test.description && <p className="sh-desc">{test.description}</p>}
+          <div className="sh-badges">
+            <StatusBadge s={acting ? "LOADING" : test.status}/>
+            <AlertStatusBadge status={test.last_alert_status}/>
+            <span className="sh-risk" title="Área responsável">{test.responsible_area||"Sem área"}</span>
+          </div>
+          <div className="sh-actions">
             {test.status==="ACTIVE" && (
-              <button className="btn btn-warning btn-sm" disabled={acting} onClick={async()=>{
-                setActing(true);
-                await onPause(test);
-                setActing(false);
-                onClose();
-              }}>
-                {acting ? <><div className="spinner" style={{width:12,height:12,borderWidth:1.5}}/> Pausando...</> : "⏸ Pausar"}
-              </button>
+              <button className="btn btn-ghost btn-sm" disabled={acting} onClick={async()=>{
+                setActing(true); await onPause(test); setActing(false); onClose();
+              }}>{acting ? <>{spin} Pausando…</> : <><Icon name="pause" size={13}/> Pausar</>}</button>
             )}
             {test.status==="PAUSED" && (
               <button className="btn btn-success btn-sm" disabled={acting} onClick={async()=>{
-                setActing(true);
-                await onActivate(test);
-                setActing(false);
-                onClose();
-              }}>
-                {acting ? <><div className="spinner" style={{width:12,height:12,borderWidth:1.5}}/> Reativando...</> : "▶ Reativar"}
-              </button>
+                setActing(true); await onActivate(test); setActing(false); onClose();
+              }}>{acting ? <>{spin} Reativando…</> : <><Icon name="play" size={13}/> Reativar</>}</button>
             )}
-            {canEdit  && <button className="btn btn-ghost btn-sm" onClick={()=>{onClose();onEdit(test);}}>✎ Editar</button>}
+            {canEdit  && <button className="btn btn-primary btn-sm" onClick={()=>{onClose();onEdit(test);}}><Icon name="edit" size={13}/> Editar</button>}
             {canClone && onClone && <button className="btn btn-ghost btn-sm" title="Criar um rascunho copiando este teste" onClick={()=>onClone(test)}><Icon name="clone" size={13}/> Duplicar</button>}
-            {canDelete               && <button className="btn btn-danger btn-sm"  onClick={()=>setConfirmDelete(true)}>🗑 Excluir</button>}
-            <button className="btn btn-ghost btn-sm" onClick={onClose}>✕</button>
+            <span className="sp"/>
+            {canDelete && <button className="btn btn-ghost btn-sm" style={{color:"var(--c-new)"}} onClick={()=>setConfirmDelete(true)}><Icon name="trash" size={13}/> Excluir</button>}
           </div>
         </div>
-        <div className="tabs">
-          {(()=>{
-            // Counts on tabs (#9): Achados is free (comes on the row); Execuções fills
-            // in once loaded; Em Tratamento shows a marker when a suppression is active.
-            const tabCount = {
-              achados:      test.last_incident_count != null ? ` (${test.last_incident_count})` : "",
-              executions:   execs !== null ? ` (${execs.length}${execsMore?"+":""})` : "",
-              suppressions: test.has_active_suppression ? " •" : "",
-            };
-            return [["info","Informações"],["query","Query"],["executions","Execuções"],["achados","Achados"],["suppressions","Em Tratamento"],["history","Histórico"]].map(([id,lbl])=>(
-              <button key={id} className={`tab${tab===id?" active":""}`} onClick={()=>setTab(id)}>{lbl}{tabCount[id]||""}</button>
-            ));
-          })()}
-        </div>
-        <div className="modal-body">
+        <ShTabs tabs={TABS} tab={tab} setTab={setTab} counts={tabCount}/>
+        <div className="sh-body" key={tab}>
           {test.has_pending_review && (
-            <div className="alert alert-warn" style={{marginBottom:14,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
-              <span>⏳ <strong>Alteração pendente</strong> de {test.pending_submitted_by||"?"}{test.pending_submitted_at?` em ${fmt(test.pending_submitted_at)}`:""} — a versão aprovada continua valendo.</span>
-              <button className="btn btn-ghost btn-xs" style={{marginLeft:"auto"}}
-                onClick={()=>{setTab("query");setShowDiff(true);}}>Ver diferenças</button>
+            <div className="sh-callout">
+              <Icon name="clock" size={17}/>
+              <p><strong>Alteração esperando revisão</strong>, enviada por {test.pending_submitted_by||"?"}{test.pending_submitted_at?` em ${fmt(test.pending_submitted_at)}`:""}. Até lá, a versão aprovada continua valendo.</p>
+              <button className="btn btn-ghost btn-xs" onClick={()=>{setTab("query");setShowDiff(true);}}>Ver diferenças</button>
             </div>
           )}
           {tab==="info"&&(()=>{
             const risksArr = Array.isArray(risks) ? risks : (risks?.data || []);
             const risk = risksArr.find(r => r.RiskId === test.risco_id);
-            const lbl = {fontFamily:"var(--mono)",fontSize:9.5,textTransform:"uppercase",letterSpacing:".6px",color:"var(--text-subtle)"};
-            const chip = {display:"inline-flex",alignItems:"center",gap:6,fontSize:12,padding:"4px 11px",borderRadius:20,
-                          border:"1px solid var(--border)",background:"var(--surface)",cursor:"pointer",color:"var(--text-muted)",fontFamily:"var(--font)"};
-            const hasFlags = (test.active_fp_count||0)>0 || test.has_active_suppression || test.has_pending_review;
+            const trend = test.trend || [];
+            const thr = Number(test.threshold)||0;
+            const top = Math.max(1, thr, ...trend.map(t=>t.n||0));
+            const barCor = t => t.r==="ERROR" ? "var(--c-err)" : (t.n||0) > thr ? "var(--c-new)" : (t.n||0) > 0 ? "var(--c-amber)" : "var(--c-ok)";
+            const nAchCor = nAch==null ? "var(--text-subtle)" : nAch>thr ? "var(--c-new)" : nAch>0 ? "var(--c-amber)" : "var(--c-ok)";
             return (
             <>
-              {/* ── Situação atual: card único com hierarquia clara ── */}
-              <div style={{background:"var(--surface-alt)",border:"1px solid var(--border)",borderRadius:"var(--r)",padding:"14px 18px",marginBottom:20}}>
-                <div style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap"}}>
-                  <AlertStatusBadge status={test.last_alert_status}/>
-                  <span style={{fontSize:12,color:"var(--text-muted)",flex:1,minWidth:220}}>{(ALERT_META[test.last_alert_status]||{}).desc||""}</span>
+              <div className="sh-metrics">
+                <div className="sh-metric big" style={{"--c":nAchCor}}>
+                  <small>Achados na última execução</small>
+                  <b>{nAch!=null?fmtNum(nAch):"—"}</b>
+                  <span>alerta a partir de {fmtNum(thr+1)}</span>
                 </div>
-                {(()=>{
-                  const stats = [
-                    {l:"Última execução", v:<><FmtRel dt={test.last_run}/>{test.last_result&&<> · <ResultBadge r={test.last_result}/></>}</>},
-                    {l:"Achados", v:<span style={{fontFamily:"var(--mono)",fontWeight:700,color:(test.last_incident_count||0)>0?"var(--danger)":"var(--success)"}}>{test.last_incident_count!=null?fmtNum(test.last_incident_count):"—"}</span>},
-                    {l:"Próxima execução", v: test.status==="ACTIVE" ? nextRunLabel(test.frequency) : "não está ativo"},
-                    {l:"Tendência · 14 exec.", v: (test.trend&&test.trend.length>1) ? <Sparkline trend={test.trend}/> : <span style={{color:"var(--text-subtle)"}}>—</span>},
-                  ];
-                  return (
-                    <div style={{display:"flex",flexWrap:"wrap",marginTop:14,rowGap:12}}>
-                      {stats.map((s,i)=>(
-                        <div key={i} style={{flex:"1 1 150px",paddingRight:18,marginRight:18,borderRight:i<stats.length-1?"1px solid var(--border)":"none"}}>
-                          <div style={lbl}>{s.l}</div>
-                          <div style={{fontSize:13.5,fontWeight:600,marginTop:4,display:"flex",alignItems:"center",minHeight:22}}>{s.v}</div>
-                        </div>
-                      ))}
-                    </div>
-                  );
-                })()}
-                {hasFlags && (
-                  <div style={{display:"flex",gap:8,marginTop:14,flexWrap:"wrap"}}>
-                    {(test.active_fp_count||0)>0 && <button style={chip} onClick={()=>setTab("achados")}>⚑ {fmtNum(test.active_fp_count)} falso{test.active_fp_count>1?"s":""} positivo{test.active_fp_count>1?"s":""} ativo{test.active_fp_count>1?"s":""} →</button>}
-                    {test.has_active_suppression && <button style={chip} onClick={()=>setTab("suppressions")}>🔕 Em tratamento — ver apontamento →</button>}
-                    {test.has_pending_review && <button style={chip} onClick={()=>{setTab("query");setShowDiff(true);}}>⏳ Alteração pendente de {(test.pending_submitted_by||"?").split("@")[0]} — ver diff →</button>}
-                  </div>
-                )}
+                <div className="sh-metric">
+                  <small>Última execução</small>
+                  <b><FmtRel dt={test.last_run}/></b>
+                  <span>{test.last_result ? <ResultBadge r={test.last_result}/> : "ainda não rodou"}</span>
+                </div>
+                <div className="sh-metric">
+                  <small>Próxima execução</small>
+                  <b>{test.status==="ACTIVE" ? nextRunLabel(test.frequency) : "Não está ativo"}</b>
+                  <span>{fmtFreq(test.frequency)}</span>
+                </div>
+                <div className="sh-metric">
+                  <small>O que significa</small>
+                  <span style={{marginTop:6,color:"var(--text-muted)",lineHeight:1.45,fontSize:12.5}}>{(ALERT_META[test.last_alert_status]||{}).desc||"Sem execução registrada."}</span>
+                </div>
               </div>
 
-              {/* ── Risco & contexto: uma linha forte + metadados discretos ── */}
-              <div className="sec-title">Risco &amp; Contexto</div>
-              {test.risco_id ? (
-                <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",marginBottom:6}}>
-                  <span style={{fontFamily:"var(--mono)",fontSize:13,fontWeight:600,color:"var(--primary)"}}>{test.risco_id}</span>
-                  <span style={{fontSize:13.5,fontWeight:600}}>{risk?.RiskTitle||""}</span>
-                  {risk?.RiskLevel && <span title="Nível de risco inerente (GRC)"><RiskBadge risk={risk}/></span>}
+              {((test.active_fp_count||0)>0 || test.has_active_suppression) && (
+                <div className="sh-chips">
+                  {(test.active_fp_count||0)>0 && <button className="sh-chip" style={{"--c":"var(--c-amber)"}} onClick={()=>setTab("achados")}><i/>{fmtNum(test.active_fp_count)} falso{test.active_fp_count>1?"s":""} positivo{test.active_fp_count>1?"s":""} ativo{test.active_fp_count>1?"s":""}</button>}
+                  {test.has_active_suppression && <button className="sh-chip" style={{"--c":"var(--c-trt)"}} onClick={()=>setTab("suppressions")}><i/>Em tratamento · ver apontamento</button>}
                 </div>
-              ) : (
-                <div style={{fontSize:13,color:"var(--text-subtle)",marginBottom:6}}>Sem risco vinculado</div>
               )}
-              <div style={{fontSize:12.5,color:"var(--text-muted)",marginBottom:10}}>
-                {test.responsible_area||"Sem área"}{test.category?<> · <span style={{fontFamily:"var(--mono)",fontSize:11.5}}>{test.category}</span></>:null}
-              </div>
-              {test.description&&<p style={{fontSize:13,color:"var(--text-muted)",lineHeight:1.65,marginBottom:4,maxWidth:"72ch"}}>{test.description}</p>}
 
-              {/* ── Configuração: pares inline, sem grid ── */}
-              <div className="sec-title" style={{marginTop:20}}>Configuração</div>
-              <div style={{display:"flex",gap:22,flexWrap:"wrap",alignItems:"baseline",marginBottom:10}}>
-                {[
-                  ["Threshold", String(test.threshold), "Nº de achados (já sem falsos positivos) acima do qual a execução fica Com achados"],
-                  ["Frequência", fmtFreq(test.frequency), null],
-                  ["Query", test.query_type||"—", null],
-                  ["Slack", test.should_activate_channel?"ativa":"inativa", null],
-                ].map(([l,v,tip])=>(
-                  <span key={l} title={tip||undefined}>
-                    <span style={{...lbl,marginRight:7}}>{l}</span>
-                    <span style={{fontSize:13,fontWeight:600}}>{v}</span>
-                  </span>
-                ))}
-              </div>
-              <div style={{fontFamily:"var(--mono)",fontSize:11,color:"var(--text-muted)",background:"var(--surface-alt)",
-                           border:"1px solid var(--border)",borderRadius:"var(--rs)",padding:"7px 11px",display:"inline-block",maxWidth:"100%",overflowWrap:"anywhere"}}>
-                {user?.catalog||"…"}.{user?.schema||"…"}.{test.output_table}
+              {test.status==="REJECTED"&&test.rejection_reason&&(
+                <div className="sh-callout" style={{"--c":"var(--c-new)"}}>
+                  <Icon name="alert" size={17}/>
+                  <p><strong>Motivo da rejeição:</strong> {test.rejection_reason}</p>
+                </div>
+              )}
+
+              {trend.length>1 && (
+                <div className="sh-card">
+                  <h4>Achados nas últimas {trend.length} execuções <small>passe o mouse para ver o dia</small></h4>
+                  <div className="sh-hist">
+                    {thr>0 && <div className="thr" style={{bottom:`${(thr/top)*100}%`}}><span>limite {fmtNum(thr)}</span></div>}
+                    {trend.map((t,i)=>(
+                      <i key={i} title={`${String(t.d).slice(0,10)} · ${t.r==="ERROR"?"erro na execução":fmtNum(t.n||0)+" achado(s)"}`}
+                         style={{"--bc":barCor(t),height:`${Math.max(4,((t.n||0)/top)*100)}%`,animationDelay:`${i*25}ms`}}/>
+                    ))}
+                  </div>
+                  <div className="sh-axis"><span>{String(trend[0].d).slice(5,10).split("-").reverse().join("/")}</span><span>{String(trend[trend.length-1].d).slice(5,10).split("-").reverse().join("/")}</span></div>
+                  <div className="sh-leg">
+                    <span><i style={{background:"var(--c-ok)"}}/>Sem achados</span>
+                    <span><i style={{background:"var(--c-amber)"}}/>Abaixo do limite</span>
+                    <span><i style={{background:"var(--c-new)"}}/>Acima do limite</span>
+                    <span><i style={{background:"var(--c-err)"}}/>Erro</span>
+                  </div>
+                </div>
+              )}
+
+              <div className="sh-two">
+                <div className="sh-card">
+                  <h4>Risco e contexto</h4>
+                  {test.risco_id ? (
+                    <div style={{marginBottom:12}}>
+                      <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+                        <span className="sh-risk" style={{padding:"2px 4px"}}><b>{test.risco_id}</b></span>
+                        {risk?.RiskLevel && <span title="Nível de risco inerente (GRC)"><RiskBadge risk={risk}/></span>}
+                      </div>
+                      <div style={{fontSize:14,fontWeight:600,marginTop:8,lineHeight:1.4}}>{risk?.RiskTitle||""}</div>
+                    </div>
+                  ) : <div style={{fontSize:13,color:"var(--text-subtle)",marginBottom:12}}>Nenhum risco vinculado</div>}
+                  <dl className="sh-kv">
+                    <dt>Área responsável</dt><dd>{test.responsible_area||"—"}</dd>
+                    <dt>Categoria</dt><dd>{test.category||"—"}</dd>
+                  </dl>
+                </div>
+                <div className="sh-card">
+                  <h4>Configuração</h4>
+                  <dl className="sh-kv">
+                    <dt title="Nº de achados (já sem falsos positivos) acima do qual a execução fica Com achados">Limite de achados</dt><dd>{String(test.threshold)}</dd>
+                    <dt>Frequência</dt><dd>{fmtFreq(test.frequency)}</dd>
+                    <dt>Tipo de consulta</dt><dd>{test.query_type||"—"}</dd>
+                    <dt>Aviso no Slack</dt><dd>{test.should_activate_channel?"Ligado":"Desligado"}</dd>
+                  </dl>
+                  <div className="sh-path" title="Tabela onde os achados são gravados">
+                    <span>{user?.catalog||"…"}.{user?.schema||"…"}.{test.output_table}</span>
+                    <button className="btn btn-ghost btn-xs" title="Copiar" onClick={()=>{navigator.clipboard?.writeText(`${user?.catalog}.${user?.schema}.${test.output_table}`);toast("Caminho copiado");}}><Icon name="copy" size={12}/></button>
+                  </div>
+                </div>
               </div>
 
-              {/* ── Governança: uma linha corrida, só o que existe ── */}
-              <div className="sec-title" style={{marginTop:20}}>Governança</div>
-              <div style={{fontSize:12.5,color:"var(--text-muted)",lineHeight:2}}>
-                <span className="badge badge-draft" style={{marginRight:8}}>v{test.version}</span>
-                criado por <strong style={{color:"var(--text)"}}>{test.created_by||"—"}</strong>{test.created_at&&<> em {fmt(test.created_at)}</>}
-                {test.reviewed_by&&<> · aprovado por <strong style={{color:"var(--text)"}}>{test.reviewed_by}</strong></>}
-                {test.activated_at&&<> · ativado em {fmt(test.activated_at)}</>}
-                {test.updated_at&&<> · atualizado <FmtRel dt={test.updated_at}/></>}
+              <div className="sh-card" style={{marginTop:12}}>
+                <h4>Quem mexeu <small>versão {test.version}</small></h4>
+                <ul className="sh-tl">
+                  <li>Criado por <b>{test.created_by||"—"}</b>{test.created_at&&<> em {fmt(test.created_at)}</>}</li>
+                  {test.reviewed_by && <li>Aprovado por <b>{test.reviewed_by}</b></li>}
+                  {test.activated_at && <li>Ativado em <b>{fmt(test.activated_at)}</b></li>}
+                  {test.updated_at && <li className="off">Última atualização <FmtRel dt={test.updated_at}/></li>}
+                </ul>
               </div>
-              {test.status==="REJECTED"&&test.rejection_reason&&<><div className="divider"/><div className="sec-title" style={{color:"var(--danger)"}}>Motivo da Rejeição</div><p style={{color:"var(--danger)",fontSize:13}}>{test.rejection_reason}</p></>}
             </>
             );
           })()}
@@ -2187,7 +2255,7 @@ function TestDetail({test, user, risks, onClose, onEdit, onPause, onActivate, on
                       <div style={{textAlign:"center",padding:"12px 0 2px"}}>
                         <button className="btn btn-ghost btn-sm" disabled={execsLoading}
                           onClick={()=>loadExecs(execs.length)}>
-                          {execsLoading?"⏳ Carregando...":"↓ Carregar mais 20"}
+                          {execsLoading?"Carregando…":"↓ Carregar mais 20"}
                         </button>
                       </div>
                     )}
@@ -2233,10 +2301,10 @@ function TestDetail({test, user, risks, onClose, onEdit, onPause, onActivate, on
         <div className="modal" style={{width:640}}>
           <div className="modal-head">
             <div>
-              <div className="modal-title">↩ Restaurar versão v{restoreH.version}</div>
+              <div className="modal-title">Restaurar versão {restoreH.version}</div>
               <div className="modal-sub">{["ACTIVE","PAUSED"].includes(test.status)?"A restauração vira uma alteração pendente e passa pela revisão normal.":"A query será substituída pela versão selecionada."}</div>
             </div>
-            <button className="btn btn-ghost btn-sm" onClick={()=>setRestoreH(null)}>✕</button>
+            <button className="btn btn-ghost btn-sm" onClick={()=>setRestoreH(null)}><Icon name="x" size={15}/></button>
           </div>
           <div className="modal-body">
             <div style={{fontSize:11,color:"var(--text-subtle)",marginBottom:6,fontFamily:"var(--mono)"}}>Diff (atual → v{restoreH.version})</div>
@@ -2244,7 +2312,7 @@ function TestDetail({test, user, risks, onClose, onEdit, onPause, onActivate, on
           </div>
           <div className="modal-foot">
             <button className="btn btn-ghost" onClick={()=>setRestoreH(null)}>Cancelar</button>
-            <button className="btn btn-primary" onClick={()=>doRestore(restoreH)}>↩ Restaurar esta versão</button>
+            <button className="btn btn-primary" onClick={()=>doRestore(restoreH)}><Icon name="restore" size={13}/> Restaurar esta versão</button>
           </div>
         </div>
       </div>
@@ -2265,16 +2333,16 @@ function ConfirmDeleteDialog({test, onConfirm, onCancel}) {
         <div className="modal-head">
           <div>
             <div className="modal-title" style={{color:"var(--danger)"}}>
-              {needsApproval?"🗑 Solicitar Exclusão":"🗑 Cancelar Teste"}
+              {needsApproval?"Solicitar exclusão":"Cancelar teste"}
             </div>
             <div className="modal-sub">{test.test_name}</div>
           </div>
-          <button className="btn btn-ghost btn-sm" onClick={onCancel}>✕</button>
+          <button className="btn btn-ghost btn-sm" onClick={onCancel}><Icon name="x" size={15}/></button>
         </div>
         <div className="modal-body">
           {needsApproval ? (
             <div className="alert alert-warn" style={{marginBottom:16}}>
-              ⚠️ Este teste está <strong>{test.status === "ACTIVE" ? "ativo" : "pausado"}</strong>. A exclusão precisará de aprovação de outro revisor antes de ser efetivada.
+              <Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>Este teste está <strong>{test.status === "ACTIVE" ? "ativo" : "pausado"}</strong>. A exclusão precisará de aprovação de outro revisor antes de ser efetivada.
             </div>
           ) : (
             <div className="alert alert-warn" style={{marginBottom:16}}>
@@ -2328,7 +2396,7 @@ function PreviewError({preview, compact}) {
   const fs    = compact ? 12 : 13;
   return (
     <div style={{padding: compact?"12px 14px":"14px 16px", background:"var(--danger-soft)"}}>
-      <div style={{fontWeight:600,fontSize:fs,color:"var(--danger)",marginBottom:6}}>✗ {title}</div>
+      <div style={{fontWeight:600,fontSize:fs,color:"var(--danger)",marginBottom:6}}><Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>{title}</div>
       <div style={{fontSize:fs-0.5,color:"var(--danger)",lineHeight:1.6,whiteSpace:"pre-wrap"}}>
         {preview?.error}
       </div>
@@ -2369,10 +2437,10 @@ function RunPreviewInline({test}) {
     <div style={{border:"1px solid var(--border)",borderRadius:"var(--rs)",overflow:"hidden",marginBottom:12}}>
       <div style={{display:"flex",alignItems:"center",gap:10,padding:"8px 12px",background:"var(--surface-alt)"}}>
         <button className="btn btn-ghost btn-sm" onClick={open?()=>setOpen(false):run}>
-          {loading?"⏳ Executando...":open?"▲ Fechar resultado":"▶ Testar Query"}
+          {loading?"Executando…":open?"▲ Fechar resultado":"▶ Testar Query"}
         </button>
-        {preview?.success===true  && !loading && <span style={{color:"var(--success)",fontSize:12,fontWeight:500}}>✓ Query OK</span>}
-        {preview?.success===false && !loading && <span style={{color:"var(--danger)",fontSize:12,fontWeight:500}}>✗ Erro encontrado</span>}
+        {preview?.success===true  && !loading && <span style={{color:"var(--success)",fontSize:12,fontWeight:500}}><Icon name="check" size={12} style={{verticalAlign:"-2px",marginRight:5}}/>Consulta OK</span>}
+        {preview?.success===false && !loading && <span style={{color:"var(--danger)",fontSize:12,fontWeight:500}}><Icon name="alert" size={12} style={{verticalAlign:"-2px",marginRight:5}}/>Erro encontrado</span>}
         {test.query_type==="PYTHON" && <span style={{fontSize:11,color:"var(--text-subtle)"}}>Python — validação de sintaxe</span>}
       </div>
       {open && (
@@ -2383,7 +2451,7 @@ function RunPreviewInline({test}) {
             {preview.sample !== undefined ? (
               <>
                 <div style={{fontWeight:600,fontSize:12,color:"var(--success)",marginBottom:8}}>
-                  ✓ {preview.row_count===0?"0 linhas — sem achados no momento":`${preview.row_count} linha(s) — df_incidents`}
+                  <Icon name="check" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>{preview.row_count===0?"0 linhas — sem achados no momento":`${preview.row_count} linha(s) — df_incidents`}
                 </div>
                 {preview.sample?.length>0 && (
                   <div className="prev-wrap">
@@ -2542,7 +2610,7 @@ function FalsePositivesPage({onOpenTest, toast=()=>{}}) {
         <button className="btn btn-ghost btn-sm" style={{marginLeft:"auto"}}
                 onClick={()=>{ loadActive(); if(tab==="history") loadHistory(); }}
                 disabled={loading||histLoad}>
-          {loading||histLoad?"⏳":"⟳"} Atualizar
+          {loading||histLoad?<div className="spinner" style={{width:12,height:12,borderWidth:1.5}}/>:<Icon name="refresh" size={13}/>} Atualizar
         </button>
       </div>
 
@@ -2567,7 +2635,7 @@ function FalsePositivesPage({onOpenTest, toast=()=>{}}) {
         : error  ? <div className="val-error">{error}</div>
         : items.length===0 ? (
           <div className="empty">
-            <div className="empty-icon">✅</div>
+            <div className="empty-icon"><Icon name="check" size={30}/></div>
             <div className="empty-title">Nenhum falso positivo ativo</div>
             <div className="empty-sub">Marque linhas como FP em "Analisar Achados" para que apareçam aqui.</div>
           </div>
@@ -2616,7 +2684,7 @@ function FalsePositivesPage({onOpenTest, toast=()=>{}}) {
                         <button className="btn btn-danger btn-xs"
                                 disabled={acting===fp.fp_id}
                                 onClick={()=>setRem(fp.fp_id)}>
-                          {acting===fp.fp_id?"⏳":"Remover"}
+                          {acting===fp.fp_id?"Removendo…":"Remover"}
                         </button>
                       </td>
                     </tr>
@@ -2634,7 +2702,7 @@ function FalsePositivesPage({onOpenTest, toast=()=>{}}) {
         histLoad ? <div className="loading"><div className="spinner"/>Carregando histórico...</div>
         : !hist || hist.length===0 ? (
           <div className="empty">
-            <div className="empty-icon">📋</div>
+            <div className="empty-icon"><Icon name="list" size={30}/></div>
             <div className="empty-title">Nenhuma movimentação registrada ainda</div>
             <div className="empty-sub">Cada marcação e remoção de FP aparece aqui.</div>
           </div>
@@ -2661,8 +2729,8 @@ function FalsePositivesPage({onOpenTest, toast=()=>{}}) {
                       </td>
                       <td>
                         {h.event_type==="marked"
-                          ? <span className="badge badge-flagged" style={{fontSize:10}}>⚑ Marcado</span>
-                          : <span className="badge badge-cleared" style={{fontSize:10}}>✓ Removido</span>
+                          ? <span className="badge badge-flagged">Marcado</span>
+                          : <span className="badge badge-cleared">Removido</span>
                         }
                       </td>
                       <td style={{fontSize:13,fontWeight:500}}>{h.test_name||"—"}</td>
@@ -2689,7 +2757,7 @@ function FalsePositivesPage({onOpenTest, toast=()=>{}}) {
           <div className="modal" style={{width:400}}>
             <div className="modal-head">
               <div className="modal-title">Remover marcação de FP?</div>
-              <button className="btn btn-ghost btn-sm" onClick={()=>setRem(null)}>✕</button>
+              <button className="btn btn-ghost btn-sm" onClick={()=>setRem(null)}><Icon name="x" size={15}/></button>
             </div>
             <div className="modal-body">
               <p style={{fontSize:13,color:"var(--text-muted)"}}>
@@ -2776,7 +2844,7 @@ function QueryDiff({oldCode, newCode, oldLabel="Versão atual", newLabel="Versã
                  color: side==="r" ? "var(--success)" : "var(--danger)",fontWeight:600}}>
       <span>{side==="r" ? "+ " : "− "}{label}</span>
       <button className="btn btn-ghost btn-sm" style={{padding:"2px 8px",fontSize:11}} onClick={()=>doCopy(side, txt)}>
-        {copied===side ? "✓ Copiado" : "⧉ Copiar"}</button>
+        {copied===side ? "Copiado" : <><Icon name="copy" size={12}/> Copiar</>}</button>
     </div>
   );
   return (
@@ -2821,7 +2889,7 @@ function ReviewQueue({tests, user, risks, onApprove, onReject, loading}) {
   async function doReject(t){if(!reason.trim())return;setActing(t.test_id);await onReject(t,reason);setRid(null);setReason("");setActing(null);}
 
   if(loading) return <div className="loading"><div className="spinner"/>Carregando...</div>;
-  if(!queue.length) return <div className="empty" style={{marginTop:40}}><div className="empty-icon">✅</div><div className="empty-title">Fila vazia</div><div className="empty-sub">Nenhum teste aguardando revisão.</div></div>;
+  if(!queue.length) return <div className="empty" style={{marginTop:40}}><div className="empty-icon"><Icon name="check" size={30}/></div><div className="empty-title">Fila vazia</div><div className="empty-sub">Nenhum teste aguardando revisão.</div></div>;
 
   const lbl = {marginBottom:3};
   const para = {fontSize:13,lineHeight:1.6,maxWidth:"80ch",margin:0};
@@ -2851,14 +2919,14 @@ function ReviewQueue({tests, user, risks, onApprove, onReject, loading}) {
               <span className="review-card-title">{t.test_name}</span>
               <TypeBadge t={v("query_type")||t.query_type}/>
               <span className="badge badge-draft" style={{fontSize:10}}>v{t.version}</span>
-              {isDel&&<span className="badge badge-pdelete">🗑 Solicitação de Exclusão</span>}
-              {isPending&&<span className="badge badge-review" style={{fontSize:10}}>⏳ Alteração em teste ativo</span>}
+              {isDel&&<span className="badge badge-pdelete">Pedido de exclusão</span>}
+              {isPending&&<span className="badge badge-review">Alteração em teste ativo</span>}
             </div>
 
             {/* RV2 — objetivo do teste, visível nos 3 tipos de card */}
             <div style={{marginBottom:11}}>
               <div className="meta-lbl" style={lbl}>Objetivo do teste</div>
-              {desc ? <p style={para}>{desc}</p> : <span style={warn}>⚠ Sem descrição</span>}
+              {desc ? <p style={para}>{desc}</p> : <span style={warn}><Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>Sem descrição</span>}
             </div>
 
             <div className="review-meta">
@@ -2881,14 +2949,14 @@ function ReviewQueue({tests, user, risks, onApprove, onReject, loading}) {
                   {/* RV4 — motivo informado por quem solicitou a exclusão */}
                   <div style={{marginBottom:11}}>
                     <div className="meta-lbl" style={lbl}>Motivo da exclusão</div>
-                    {t.delete_reason ? <p style={{...para,fontStyle:"italic"}}>"{t.delete_reason}"</p> : <span style={warn}>⚠ Motivo não informado</span>}
+                    {t.delete_reason ? <p style={{...para,fontStyle:"italic"}}>"{t.delete_reason}"</p> : <span style={warn}><Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>Motivo não informado</span>}
                   </div>
-                  <div className="alert alert-warn">⚠️ Aprovar irá <strong>cancelar</strong> permanentemente. Rejeitar mantém o teste ativo.</div>
+                  <div className="alert alert-warn"><Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>Aprovar irá <strong>cancelar</strong> permanentemente. Rejeitar mantém o teste ativo.</div>
                   {t.has_pending_review && <div className="alert alert-info" style={{fontSize:12}}>ℹ️ Este teste também possui uma <strong>edição pendente</strong> — ela será descartada se a exclusão for aprovada.</div>}
                 </>
               : isPending
                 ? <>
-                    <div className="alert alert-info" style={{fontSize:12}}>✎ Alteração proposta para um teste <strong>ativo</strong>. A versão aprovada continua rodando até você aprovar. Abaixo, tudo o que muda:</div>
+                    <div className="alert alert-info" style={{fontSize:12}}><Icon name="edit" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>Alteração proposta para um teste <strong>ativo</strong>. A versão aprovada continua rodando até você aprovar. Abaixo, tudo o que muda:</div>
                     {/* RV3 — mudanças de metadados (antes → depois) além do diff da query */}
                     <div style={{marginBottom:12}}>
                       <div className="meta-lbl" style={{marginBottom:4}}>O que muda além da query</div>
@@ -2917,7 +2985,7 @@ function ReviewQueue({tests, user, risks, onApprove, onReject, loading}) {
                     <RunPreviewInline test={t}/>
                   </>
             }
-            {isOwn&&<div className="alert alert-warn">⚠️ Você submeteu esta alteração e não pode aprová-la.</div>}
+            {isOwn&&<div className="alert alert-warn"><Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>Você submeteu esta alteração e não pode aprová-la.</div>}
             {rejectId===t.test_id ? (
               <div style={{display:"flex",gap:8,alignItems:"flex-end"}}>
                 <div className="field" style={{flex:1}}>
@@ -2929,8 +2997,8 @@ function ReviewQueue({tests, user, risks, onApprove, onReject, loading}) {
               </div>
             ):(
               <div className="review-actions">
-                <button className="btn btn-danger btn-sm" disabled={isOwn||acting===t.test_id} onClick={()=>setRid(t.test_id)}>✕ {isDel?"Manter":"Rejeitar"}</button>
-                <button className="btn btn-success btn-sm" disabled={isOwn||acting===t.test_id} onClick={()=>doApprove(t)}>{acting===t.test_id?"...":(isDel?"✓ Confirmar Exclusão":isPending?"✓ Aprovar Alteração":"✓ Aprovar e Ativar")}</button>
+                <button className="btn btn-danger btn-sm" disabled={isOwn||acting===t.test_id} onClick={()=>setRid(t.test_id)}><Icon name="x" size={13}/> {isDel?"Manter":"Rejeitar"}</button>
+                <button className="btn btn-success btn-sm" disabled={isOwn||acting===t.test_id} onClick={()=>doApprove(t)}>{acting===t.test_id?"...":<><Icon name="check" size={13}/> {isDel?"Confirmar exclusão":isPending?"Aprovar alteração":"Aprovar e ativar"}</>}</button>
               </div>
             )}
           </div>
@@ -3135,7 +3203,7 @@ function TestList({tests, loading, onSelect, onNew, risks}) {
       <td>
         <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
           <div className="cell-name">{t.test_name}</div>
-          {t.has_pending_review&&<span className="badge badge-review" style={{fontSize:9}} title="Há uma alteração aguardando aprovação">⏳ Alteração pendente</span>}
+          {t.has_pending_review&&<span className="badge badge-review" style={{fontSize:9}} title="Há uma alteração aguardando aprovação">Alteração pendente</span>}
         </div>
         {t.category&&!grouped&&<div className="cell-sub">{t.category}</div>}
       </td>
@@ -3162,12 +3230,12 @@ function TestList({tests, loading, onSelect, onNew, risks}) {
         <button className={`btn btn-xs ${grouped?"btn-primary":"btn-ghost"}`}
                 onClick={()=>setGrouped(g=>!g)}
                 title="Agrupar as linhas por categoria de teste">
-          {grouped?"▣":"▤"} Agrupar
+          <Icon name="list" size={13}/> Agrupar
         </button>
         <button className="btn btn-primary" onClick={onNew}>+ Novo Teste</button>
       </div>
       {loading?<div className="loading"><div className="spinner"/>Carregando...</div>:
-       sorted.length===0?<div className="empty"><div className="empty-icon">🔎</div><div className="empty-title">Nenhum teste encontrado</div></div>:(
+       sorted.length===0?<div className="empty"><div className="empty-icon"><Icon name="search" size={30}/></div><div className="empty-title">Nenhum teste encontrado</div></div>:(
         <table>
           <thead><tr>
             <th className="th-sort" style={{whiteSpace:"nowrap"}}>
@@ -3215,7 +3283,30 @@ function TestList({tests, loading, onSelect, onNew, risks}) {
 }
 
 // ── BarChart ──────────────────────────────────────────────────────────────────
-function BarChart({data, labelKey, valueKey, color="#4f46e5"}) {
+// Paleta e preenchimentos dos gráficos (vidro): cor do tema + degradê suave.
+const hexA = (c, a) => {
+  c = (c||"#5b5bd6").trim();
+  if (c.startsWith("var(")) c = cssVar(c.slice(4,-1)) || "#5b5bd6";
+  if (c.startsWith("#")) { let h=c.slice(1); if(h.length===3) h=h.split("").map(x=>x+x).join("");
+    const n=parseInt(h.slice(0,6),16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`; }
+  return c;
+};
+const palColors = name => name==="blue"||!PALETTE_COLORS[name]
+  ? ["--s1","--s2","--s3","--s7","--s4","--s6","--s5","--s8"].map(v=>cssVar(v)||"#5b5bd6")
+  : PALETTE_COLORS[name];
+const agFill = (c, horiz=false, a0=.95, a1=.30) => ctx => {
+  const {chart} = ctx; const r = chart.chartArea; if (!r) return hexA(c, a0);
+  const g = horiz ? chart.ctx.createLinearGradient(r.left,0,r.right,0) : chart.ctx.createLinearGradient(0,r.bottom,0,r.top);
+  g.addColorStop(0, hexA(c,a1)); g.addColorStop(1, hexA(c,a0)); return g;
+};
+const agArea = c => ctx => {
+  const {chart} = ctx; const r = chart.chartArea; if (!r) return hexA(c,.15);
+  const g = chart.ctx.createLinearGradient(0,r.top,0,r.bottom);
+  g.addColorStop(0, hexA(c,.28)); g.addColorStop(1, hexA(c,0)); return g;
+};
+const axisX = (tickC, gridC, extra={}) => ({ticks:{color:tickC,font:{size:11}},grid:{color:gridC,drawTicks:false},border:{display:false},...extra});
+
+function BarChart({data, labelKey, valueKey, color="var(--s1)"}) {
   const ref = useRef();
   const themeV = useThemeVersion();
   useEffect(()=>{
@@ -3225,20 +3316,20 @@ function BarChart({data, labelKey, valueKey, color="#4f46e5"}) {
     const ctx = ref.current.getContext("2d");
     const ch = new Chart(ctx, {
       type:"bar",
-      data:{labels:data.map(d=>d[labelKey]),datasets:[{data:data.map(d=>d[valueKey]),backgroundColor:color+"bb",borderColor:color,borderWidth:1,borderRadius:4}]},
+      data:{labels:data.map(d=>d[labelKey]),datasets:[{data:data.map(d=>d[valueKey]),backgroundColor:agFill(color,true),hoverBackgroundColor:hexA(color,1),borderWidth:0,borderRadius:8,borderSkipped:false,barPercentage:.7,categoryPercentage:.85}]},
       options:{
         indexAxis:"y",responsive:true,maintainAspectRatio:false,
         plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${c.parsed.x} teste(s)`}}},
         scales:{
-          x:{ticks:{stepSize:1,color:tickC,font:{family:"JetBrains Mono",size:11}},grid:{color:gridC},beginAtZero:true},
-          y:{ticks:{color:tickC,font:{family:"Inter",size:11.5},maxRotation:0},grid:{display:false}},
+          x:axisX(tickC,gridC,{ticks:{stepSize:1,color:tickC,font:{size:11}},beginAtZero:true}),
+          y:{ticks:{color:tickC,font:{size:12},maxRotation:0},grid:{display:false},border:{display:false}},
         },
       },
     });
     return ()=>ch.destroy();
-  },[JSON.stringify(data), themeV]);
+  },[JSON.stringify(data), themeV, color]);
   if(!data?.length) return <div className="empty" style={{padding:"24px"}}><div className="empty-sub">Sem dados</div></div>;
-  const h = Math.min(380, Math.max(160, data.length * 30));
+  const h = Math.min(380, Math.max(160, data.length * 32));
   return <div style={{position:"relative",height:h+"px",width:"100%"}}><canvas ref={ref}/></div>;
 }
 
@@ -3249,31 +3340,42 @@ function DonutChart({cleared, flagged, error=0}) {
   const total = cleared + flagged + error;
   useEffect(()=>{
     if(!ref.current) return;
-    const tickC = cssVar("--chart-tick") || "#64748b";
+    const cols = ["--c-ok","--c-new","--c-err"].map(v=>cssVar(v));
     const ctx = ref.current.getContext("2d");
     const ch = new Chart(ctx, {
       type:"doughnut",
       data:{
         labels:["Sem achados","Com achados","Erro"],
-        datasets:[{
-          data:[cleared,flagged,error],
-          backgroundColor:["#05966966","#dc262666","#d9770666"],
-          borderColor:["#059669","#dc2626","#d97706"],
-          borderWidth:2,
-        }],
+        datasets:[{data:[cleared,flagged,error],backgroundColor:cols.map(c=>hexA(c,.88)),hoverBackgroundColor:cols,borderWidth:0,borderRadius:6,spacing:3,hoverOffset:6}],
       },
       options:{
         responsive:true,maintainAspectRatio:false,
-        plugins:{
-          legend:{position:"bottom",labels:{color:tickC,font:{family:"Inter",size:11.5},padding:12,boxWidth:12}},
-          tooltip:{callbacks:{label:c=>`${c.label}: ${c.parsed} (${Math.round(c.parsed/Math.max(1,total)*100)}%)`}},
-        },
-        cutout:"62%",
+        plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${c.label}: ${c.parsed} (${Math.round(c.parsed/Math.max(1,total)*100)}%)`}}},
+        cutout:"74%",
       },
     });
     return ()=>ch.destroy();
   },[cleared,flagged,error,themeV]);
-  return <div style={{position:"relative",height:"220px",width:"220px",margin:"0 auto"}}><canvas ref={ref}/></div>;
+  const pctOk = Math.round(cleared*100/Math.max(1,total));
+  const leg = [["Sem achados",cleared,"var(--c-ok)"],["Com achados",flagged,"var(--c-new)"],["Erro",error,"var(--c-err)"]];
+  return (
+    <div style={{display:"flex",alignItems:"center",gap:22,justifyContent:"center",flexWrap:"wrap"}}>
+      <div style={{position:"relative",height:190,width:190}}>
+        <canvas ref={ref}/>
+        <div style={{position:"absolute",inset:0,display:"grid",placeItems:"center",pointerEvents:"none",textAlign:"center"}}>
+          <div><div style={{fontSize:30,fontWeight:650,letterSpacing:"-1px",lineHeight:1}}>{pctOk}%</div><div style={{fontSize:12,color:"var(--text-subtle)",marginTop:4}}>sem achados</div></div>
+        </div>
+      </div>
+      <div style={{display:"grid",gap:10,minWidth:150}}>
+        {leg.map(([l,v,c])=>(
+          <div key={l} style={{display:"flex",alignItems:"center",gap:9,fontSize:13}}>
+            <i style={{width:8,height:8,borderRadius:"50%",background:c,boxShadow:`0 0 0 3px color-mix(in srgb,${c} 18%,transparent)`}}/>
+            <span style={{flex:1,color:"var(--text-muted)"}}>{l}</span><b style={{fontWeight:650}}>{fmtNum(v)}</b>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 // ── ViewChartCanvas ───────────────────────────────────────────────────────────
@@ -3285,7 +3387,7 @@ function ViewChartCanvas({data}) {
     if (!ref.current) return;
     const gridC = cssVar("--chart-grid") || "rgba(0,0,0,.04)";
     const tickC = cssVar("--chart-tick") || "#64748b";
-    const colors = PALETTE_COLORS[data.palette] || PALETTE_COLORS.blue;
+    const colors = palColors(data.palette);
     const ctx    = ref.current.getContext("2d");
     let cfg;
 
@@ -3296,49 +3398,47 @@ function ViewChartCanvas({data}) {
           labels: data.labels,
           datasets: [{
             data: (data.datasets[0] || {data:[]}).data,
-            backgroundColor: data.labels.map((_,i) => colors[i % colors.length] + "cc"),
-            borderColor:     data.labels.map((_,i) => colors[i % colors.length]),
-            borderWidth: 1,
+            backgroundColor: data.labels.map((_,i) => hexA(colors[i % colors.length], .88)),
+            hoverBackgroundColor: data.labels.map((_,i) => colors[i % colors.length]),
+            borderWidth: 0, borderRadius: 5, spacing: 2, hoverOffset: 6,
           }],
         },
         options: {
           responsive:true, maintainAspectRatio:false,
-          plugins:{
-            legend:{position:"bottom", labels:{color:tickC,font:{family:"Inter",size:11},boxWidth:11,padding:10}},
-          },
-          cutout:"52%",
+          plugins:{legend:{position:"right", labels:{color:tickC,font:{size:12},boxWidth:8,boxHeight:8,usePointStyle:true,pointStyle:"circle",padding:12}}},
+          cutout:"70%",
         },
       };
     } else {
       const isH = data.chart_type === "bar_h";
       const isL = data.chart_type === "line";
+      const multi = data.datasets.length > 1;
       cfg = {
         type: isL ? "line" : "bar",
         data: {
           labels: data.labels,
           datasets: data.datasets.map((ds, i) => {
             const c = colors[i % colors.length];
-            return {
-              label: ds.label, data: ds.data,
-              backgroundColor: isL ? c + "33" : c + "cc",
-              borderColor: c, borderWidth: isL ? 2 : 1,
-              borderRadius: isL ? 0 : 4,
-              tension: isL ? 0.3 : 0,
-              fill: isL && data.datasets.length === 1,
-              pointRadius: isL ? 3 : 0,
-              pointHoverRadius: isL ? 5 : 0,
+            return isL ? {
+              label: ds.label, data: ds.data, borderColor: c, borderWidth: 2.2,
+              backgroundColor: multi ? hexA(c,.1) : agArea(c), fill: !multi,
+              tension: .4, cubicInterpolationMode: "monotone", pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: c, pointHoverBorderColor: cssVar("--surface-solid"), pointHoverBorderWidth: 2,
+            } : {
+              label: ds.label, data: ds.data, backgroundColor: agFill(c, isH), hoverBackgroundColor: c,
+              borderWidth: 0, borderRadius: multi ? 5 : 8, borderSkipped: false, barPercentage: .72, categoryPercentage: .8,
             };
           }),
         },
         options: {
           indexAxis: isH ? "y" : "x",
           responsive:true, maintainAspectRatio:false,
+          interaction:{mode: isL ? "index" : "nearest", intersect: !isL},
           plugins:{
-            legend:{display: data.datasets.length > 1, position:"bottom", labels:{color:tickC,font:{family:"Inter",size:11},boxWidth:11,padding:10}},
+            legend:{display: multi, position:"bottom", align:"start", labels:{color:tickC,font:{size:12},boxWidth:8,boxHeight:8,usePointStyle:true,pointStyle:"circle",padding:14}},
           },
           scales:{
-            x:{ticks:{color:tickC,font:{family:"Inter",size:10.5}, maxRotation: isH ? 0 : 40, maxTicksLimit:12}, grid:{color:gridC}},
-            y:{ticks:{color:tickC,font:{family:"Inter",size:10.5}}, grid:{color:gridC}, beginAtZero:true},
+            x:{ticks:{color:tickC,font:{size:11}, maxRotation: isH ? 0 : 40, maxTicksLimit:12}, grid:{display:isH,color:gridC,drawTicks:false}, border:{display:false}},
+            y:{ticks:{color:tickC,font:{size:11}}, grid:{display:!isH,color:gridC,drawTicks:false}, border:{display:false}, beginAtZero:true},
           },
         },
       };
@@ -3349,7 +3449,7 @@ function ViewChartCanvas({data}) {
   }, [JSON.stringify(data), themeV]);
 
   const h = data.chart_type === "bar_h"
-    ? Math.min(440, Math.max(160, (data.labels || []).length * 26))
+    ? Math.min(440, Math.max(160, (data.labels || []).length * 28))
     : 240;
 
   return (
@@ -3389,21 +3489,20 @@ function ChartCard({chart, isFirst, isLast, onEdit, onDelete, onMove}) {
   useEffect(() => { if (visible) load(); }, [visible, chart.chart_id, chart.updated_at]);
 
   const isFull   = chart.width === "full";
-  const colors   = PALETTE_COLORS[(data?.palette) || "blue"] || PALETTE_COLORS.blue;
+  const colors   = palColors((data?.palette) || "blue");
 
   return (
     <div ref={cardRef} className="dash-card" style={{gridColumn: isFull ? "span 2" : "span 1", minHeight:200}}>
       {/* Header row */}
       <div style={{display:"flex",alignItems:"center",gap:4,marginBottom:10}}>
-        <span style={{flex:1,fontSize:13,fontWeight:600,color:"var(--text)",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{chart.title}</span>
-        <span style={{fontSize:9.5,fontFamily:"var(--mono)",color:"var(--text-subtle)",
-          background:"var(--surface-alt)",padding:"1px 5px",borderRadius:3,flexShrink:0,marginRight:4}}>
-          {isFull ? "↔ full" : "½"}
+        <span className="dash-card-title" style={{flex:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{chart.title}</span>
+        <span style={{fontSize:11.5,color:"var(--text-subtle)",background:"var(--surface-alt)",padding:"2px 8px",borderRadius:99,flexShrink:0,marginRight:4}}>
+          {isFull ? "Largura total" : "Meia largura"}
         </span>
         <button className="btn btn-ghost btn-xs" onClick={()=>onMove("up")}  disabled={isFirst} title="Mover para cima"  style={{padding:"3px 6px",minWidth:24}}>↑</button>
         <button className="btn btn-ghost btn-xs" onClick={()=>onMove("down")} disabled={isLast}  title="Mover para baixo" style={{padding:"3px 6px",minWidth:24}}>↓</button>
-        <button className="btn btn-ghost btn-xs" onClick={onEdit}   title="Editar gráfico"  style={{padding:"3px 7px"}}>✎</button>
-        <button className="btn btn-ghost btn-xs" onClick={onDelete} title="Excluir gráfico" style={{padding:"3px 7px",color:"var(--danger)"}}>✕</button>
+        <button className="btn btn-ghost btn-xs" onClick={onEdit}   title="Editar gráfico"  style={{padding:"3px 7px"}}><Icon name="edit" size={13}/></button>
+        <button className="btn btn-ghost btn-xs" onClick={onDelete} title="Excluir gráfico" style={{padding:"3px 7px",color:"var(--danger)"}}><Icon name="trash" size={13}/></button>
       </div>
 
       {loading ? (
@@ -3416,11 +3515,12 @@ function ChartCard({chart, isFirst, isLast, onEdit, onDelete, onMove}) {
           <button className="btn btn-ghost btn-xs" onClick={load} style={{marginTop:6}}>↺ Tentar novamente</button>
         </div>
       ) : data && data.chart_type === "kpi" ? (
-        <div style={{textAlign:"center",padding:"12px 0 4px"}}>
-          <div style={{fontSize:52,fontWeight:700,lineHeight:1,color:colors[0],letterSpacing:"-2px"}}>
+        <div style={{padding:"18px 4px 4px"}}>
+          <div style={{display:"flex",alignItems:"center",gap:8,fontSize:12.5,fontWeight:600,color:"var(--text-muted)",marginBottom:10}}><i style={{width:8,height:8,borderRadius:"50%",background:colors[0],boxShadow:`0 0 0 3px ${hexA(colors[0],.18)}`}}/>{data.kpi_label || "Total"}</div>
+          <div style={{fontSize:48,fontWeight:650,lineHeight:1,color:"var(--text)",letterSpacing:"-2px",fontVariantNumeric:"tabular-nums"}}>
             {typeof data.kpi_value === "number" ? data.kpi_value.toLocaleString("pt-BR") : (data.kpi_value ?? 0)}
           </div>
-          <div style={{fontSize:11.5,color:"var(--text-subtle)",marginTop:6,fontFamily:"var(--mono)"}}>{data.kpi_label || "Total"}</div>
+
         </div>
       ) : !data || (data.labels || []).length === 0 ? (
         <div className="empty" style={{padding:"24px 0"}}><div className="empty-sub">Sem dados no período</div></div>
@@ -3440,7 +3540,7 @@ function ConfirmModal({title, message, confirmLabel="Excluir", danger=true, onCo
       <div className="modal" style={{width:420}}>
         <div className="modal-head">
           <div className="modal-title" style={danger?{color:"var(--danger)"}:{}}>{title}</div>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}>✕</button>
+          <button className="btn btn-ghost btn-sm" onClick={onClose}><Icon name="x" size={15}/></button>
         </div>
         <div className="modal-body"><p style={{fontSize:13,color:"var(--text-muted)",lineHeight:1.6}}>{message}</p></div>
         <div className="modal-foot">
@@ -3490,7 +3590,7 @@ function ViewPage({view, tests, toast=()=>{}}) {
         <div className="loading"><div className="spinner"/>Carregando gráficos...</div>
       ) : charts.length === 0 ? (
         <div className="empty" style={{padding:"48px 0"}}>
-          <div style={{fontSize:32,marginBottom:8}}>📊</div>
+          <div style={{marginBottom:10,color:"var(--primary)"}}><Icon name="dash" size={30}/></div>
           <div style={{fontWeight:600,marginBottom:4}}>Nenhum gráfico ainda</div>
           <div className="empty-sub">Clique em "Adicionar Gráfico" para começar</div>
         </div>
@@ -3567,7 +3667,7 @@ function ViewNameModal({initialTitle, isRename, onClose, onSave}) {
       <div className="modal" style={{maxWidth:440}}>
         <div className="modal-head">
           <div className="modal-title">{isRename ? "Renomear View" : "Nova View"}</div>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}>✕</button>
+          <button className="btn btn-ghost btn-sm" onClick={onClose}><Icon name="x" size={15}/></button>
         </div>
         <div className="modal-body">
           <div className="field">
@@ -3580,7 +3680,7 @@ function ViewNameModal({initialTitle, isRename, onClose, onSave}) {
               Você poderá adicionar gráficos após criar a view. Limite: 20 views, 16 gráficos por view.
             </div>
           )}
-          {err && <div className="val-error" style={{marginTop:8}}>⚠️ {err}</div>}
+          {err && <div className="val-error" style={{marginTop:8}}><Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>{err}</div>}
         </div>
         <div className="modal-foot">
           <button className="btn btn-ghost" onClick={onClose}>Cancelar</button>
@@ -3678,7 +3778,7 @@ function ChartEditorModal({tests, chart, onClose, onSave}) {
             <div className="modal-title">{isEdit ? "Editar Gráfico" : "Novo Gráfico"}</div>
             <div className="modal-sub">{isEdit ? "Altere as configurações do gráfico" : "Configure e adicione à view atual"}</div>
           </div>
-          <button className="btn btn-ghost btn-sm" onClick={attemptClose}>✕</button>
+          <button className="btn btn-ghost btn-sm" onClick={attemptClose}><Icon name="x" size={15}/></button>
         </div>
 
         <div className="modal-body">
@@ -3817,7 +3917,7 @@ function ChartEditorModal({tests, chart, onClose, onSave}) {
             </div>
           </div>
 
-          {err && <div className="val-error" style={{marginTop:8}}>⚠️ {err}</div>}
+          {err && <div className="val-error" style={{marginTop:8}}><Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>{err}</div>}
         </div>
 
         <div className="modal-foot">
@@ -3959,9 +4059,9 @@ function Dashboard({tests, areas, toast=()=>{}}) {
 
           {/* View tabs */}
           <div>
-            <div style={{display:"flex",gap:0,borderBottom:"1px solid var(--border)",marginBottom:16,background:"var(--surface)",borderRadius:"var(--r) var(--r) 0 0",border:"1px solid var(--border)",borderBottomColor:"transparent",flexWrap:"wrap"}}>
-              {[["execucoes","Por Execuções"],["testes","Por Testes"]].map(([id,lbl])=>(
-                <button key={id}
+            <div className="ag-vtabs" style={{display:"flex",gap:0,borderBottom:"1px solid var(--border)",marginBottom:16,background:"var(--surface)",borderRadius:"var(--r) var(--r) 0 0",border:"1px solid var(--border)",borderBottomColor:"transparent",flexWrap:"wrap"}}>
+              {[["execucoes","Por execuções"],["testes","Por testes"]].map(([id,lbl])=>(
+                <button key={id} className={dashTab===id?"on":""}
                   onClick={()=>setDashTab(id)}
                   style={{padding:"10px 20px",border:"none",background:"none",fontSize:13,cursor:"pointer",
                     color:dashTab===id?"var(--primary)":"var(--text-muted)",
@@ -3976,7 +4076,7 @@ function Dashboard({tests, areas, toast=()=>{}}) {
                 const tabId = `view:${v.view_id}`;
                 const active = dashTab === tabId;
                 return (
-                  <div key={v.view_id} style={{display:"flex",alignItems:"stretch",flexShrink:0,maxWidth:220,
+                  <div key={v.view_id} className={active?"on":""} style={{display:"flex",alignItems:"stretch",flexShrink:0,maxWidth:220,
                     borderBottom:active?"2px solid var(--primary)":"2px solid transparent"}}>
                     <button
                       onClick={()=>setDashTab(tabId)}
@@ -3991,10 +4091,10 @@ function Dashboard({tests, areas, toast=()=>{}}) {
                       <div style={{display:"flex",alignItems:"center",gap:1,paddingRight:6}}>
                         <span title="Renomear view" onClick={e=>{e.stopPropagation();setViewModal({mode:"rename",view_id:v.view_id,title:v.title});}}
                           style={{fontSize:11,color:"var(--text-subtle)",cursor:"pointer",padding:"2px 4px",
-                                  borderRadius:3,lineHeight:1,display:"flex",alignItems:"center"}}>✎</span>
+                                  borderRadius:3,lineHeight:1,display:"flex",alignItems:"center"}}><Icon name="edit" size={11}/></span>
                         <span title="Excluir view" onClick={e=>{e.stopPropagation();setConfirmView(v);}}
                           style={{fontSize:11,color:"var(--text-subtle)",cursor:"pointer",padding:"2px 4px",
-                                  borderRadius:3,lineHeight:1,display:"flex",alignItems:"center"}}>✕</span>
+                                  borderRadius:3,lineHeight:1,display:"flex",alignItems:"center"}}><Icon name="x" size={11}/></span>
                       </div>
                     )}
                   </div>
@@ -4019,13 +4119,8 @@ function Dashboard({tests, areas, toast=()=>{}}) {
                     <div className="dash-card" style={{display:"flex",flexDirection:"column",alignItems:"center"}}>
                       <div className="dash-card-title" style={{alignSelf:"flex-start"}}>Distribuição de Resultados</div>
                       <DonutChart cleared={kpi.runs_cleared||0} flagged={kpi.runs_flagged||0} error={kpi.runs_error||0}/>
-                      <div style={{display:"flex",gap:16,marginTop:8,fontSize:12,justifyContent:"center",flexWrap:"wrap"}}>
-                        <span><span style={{color:"var(--success)",fontWeight:600}}>■</span> Sem achados: {fmtNum(kpi.runs_cleared||0)}</span>
-                        <span><span style={{color:"var(--danger)",fontWeight:600}}>■</span> Com achados: {fmtNum(kpi.runs_flagged||0)}</span>
-                        <span><span style={{color:"var(--warning)",fontWeight:600}}>■</span> Erro: {fmtNum(kpi.runs_error||0)}</span>
-                      </div>
                       {(kpi.runs_cleared||0)+(kpi.runs_flagged||0)+(kpi.runs_error||0) > 0 && (
-                        <div style={{marginTop:12,padding:"8px 16px",background:"var(--surface-alt)",borderRadius:"var(--rs)",fontSize:12,color:"var(--text-muted)",textAlign:"center"}}>
+                        <div style={{marginTop:16,padding:"8px 16px",background:"var(--surface-alt)",borderRadius:99,fontSize:12.5,color:"var(--text-muted)",textAlign:"center"}}>
                           Taxa de Achados:{" "}
                           <strong style={{color:((kpi.runs_flagged||0)/Math.max(1,(kpi.runs_cleared||0)+(kpi.runs_flagged||0)))>0.1?"var(--danger)":"var(--success)"}}>
                             {Math.round((kpi.runs_flagged||0)/Math.max(1,(kpi.runs_cleared||0)+(kpi.runs_flagged||0)+(kpi.runs_error||0))*100)}%
@@ -4061,12 +4156,12 @@ function Dashboard({tests, areas, toast=()=>{}}) {
                       <div className="dash-card">
                         <div className="dash-card-title">Cobertura por Área</div>
                         <div style={{fontSize:11,color:"var(--text-subtle)",marginBottom:10}}>Quantidade de testes ativos por área</div>
-                        <BarChart data={dash?.by_area} labelKey="area" valueKey="cnt" color="#4f46e5"/>
+                        <BarChart data={dash?.by_area} labelKey="area" valueKey="cnt" color="var(--s1)"/>
                       </div>
                       <div className="dash-card">
                         <div className="dash-card-title">Cobertura por Risco</div>
                         <div style={{fontSize:11,color:"var(--text-subtle)",marginBottom:10}}>Riscos com maior número de testes mapeados</div>
-                        <BarChart data={dash?.by_risk} labelKey="risk_title" valueKey="cnt" color="#7c3aed"/>
+                        <BarChart data={dash?.by_risk} labelKey="risk_title" valueKey="cnt" color="var(--s3)"/>
                       </div>
                     </div>
 
@@ -4081,7 +4176,7 @@ function Dashboard({tests, areas, toast=()=>{}}) {
                         <div className="dash-card" style={{marginBottom:16}}>
                           <div className="dash-card-title">Top Testes com Achados no Período</div>
                           <div style={{fontSize:11,color:"var(--text-subtle)",marginBottom:10}}>Testes ordenados por número de execuções com achados — indica onde os riscos estão se materializando</div>
-                          <BarChart data={topFlagged} labelKey="label" valueKey="cnt" color="#dc2626"/>
+                          <BarChart data={topFlagged} labelKey="label" valueKey="cnt" color="var(--c-new)"/>
                         </div>
                       ) : null;
                     })()}
@@ -4140,7 +4235,7 @@ function Dashboard({tests, areas, toast=()=>{}}) {
           {/* Open entries — only shown on non-custom tabs */}
           {!dashTab.startsWith("view:") && dash?.tests_with_open_entries?.length>0&&(
             <div className="dash-card">
-              <div className="dash-card-title">⚠️ Testes com Apontamentos em Aberto</div>
+              <div className="dash-card-title" style={{display:"flex",alignItems:"center",gap:8}}><Icon name="alert" size={15} style={{color:"var(--c-err)"}}/> Testes com apontamentos em aberto</div>
               <table className="open-entries-table">
                 <thead><tr><th style={{padding:"6px 10px",textAlign:"left",fontFamily:"var(--mono)",fontSize:10,textTransform:"uppercase",letterSpacing:".6px",color:"var(--text-muted)"}}>Teste</th><th style={{padding:"6px 10px",textAlign:"left",fontFamily:"var(--mono)",fontSize:10,textTransform:"uppercase",letterSpacing:".6px",color:"var(--text-muted)"}}>Área</th><th style={{padding:"6px 10px",textAlign:"left",fontFamily:"var(--mono)",fontSize:10,textTransform:"uppercase",letterSpacing:".6px",color:"var(--text-muted)"}}>Risco</th><th style={{padding:"6px 10px",textAlign:"right",fontFamily:"var(--mono)",fontSize:10,textTransform:"uppercase",letterSpacing:".6px",color:"var(--text-muted)"}}>Em Aberto</th></tr></thead>
                 <tbody>
@@ -4202,6 +4297,20 @@ function Dashboard({tests, areas, toast=()=>{}}) {
 }
 
 // ── App ───────────────────────────────────────────────────────────────────────
+// Item do menu: ícone com selo de pendências no canto (igual aberto ou recolhido).
+function NavBtn({n, active, collapsed, onClick}) {
+  const tip = n.badge ? `${n.label} · ${n.badge} pendente${n.badge>1?"s":""}` : n.label;
+  return (
+    <button className={`nav-item${active?" active":""}`} onClick={onClick} title={collapsed||n.badge?tip:""} aria-label={tip}>
+      <span className="nav-icon" style={{display:"flex",alignItems:"center",justifyContent:"center"}}>
+        <Icon name={n.icon} size={15}/>
+        {n.badge ? <span className="nav-pip" aria-hidden="true">{n.badge>99?"99+":n.badge}</span> : null}
+      </span>
+      <span className="nav-label">{n.label}</span>
+    </button>
+  );
+}
+
 function App() {
   const [user, setUser]       = useState(null);
   const [tests, setTests]     = useState([]);
@@ -4299,7 +4408,7 @@ function App() {
       // Close modal immediately on success, then reload in background
       setEditor(null);
       toast(submit
-        ? `"${form.test_name}" submetido para revisão ✓`
+        ? `"${form.test_name}" submetido para revisão`
         : `"${form.test_name}" salvo como rascunho`
       );
       loadAll(); // intentionally not awaited — modal already closed
@@ -4313,7 +4422,7 @@ function App() {
   async function handleClone(t) {
     try {
       const r = await api.cloneTest(t.test_id);
-      toast(`Rascunho "${r.test_name}" criado ✓`);
+      toast(`Rascunho "${r.test_name}" criado`);
       setDetail(null);
       loadAll();
       const fresh = await api.getTest(r.test_id).catch(()=>null);
@@ -4339,16 +4448,30 @@ function App() {
   }, [reviewCount]);
 
   const NAV = [
-    {id:"tests",  icon:"grid",  label:"Testes"},
-    {id:"review", icon:"check", label:"Revisão", badge: reviewCount||null},
-    {id:"fp",     icon:"flag",  label:"Falsos Positivos"},
-    {id:"dash",   icon:"chart", label:"Dashboard"},
+    {id:"tests",  icon:"flask",  label:"Testes"},
+    {id:"review", icon:"inbox", label:"Revisão", badge: reviewCount||null},
+    {id:"fp",     icon:"eyeoff",  label:"Falsos Positivos"},
+    {id:"dash",   icon:"dash", label:"Dashboard"},
   ];
   // Abas do GRC (frontend/grc.jsx). Se o arquivo não carregar, o app segue sem elas.
   const GRC = window.GrcPages || {};
+  // Filas do GRC com algo esperando o time: contagem no ícone do menu (confere a cada 2 min,
+  // ao trocar de aba e ao trocar Produção/Simulação). Erro na leitura só esconde o sinal.
+  const [grcPend, setGrcPend] = useState({});
+  useEffect(()=>{
+    const K = window.GrcKit; if (!K) return;
+    const load = () => Object.entries(window.GrcPages || {}).forEach(([id, p]) => {
+      if (!p.pend) return;
+      K.grcGet(p.pend.path).then(d => setGrcPend(s => ({...s, [id]: p.pend.conta(d)}))).catch(() => setGrcPend(s => ({...s, [id]: 0})));
+    });
+    load();
+    const iv = setInterval(load, 120000);
+    window.addEventListener("grc-amb", load);
+    return () => { clearInterval(iv); window.removeEventListener("grc-amb", load); };
+  },[page]);
   // Agrupadas pelo trabalho: acompanhar, filas de trabalho (o que espera decisão do GRC) e cadastros.
   const GRUPOS = ["Acompanhar", "Filas de trabalho", "Cadastros"];
-  const GRC_NAV = Object.entries(GRC).map(([id, p]) => ({id:"grc:"+id, icon:p.icon, label:p.label, grupo:p.grupo||"Cadastros", ordem:p.ordem||9}))
+  const GRC_NAV = Object.entries(GRC).map(([id, p]) => ({id:"grc:"+id, icon:p.icon, label:p.label, grupo:p.grupo||"Cadastros", ordem:p.ordem||9, badge:grcPend[id]||null}))
     .sort((a,b)=>GRUPOS.indexOf(a.grupo)-GRUPOS.indexOf(b.grupo)||a.ordem-b.ordem);
   // Ir de uma aba do GRC para outra já com um item escolhido (ex.: do apontamento para a baixa dele).
   window.GrcIr = (id, param) => { window.GrcParam = param ? { aba: id, ...param } : null; setPage("grc:"+id); };
@@ -4371,19 +4494,13 @@ function App() {
           </div>
 
           <nav className="nav">
+            <div className="nav-label" style={{padding:"6px 12px 4px"}}>Auditoria</div>
             {NAV.map(n=>(
-              <button key={n.id} className={`nav-item${page===n.id?" active":""}`} onClick={()=>setPage(n.id)} title={collapsed?n.label:""}>
-                <span className="nav-icon" style={{display:"flex",alignItems:"center",justifyContent:"center"}}><Icon name={n.icon} size={15}/></span>
-                <span className="nav-label">{n.label}</span>
-                {n.badge&&<span className="nav-badge">{n.badge}</span>}
-              </button>
+              <NavBtn key={n.id} n={n} active={page===n.id} collapsed={collapsed} onClick={()=>setPage(n.id)}/>
             ))}
             {GRC_NAV.map((n,i)=>(<React.Fragment key={n.id}>
               {(i===0||GRC_NAV[i-1].grupo!==n.grupo) && <div className="nav-label" style={{padding:"14px 12px 4px",fontSize:10,letterSpacing:".8px",textTransform:"uppercase",color:"rgba(255,255,255,.4)",fontFamily:"var(--mono)"}}>GRC · {n.grupo}</div>}
-              <button key={n.id} className={`nav-item${page===n.id?" active":""}`} onClick={()=>setPage(n.id)} title={collapsed?n.label:""}>
-                <span className="nav-icon" style={{display:"flex",alignItems:"center",justifyContent:"center"}}><Icon name={n.icon} size={15}/></span>
-                <span className="nav-label">{n.label}</span>
-              </button>
+              <NavBtn key={n.id} n={n} active={page===n.id} collapsed={collapsed} onClick={()=>setPage(n.id)}/>
             </React.Fragment>))}
           </nav>
 
@@ -4412,7 +4529,7 @@ function App() {
             {coldTry>0 && (
               <div className="alert alert-info" style={{display:"flex",alignItems:"center",gap:10,marginBottom:14}}>
                 <div className="spinner" style={{width:14,height:14,borderWidth:2}}/>
-                ❄️ Warehouse iniciando — tentando novamente automaticamente (tentativa {coldTry} de 3)…
+                Warehouse iniciando — tentando novamente automaticamente (tentativa {coldTry} de 3)…
               </div>
             )}
             {page==="tests"&&orchHealth&&(()=>{ // X1 — saúde do orquestrador
@@ -4431,7 +4548,7 @@ function App() {
                   background:"var(--surface)",border:"1px solid var(--border)",color:"var(--text-muted)"}}>
                   <span style={{width:9,height:9,borderRadius:"50%",background:dotColor,flexShrink:0}}/>
                   <strong style={{color:"var(--text)"}}>Orquestrador</strong>
-                  {h.running && <span className="badge badge-review" style={{fontSize:10}}>⏳ executando agora</span>}
+                  {h.running && <span className="badge badge-review">executando agora</span>}
                   {h.last_run_at
                     ? <span title="Contagem da última rodada do orquestrador (não acumula rodadas anteriores do dia)">última rodada <FmtRel dt={h.last_run_at}/> · {fmtNum(h.tests_executed)} teste{h.tests_executed===1?"":"s"} executado{h.tests_executed===1?"":"s"}{h.errors>0 ? <> · <strong style={{color:"var(--warning)"}}>{h.errors} erro{h.errors===1?"":"s"}</strong></> : <> · <span style={{color:"var(--success)"}}>sem erros</span></>}</span>
                     : <span>nenhuma execução registrada ainda</span>}
@@ -4441,75 +4558,58 @@ function App() {
             })()}
             {page==="tests"&&(
               <>
-                {/* Stats cards with toggle — statsView state lives in App */}
                 {(()=>{
                   const ba = stats.by_alert || {};
                   const total30 = (stats.cleared||0)+(stats.flagged||0)+(stats.error||0);
-                  const CURRENT_CARDS = [
-                    {key:"sem_achados",  label:"Sem Achados",       icon:"✅", cls:"c-emerald", sub:"testes regulares"},
-                    {key:"novo_achado",  label:"Novo Achado",        icon:"🆕", cls:"c-rose",    sub:"primeira materialização"},
-                    {key:"persistente",  label:"Achado Persistente", icon:"🔁", cls:"c-orange",  sub:"sem resolução intermediária"},
-                    {key:"reincidente",  label:"Risco Reincidente",  icon:"⚠️", cls:"c-magenta", sub:"voltou após resolução"},
-                    {key:"em_tratamento",label:"Em Tratamento",      icon:"🔕", cls:"c-blue",    sub:"apontamento aberto"},
-                    {key:"erro",         label:"Erro",               icon:"❌", cls:"c-amber",   sub:"falha de execução"},
+                  const cur = statsView==="current";
+                  const ITEMS = cur ? [
+                    {k:"sem_achados",  l:"Sem achados",       c:"var(--c-ok)",  d:"Rodaram e não encontraram nada"},
+                    {k:"novo_achado",  l:"Novo achado",       c:"var(--c-new)", d:"Encontraram algo pela primeira vez"},
+                    {k:"persistente",  l:"Persistente",       c:"var(--c-per)", d:"Continuam encontrando o mesmo"},
+                    {k:"reincidente",  l:"Reincidente",       c:"var(--c-rec)", d:"Voltaram depois de resolvidos"},
+                    {k:"em_tratamento",l:"Em tratamento",     c:"var(--c-trt)", d:"Já têm apontamento aberto"},
+                    {k:"erro",         l:"Com erro",          c:"var(--c-err)", d:"A última execução falhou"},
+                  ].map(x=>({...x,v:ba[x.k]??0})) : [
+                    {k:"cleared", l:"Sem achados", c:"var(--c-ok)",  v:stats.cleared??0, d:"execuções limpas"},
+                    {k:"flagged", l:"Com achados", c:"var(--c-new)", v:stats.flagged??0, d:"execuções com achados"},
+                    {k:"error",   l:"Com erro",    c:"var(--c-err)", v:stats.error??0,   d:"execuções que falharam"},
                   ];
+                  const tot = ITEMS.reduce((a,x)=>a+x.v,0);
+                  const pct = v => tot>0 ? Math.round(v*100/tot) : 0;
+                  const atencao = cur ? (ba.novo_achado||0)+(ba.reincidente||0)+(ba.erro||0) : 0;
                   return (
-                    <div style={{marginBottom:22}}>
-                      {/* Toggle header */}
-                      <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:12}}>
-                        <div style={{flex:1,height:1,background:"var(--border)"}}/>
-                        <div style={{display:"flex",border:"1px solid var(--border)",borderRadius:"var(--rs)",overflow:"hidden"}}>
-                          <button onClick={()=>setStatsView("current")}
-                            style={{padding:"4px 14px",border:"none",fontSize:11,fontFamily:"var(--mono)",cursor:"pointer",
-                              background:statsView==="current"?"var(--primary)":"transparent",
-                              color:statsView==="current"?"#fff":"var(--text-muted)"}}>
-                            Estado Atual
-                          </button>
-                          <button onClick={()=>setStatsView("30d")}
-                            style={{padding:"4px 14px",border:"none",fontSize:11,fontFamily:"var(--mono)",cursor:"pointer",
-                              background:statsView==="30d"?"var(--primary)":"transparent",
-                              color:statsView==="30d"?"#fff":"var(--text-muted)"}}>
-                            30 dias
-                          </button>
+                    <section className="ov">
+                      <div className="ov-head">
+                        <div>
+                          <div className="ov-title">{cur ? "Como estão os testes agora" : "Execuções dos últimos 30 dias"}</div>
+                          <div className="ov-sub">{cur
+                            ? (atencao>0 ? <>{fmtNum(tot)} testes ativos · <strong style={{color:"var(--c-new)"}}>{atencao} pedem atenção</strong></> : <>{fmtNum(tot)} testes ativos · nada pede atenção</>)
+                            : (total30>0 ? <>{fmtNum(total30)} execuções no período</> : "nenhuma execução no período")}</div>
+                        </div>
+                        <div className={`ag-seg${cur?"":" r"}`} role="tablist" aria-label="Período do resumo">
+                          <button role="tab" aria-selected={cur} className={cur?"on":""} onClick={()=>setStatsView("current")}>Agora</button>
+                          <button role="tab" aria-selected={!cur} className={!cur?"on":""} onClick={()=>setStatsView("30d")}>30 dias</button>
                         </div>
                       </div>
-
-                      {statsView==="current" ? (
-                        <div className="grid-6">
-                          {CURRENT_CARDS.map(c=>(
-                            <div key={c.key} className={`stat-card ${c.cls}`}>
-                              <div className="stat-label" style={{fontSize:9}}>{c.icon} {c.label}</div>
-                              <div className="stat-val">{fmtNum(ba[c.key]??0)}</div>
-                              <div className="stat-sub">{c.sub}</div>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="grid-3">
-                          <div className="stat-card c-emerald">
-                            <div className="stat-label">Sem Achados</div>
-                            <div className="stat-val">{fmtNum(stats.cleared??0)}</div>
-                            <div className="stat-sub">{total30>0?`${stats.cleared??0} de ${total30} execuções`:"sem materialização"}</div>
+                      <div className="ov-bar" key={statsView} aria-hidden="true">
+                        {ITEMS.filter(x=>x.v>0).map(x=><span key={x.k} title={`${x.l}: ${x.v}`} style={{"--c":x.c,flexGrow:x.v}}/>)}
+                      </div>
+                      <div className={`ov-grid${cur?"":" g3"}`} key={"g"+statsView}>
+                        {ITEMS.map(x=>(
+                          <div key={x.k} className={`ov-tile${x.v===0?" zero":""}`} style={{"--c":x.c}}>
+                            <div className="ov-lbl"><i/>{x.l}</div>
+                            <div className="ov-num">{fmtNum(x.v)}{x.v>0&&<small>{pct(x.v)}%</small>}</div>
+                            <div className="ov-desc">{x.d}</div>
                           </div>
-                          <div className="stat-card c-rose">
-                            <div className="stat-label">Com Achados</div>
-                            <div className="stat-val">{fmtNum(stats.flagged??0)}</div>
-                            <div className="stat-sub">{total30>0?<><strong style={{color:"var(--danger)"}}>{stats.flagged??0} de {total30}</strong> execuções</>:"risco materializado"}</div>
-                          </div>
-                          <div className="stat-card c-orange">
-                            <div className="stat-label">Erros</div>
-                            <div className="stat-val">{fmtNum(stats.error??0)}</div>
-                            <div className="stat-sub">{total30>0?`${stats.error??0} de ${total30} execuções`:"falha de execução"}</div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
+                        ))}
+                      </div>
+                    </section>
                   );
                 })()}
                 <TestList tests={tests} loading={loading} risks={risks} onSelect={setDetail} onNew={()=>setEditor({})}/>
               </>
             )}
-            {page==="review"&&<ReviewQueue tests={tests} user={user} risks={risks} loading={loading} onApprove={t=>doAction(()=>api.approve(t.test_id),`"${t.test_name}" aprovado ✓`)} onReject={(t,r)=>doAction(()=>api.reject(t.test_id,r),`"${t.test_name}" rejeitado`)}/>}
+            {page==="review"&&<ReviewQueue tests={tests} user={user} risks={risks} loading={loading} onApprove={t=>doAction(()=>api.approve(t.test_id),`"${t.test_name}" aprovado`)} onReject={(t,r)=>doAction(()=>api.reject(t.test_id,r),`"${t.test_name}" rejeitado`)}/>}
             {page==="fp"&&<FalsePositivesPage toast={toast} onOpenTest={testId=>{
               const t = tests.find(x=>x.test_id===testId);
               if (t) { setPage("tests"); setDetail(t); }
@@ -4522,7 +4622,7 @@ function App() {
 
       {editor!==null&&<TestEditor test={editor?.test_id?editor:null} risks={risks} areas={areas} onClose={()=>setEditor(null)} onSave={handleSave} saving={saving}/>}
 
-      {detail&&<TestDetail test={detail} user={user} risks={risks} toast={toast} onClone={handleClone} onClose={()=>setDetail(null)} onEdit={t=>{setDetail(null);setEditor(withOwnPending(t, user));}} onPause={t=>doAction(()=>api.pause(t.test_id),`"${t.test_name}" pausado`)} onActivate={t=>doAction(()=>api.activate(t.test_id),`"${t.test_name}" reativado ✓`)} onRequestDelete={(t,reason)=>doAction(()=>api.requestDelete(t.test_id,reason),`Solicitação de exclusão enviada para revisão`)}/>}
+      {detail&&<TestDetail test={detail} user={user} risks={risks} toast={toast} onClone={handleClone} onClose={()=>setDetail(null)} onEdit={t=>{setDetail(null);setEditor(withOwnPending(t, user));}} onPause={t=>doAction(()=>api.pause(t.test_id),`"${t.test_name}" pausado`)} onActivate={t=>doAction(()=>api.activate(t.test_id),`"${t.test_name}" reativado`)} onRequestDelete={(t,reason)=>doAction(()=>api.requestDelete(t.test_id,reason),`Solicitação de exclusão enviada para revisão`)}/>}
 
       <Toasts toasts={toasts} onDismiss={dismissToast}/>
     </>

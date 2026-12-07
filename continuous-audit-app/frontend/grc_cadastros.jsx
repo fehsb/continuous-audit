@@ -12,7 +12,7 @@ const GRAUS = ["Baixo", "Médio", "Alto", "Crítico"];
 const NIVEL = { "Baixo": 1, "Médio": 2, "Alto": 3, "Crítico": 4 };
 const BONS = ["Efetivo", "Parcialmente efetivo"];
 const grauDe = (p, i) => (MATRIZ[p] && IMPACTOS.includes(i)) ? MATRIZ[p][IMPACTOS.indexOf(i)] : "Indefinido";
-const EF_COR = { "Efetivo": "var(--success)", "Parcialmente efetivo": "#f59e0b", "Inefetivo": "var(--danger)", "Inexistente": "var(--text-subtle)" };
+const EF_COR = { "Efetivo": "var(--success)", "Parcialmente efetivo": "var(--c-amber)", "Inefetivo": "var(--danger)", "Inexistente": "var(--text-subtle)" };
 const toastErr = (toast, e) => toast ? toast(e.message || String(e), "error") : alert(e.message || e);
 
 function Grau({ g }) {
@@ -75,7 +75,7 @@ async function gravar(path, body, toast, setSaving, ok) {
   setSaving(true);
   try {
     const r = await grcPost(path, body);
-    toast && toast(`${r.id || "Gravado"} ✓${K.getAmb() === "sim" ? " (simulação)" : ""}${r.aviso ? " · " + r.aviso : ""}`);
+    toast && toast(`${r.id ? r.id + " gravado" : "Gravado"}${K.getAmb() === "sim" ? " (simulação)" : ""}${r.aviso ? " · " + r.aviso : ""}`);
     ok(r);
   } catch (e) { toastErr(toast, e); }
   finally { setSaving(false); }
@@ -198,7 +198,7 @@ function FormRisco({ r, d, procIni, gravacao, onClose, onSaved, toast }) {
           <Campo label="Impacto residual *">{S(ff, set, "impacto_residual", R.impactos, dis || !liberado)}</Campo>
           <Campo label="Grau residual"><Grau g={gr === "Indefinido" ? null : gr} /></Campo>
         </div>
-        {f.mitigacao && !liberado && <div className="alert alert-warn" style={{ marginTop: 10, fontSize: 12.5 }}>⚠️ {R.aviso_sem_controle} O residual fica igual ao inerente.</div>}
+        {f.mitigacao && !liberado && <div className="alert alert-warn" style={{ marginTop: 10, fontSize: 12.5 }}><Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>{R.aviso_sem_controle} O residual fica igual ao inerente.</div>}
       </>}
       <ListaErros erros={erros} mudou={mudou} />
     </Modal>
@@ -257,7 +257,7 @@ function FormReavaliar({ r, d, gravacao, onClose, onSaved, toast, doEncerramento
         <Campo label="Impacto residual *">{S(f, set, "impacto_residual", R.impactos, dis)}</Campo>
         <Campo label="Grau residual"><Grau g={gr === "Indefinido" ? null : gr} /></Campo>
       </div>
-      {inerenteMudou && <div className="alert alert-warn" style={{ marginTop: 10, fontSize: 12.5 }}>⚠️ A prob/impacto inerente foram alterados em relação à última avaliação. Verifique se a alteração está correta antes de prosseguir!</div>}
+      {inerenteMudou && <div className="alert alert-warn" style={{ marginTop: 10, fontSize: 12.5 }}><Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>A prob/impacto inerente foram alterados em relação à última avaliação. Verifique se a alteração está correta antes de prosseguir!</div>}
       <div style={{ margin: "16px 0 8px", fontWeight: 600, display: "flex", alignItems: "center", gap: 10 }}>Controle avaliado
         {gravacao && <button className="btn btn-ghost" style={{ marginLeft: "auto", fontSize: 12 }} onClick={() => setCriando(true)}>+ Novo controle</button>}</div>
       <label style={{ fontSize: 13 }}><input type="checkbox" disabled={dis} checked={f.controle_inexistente}
@@ -666,7 +666,7 @@ function PlanosPropostos({ toast }) {
             : <span style={{ marginRight: "auto", fontSize: 12, color: "var(--text-muted)" }}>Reprovar exige justificativa.</span>}
           <button className="btn btn-ghost" disabled={!pode || saving || !com.trim()} onClick={() => decidir("Reprovado")}>Reprovar</button>
           <button className="btn btn-primary" disabled={!pode || saving} onClick={() => decidir("Aprovado")}>{saving ? "Gravando…" : "Aprovar"}</button></>}>
-        {c.aviso && <div className="alert alert-warn" style={{ fontSize: 12.5 }}>⚠️ {c.aviso}</div>}
+        {c.aviso && <div className="alert alert-warn" style={{ fontSize: 12.5 }}><Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>{c.aviso}</div>}
         <KV items={[["Apontamento", c.ap_titulo ? `${c.apontamento} · ${c.ap_titulo.slice(0, 80)}` : c.apontamento], ["Criticidade", c.ap_criticidade], ["Área", c.area], ["Diretoria", c.diretoria],
           ["Abertura", fmtD(c.abertura)], ["Prazo", fmtD(c.prazo)], ["Decidido por", c.aprovado_por], ["Plano gerado", c.plano === "ok" ? c.planos_ids.join(", ") : c.plano]]} />
         <div style={{ margin: "14px 0 6px", fontWeight: 600 }}>Descrição do plano</div>
@@ -682,9 +682,10 @@ function PlanosPropostos({ toast }) {
 Object.assign(window.GrcKit, { FormControle, FormReavaliar, Pick, Grau, Ef, Rodape, ListaErros, gravar, obrigCampos: obrig, Rodinha });
 
 Object.assign(window.GrcPages, {
-  riscos: { label: "Riscos", titulo: "Riscos", icon: "grid", grupo: "Cadastros", ordem: 2, C: K.wrap(Riscos) },
-  controles: { label: "Controles", titulo: "Controles", icon: "check", grupo: "Cadastros", ordem: 3, C: K.wrap(Controles) },
-  processos: { label: "Processos", titulo: "Processos", icon: "chart", grupo: "Cadastros", ordem: 4, C: K.wrap(Processos) },
-  planos: { label: "Planos propostos", titulo: "Fila de Planos propostos", icon: "flag", grupo: "Filas de trabalho", ordem: 2, C: K.wrap(PlanosPropostos) },
+  riscos: { label: "Riscos", titulo: "Riscos", icon: "shield", grupo: "Cadastros", ordem: 2, C: K.wrap(Riscos) },
+  controles: { label: "Controles", titulo: "Controles", icon: "sliders", grupo: "Cadastros", ordem: 3, C: K.wrap(Controles) },
+  processos: { label: "Processos", titulo: "Processos", icon: "flow", grupo: "Cadastros", ordem: 4, C: K.wrap(Processos) },
+  planos: { label: "Planos propostos", titulo: "Fila de Planos propostos", icon: "route", grupo: "Filas de trabalho", ordem: 2, C: K.wrap(PlanosPropostos),
+    pend: { path: "planos-propostos", conta: d => (d.cadastros || []).filter(c => c.status === "Em análise").length } },
 });
 })();
