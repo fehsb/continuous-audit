@@ -7,6 +7,7 @@
   const norm = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
   const bg = document.createElement("div"); bg.className = "ag-bg"; bg.setAttribute("aria-hidden", "true");
+  bg.innerHTML = '<i class="ag-orb o1"></i><i class="ag-orb o2"></i><i class="ag-orb o3"></i><i class="ag-orb o4"></i>';
   document.body.prepend(bg);
 
   // ── Pílula que desliza até o item ativo do menu ──

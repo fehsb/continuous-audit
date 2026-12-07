@@ -78,6 +78,22 @@ body{background:transparent!important;letter-spacing:-.006em}
 .ag-bg::after{content:"";position:absolute;inset:0;opacity:.03;mix-blend-mode:overlay;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
 :root[data-theme="dark"] .ag-bg::after{opacity:.05}
 :root[data-theme="dark"] .ag-bg::before{opacity:.5}
+/* Cores que se movem devagar atrás do vidro (só no computador; para quem pede menos movimento, ficam paradas) */
+.ag-orb{display:none}
+@media (min-width:761px){
+  .ag-orb{display:block;position:absolute;width:46vmax;height:46vmax;border-radius:50%;will-change:transform;
+    background:radial-gradient(closest-side,color-mix(in srgb,var(--oc) 22%,transparent),color-mix(in srgb,var(--oc) 8%,transparent) 55%,transparent);
+    animation:var(--oa) ease-in-out infinite alternate}
+  .ag-orb.o1{--oc:var(--primary);left:-8vmax;top:-12vmax;--oa:ag-orb1 38s}
+  .ag-orb.o2{--oc:var(--c-trt);right:-14vmax;top:8vh;--oa:ag-orb2 46s}
+  .ag-orb.o3{--oc:var(--c-rec);left:22vw;bottom:-22vmax;--oa:ag-orb3 52s;width:40vmax;height:40vmax}
+  .ag-orb.o4{--oc:var(--c-ok);right:10vw;bottom:-18vmax;--oa:ag-orb4 60s;width:34vmax;height:34vmax}
+  :root[data-theme="dark"] .ag-orb{opacity:.95}
+}
+@keyframes ag-orb1{to{transform:translate(18vw,14vh) scale(1.12)}}
+@keyframes ag-orb2{to{transform:translate(-16vw,22vh) scale(.9)}}
+@keyframes ag-orb3{to{transform:translate(20vw,-16vh) scale(1.15)}}
+@keyframes ag-orb4{to{transform:translate(-22vw,-12vh) scale(1.08)}}
 @keyframes ag-drift{to{transform:translate(3vw,-2vh) scale(1.06)}}
 #root{position:relative;z-index:1}
 

@@ -1,6 +1,6 @@
 // Guarda só a "casca" do app (estilos, scripts, ícones e bibliotecas) para abrir rápido.
 // Nunca guarda dados (/api), a página principal nem nada do login: isso sempre vem da rede.
-const VERSAO = "casca-v1";
+const VERSAO = "casca-v2";
 const LOCAL = /^\/(design\.(css|js)|grc[a-z_]*\.jsx|dist\/[\w.-]+\.js|icons\/[\w.-]+\.png|manifest\.webmanifest)$/;
 const CDN = /^https:\/\/(unpkg\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 
