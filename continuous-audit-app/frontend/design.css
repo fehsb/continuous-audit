@@ -469,3 +469,32 @@ tbody tr:nth-child(6){animation-delay:.1s}tbody tr:nth-child(7){animation-delay:
 .sidebar.collapsed .nav-item{justify-content:center;padding:7px 0}
 .sidebar.collapsed .nav-item .nav-label{display:none}
 @media (max-width:620px){.ov-lbl{white-space:normal}.ov-num small{font-size:11px;padding:1px 6px}}
+/* resumo clicável: escolher uma situação filtra a lista de testes */
+button.ov-tile{font:inherit;color:inherit;text-align:left;cursor:pointer;width:100%}
+.ov-tile.pick:focus-visible{outline:2px solid var(--c);outline-offset:2px}
+.ov-tile.on{border-color:color-mix(in srgb,var(--c) 55%,transparent);
+  background:linear-gradient(160deg,color-mix(in srgb,var(--c) 12%,var(--surface-solid)),color-mix(in srgb,var(--c) 4%,var(--surface-solid)));
+  box-shadow:inset 0 1px 0 var(--glass-hi),0 0 0 3px color-mix(in srgb,var(--c) 16%,transparent),0 14px 30px -18px var(--c);transform:translateY(-2px)}
+.ov.has-sel .ov-tile:not(.on){opacity:.5;filter:saturate(.6)}
+.ov.has-sel .ov-tile:not(.on):hover{opacity:.85;filter:none}
+.ov-tile{transition:transform .45s var(--spring),border-color .3s,box-shadow .3s,opacity .35s,filter .35s,background .3s}
+.ov-ring .arc.pick{cursor:pointer}
+.ov.has-sel .ov-ring .arc:not(.on){opacity:.22}
+.ov-ring .arc{transition:stroke-width .3s var(--spring),opacity .35s,filter .25s}
+.ov-ring .arc.on{stroke-width:17;filter:drop-shadow(0 3px 8px rgba(0,0,0,.2))}
+.ov-ring-c b,.ov-ring-c span{animation:ag-pop .45s var(--spring) both}
+/* filtro ativo na lista */
+.ag-fchip{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 10px 0 12px;border-radius:10px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--text);
+  border:1px solid color-mix(in srgb,var(--c) 40%,transparent);background:color-mix(in srgb,var(--c) 10%,var(--surface-solid));animation:ag-pop .4s var(--spring)}
+.ag-fchip i{width:8px;height:8px;border-radius:50%;background:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 20%,transparent)}
+.ag-fchip svg{color:var(--text-subtle)}.ag-fchip:hover svg{color:var(--text)}
+/* selo do orquestrador no cabeçalho do resumo */
+.ov-orq{display:inline-flex;align-items:center;gap:8px;min-width:0;max-width:100%;padding:6px 12px;border-radius:99px;font-size:12.5px;color:var(--text-muted);
+  background:var(--surface-alt);border:1px solid var(--border)}
+.ov-orq i{width:8px;height:8px;border-radius:50%;background:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 20%,transparent);flex:none}
+.ov-orq.run i{animation:ag-pulse 1.4s ease-in-out infinite}
+.ov-orq strong{color:var(--text);font-weight:600}
+.ov-orq span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ov-orq b{color:var(--c);font-weight:600}
+@keyframes ag-pulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--c) 0%,transparent)}}
+@media (max-width:760px){.ov-orq{order:3;width:100%}.ov-orq span{white-space:normal}}

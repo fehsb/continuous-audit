@@ -534,6 +534,7 @@ const ALERT_META = {
   nunca_rodou:   {label:"—",                   cls:"draft",   desc:"O teste ainda não foi executado pelo orquestrador."},
 };
 
+const ALERT_COR = {sem_achados:"var(--c-ok)",novo_achado:"var(--c-new)",persistente:"var(--c-per)",reincidente:"var(--c-rec)",em_tratamento:"var(--c-trt)",erro:"var(--c-err)",nunca_rodou:"var(--c-neutral)"};
 // D4 — ponto colorido (herda currentColor do badge) em vez de emoji: idêntico em qualquer SO.
 function AlertStatusBadge({status}) {
   if (!status) return <span style={{color:"var(--text-subtle)"}}>—</span>;
@@ -2056,7 +2057,6 @@ function TestDetail({test, user, risks, onClose, onEdit, onPause, onActivate, on
     }
   }
 
-  const ALERT_COR = {sem_achados:"var(--c-ok)",novo_achado:"var(--c-new)",persistente:"var(--c-per)",reincidente:"var(--c-rec)",em_tratamento:"var(--c-trt)",erro:"var(--c-err)",nunca_rodou:"var(--c-neutral)"};
   const tone = ALERT_COR[test.last_alert_status] || "var(--primary)";
   const nAch = test.last_incident_count;
   const tabCount = {
@@ -3104,7 +3104,7 @@ function MultiSelect({options, selected, onChange, allLabel, unit, minWidth=160}
 }
 
 // ── TestList ──────────────────────────────────────────────────────────────────
-function TestList({tests, loading, onSelect, onNew, risks}) {
+function TestList({tests, loading, onSelect, onNew, risks, alertSel="", onClearAlert}) {
   const risksArr = Array.isArray(risks) ? risks : (risks?.data || []);
   const riskMap = {};
   risksArr.forEach(r => { riskMap[r.RiskId] = r; });
@@ -3127,7 +3127,9 @@ function TestList({tests, loading, onSelect, onNew, risks}) {
   const filtered = tests.filter(t=>{
     const q=search.toLowerCase();
     const ms=(t.test_name||"").toLowerCase().includes(q)||(t.responsible_area||"").toLowerCase().includes(q)||(t.category||"").toLowerCase().includes(q);
-    const ss=statuses.length===0 || statuses.includes(t.status);
+    // Situação escolhida no resumo: mesma base do resumo (só testes ativos), no lugar do filtro de status.
+    const ss=alertSel ? (t.status==="ACTIVE" && t.last_alert_status===alertSel)
+                      : (statuses.length===0 || statuses.includes(t.status));
     const cs=cats.length===0 || cats.includes(t.category || NO_CAT);
     return ms && ss && cs;
   });
@@ -3223,8 +3225,16 @@ function TestList({tests, loading, onSelect, onNew, risks}) {
       <div className="table-toolbar">
         <span className="table-title">Testes de Auditoria</span>
         <input className="inp-search" placeholder="Buscar..." value={search} onChange={e=>setSearch(e.target.value)}/>
-        <MultiSelect options={ALL_STATUSES} selected={statuses} onChange={setStatuses}
-                     allLabel="Todos os status" unit="status"/>
+        {alertSel ? (
+          <button className="ag-fchip" style={{"--c":ALERT_COR[alertSel]||"var(--primary)"}} onClick={onClearAlert}
+                  title="Mostrando só os testes ativos nesta situação · clique para limpar">
+            <i/>{(ALERT_META[alertSel]||{}).label||alertSel} · {fmtNum(filtered.length)} ativo{filtered.length===1?"":"s"}
+            <Icon name="x" size={12}/>
+          </button>
+        ) : (
+          <MultiSelect options={ALL_STATUSES} selected={statuses} onChange={setStatuses}
+                       allLabel="Todos os status" unit="status"/>
+        )}
         <MultiSelect options={catOptions} selected={cats} onChange={setCats}
                      allLabel="Todas as categorias" unit="categorias" minWidth={180}/>
         <button className={`btn btn-xs ${grouped?"btn-primary":"btn-ghost"}`}
@@ -3275,7 +3285,7 @@ function TestList({tests, loading, onSelect, onNew, risks}) {
                   </tbody>
                 );
               })
-            : <tbody>{rowsOf(sorted)}</tbody>}
+            : <tbody key={"f"+alertSel}>{rowsOf(sorted)}</tbody>}
         </table>
       )}
     </div>
@@ -4316,6 +4326,14 @@ function App() {
   const [tests, setTests]     = useState([]);
   const [stats, setStats]     = useState({active:0,paused:0,under_review:0,cleared:0,flagged:0,error:0,by_alert:{}});
   const [statsView, setStatsView] = usePersistedState("ca.statsView", "current");  // 'current' | '30d'
+  const [alertSel, setAlertSel] = useState("");   // situação escolhida no resumo → filtra a lista
+  const listRef = useRef();
+  function pickAlert(k) {
+    setAlertSel(cur => cur === k ? "" : k);
+    // traz a lista para a vista se ela estiver abaixo da dobra
+    requestAnimationFrame(() => { const el = listRef.current; if (!el) return;
+      const r = el.getBoundingClientRect(); if (r.top > innerHeight * .7) el.scrollIntoView({behavior:"smooth", block:"start"}); });
+  }
   const [risks, setRisks]     = useState([]);
   const [areas, setAreas]     = useState([]);
   const [loading, setLoad]    = useState(true);
@@ -4532,30 +4550,6 @@ function App() {
                 Warehouse iniciando — tentando novamente automaticamente (tentativa {coldTry} de 3)…
               </div>
             )}
-            {page==="tests"&&orchHealth&&(()=>{ // X1 — saúde do orquestrador
-              const h = orchHealth;
-              // Staleness derivada do MESMO instante exibido no "há Xh" — uma única
-              // fonte de verdade; o flag do backend fica só para consumo de API.
-              const stale = h.last_run_at
-                ? (Date.now() - new Date(h.last_run_at).getTime()) > 26*3600e3
-                : true;
-              const ok = h.last_run_at && !stale && !h.errors;
-              const warn = h.last_run_at && !stale && h.errors > 0;
-              const cls = ok ? "alert-info" : "alert-warn";
-              const dotColor = ok ? "var(--success)" : warn ? "var(--warning)" : "var(--danger)";
-              return (
-                <div className={`alert ${cls}`} style={{display:"flex",alignItems:"center",gap:9,flexWrap:"wrap",marginBottom:14,
-                  background:"var(--surface)",border:"1px solid var(--border)",color:"var(--text-muted)"}}>
-                  <span style={{width:9,height:9,borderRadius:"50%",background:dotColor,flexShrink:0}}/>
-                  <strong style={{color:"var(--text)"}}>Orquestrador</strong>
-                  {h.running && <span className="badge badge-review">executando agora</span>}
-                  {h.last_run_at
-                    ? <span title="Contagem da última rodada do orquestrador (não acumula rodadas anteriores do dia)">última rodada <FmtRel dt={h.last_run_at}/> · {fmtNum(h.tests_executed)} teste{h.tests_executed===1?"":"s"} executado{h.tests_executed===1?"":"s"}{h.errors>0 ? <> · <strong style={{color:"var(--warning)"}}>{h.errors} erro{h.errors===1?"":"s"}</strong></> : <> · <span style={{color:"var(--success)"}}>sem erros</span></>}</span>
-                    : <span>nenhuma execução registrada ainda</span>}
-                  {stale && h.last_run_at && <strong style={{color:"var(--danger)"}}>· não roda há mais de 26h</strong>}
-                </div>
-              );
-            })()}
             {page==="tests"&&(
               <>
                 {(()=>{
@@ -4577,8 +4571,27 @@ function App() {
                   const tot = ITEMS.reduce((a,x)=>a+x.v,0);
                   const pct = v => tot>0 ? Math.round(v*100/tot) : 0;
                   const atencao = cur ? (ba.novo_achado||0)+(ba.reincidente||0)+(ba.erro||0) : 0;
+                  const sel = cur ? alertSel : "";
+                  // X1 — saúde do orquestrador num selo compacto. Staleness derivada do MESMO instante
+                  // exibido no "há Xh" — uma única fonte de verdade.
+                  const h = orchHealth;
+                  const orq = h && (()=>{
+                    const stale = h.last_run_at ? (Date.now() - new Date(h.last_run_at).getTime()) > 26*3600e3 : true;
+                    const tone = !h.last_run_at || stale ? "var(--c-new)" : h.errors > 0 ? "var(--c-err)" : "var(--c-ok)";
+                    return (
+                      <div className={`ov-orq${h.running?" run":""}`} style={{"--c":tone}}
+                           title="Orquestrador: contagem da última rodada (não acumula rodadas anteriores do dia)">
+                        <i/><strong>Orquestrador</strong>
+                        {h.running ? <span>executando agora</span>
+                          : !h.last_run_at ? <span>sem execução registrada</span>
+                          : <span><FmtRel dt={h.last_run_at}/> · {fmtNum(h.tests_executed)} teste{h.tests_executed===1?"":"s"}
+                              {h.errors>0 ? <> · <b>{h.errors} erro{h.errors===1?"":"s"}</b></> : " · sem erros"}
+                              {stale && <> · <b>parado há mais de 26 h</b></>}</span>}
+                      </div>
+                    );
+                  })();
                   return (
-                    <section className="ov">
+                    <section className={`ov${sel?" has-sel":""}`}>
                       <div className="ov-head">
                         <div>
                           <div className="ov-title">{cur ? "Como estão os testes agora" : "Execuções dos últimos 30 dias"}</div>
@@ -4586,9 +4599,10 @@ function App() {
                             ? (atencao>0 ? <>{fmtNum(tot)} testes ativos · <strong style={{color:"var(--c-new)"}}>{atencao} pedem atenção</strong></> : <>{fmtNum(tot)} testes ativos · nada pede atenção</>)
                             : (total30>0 ? <>{fmtNum(total30)} execuções no período</> : "nenhuma execução no período")}</div>
                         </div>
+                        {orq}
                         <div className={`ag-seg${cur?"":" r"}`} role="tablist" aria-label="Período do resumo">
                           <button role="tab" aria-selected={cur} className={cur?"on":""} onClick={()=>setStatsView("current")}>Agora</button>
-                          <button role="tab" aria-selected={!cur} className={!cur?"on":""} onClick={()=>setStatsView("30d")}>30 dias</button>
+                          <button role="tab" aria-selected={!cur} className={!cur?"on":""} onClick={()=>{setStatsView("30d");setAlertSel("");}}>30 dias</button>
                         </div>
                       </div>
                       <div className="ov-body">
@@ -4603,29 +4617,41 @@ function App() {
                               <svg viewBox="0 0 132 132" role="img" aria-label={ITEMS.map(x=>`${x.l}: ${x.v}`).join(", ")}>
                                 <circle cx="66" cy="66" r={R} className="trk"/>
                                 {arcs.map((a,i)=>(
-                                  <circle key={a.k} cx="66" cy="66" r={R} className="arc" style={{stroke:a.c,strokeDasharray:`${a.len} ${C}`,strokeDashoffset:-a.ini,animationDelay:`${i*60}ms`}}>
+                                  <circle key={a.k} cx="66" cy="66" r={R} className={`arc${cur?" pick":""}${sel===a.k?" on":""}`} style={{stroke:a.c,strokeDasharray:`${a.len} ${C}`,strokeDashoffset:-a.ini,animationDelay:`${i*60}ms`}}
+                                          onClick={cur?()=>pickAlert(a.k):undefined}>
                                     <title>{`${a.l}: ${fmtNum(a.v)} (${pct(a.v)}%)`}</title>
                                   </circle>
                                 ))}
                               </svg>
-                              <div className="ov-ring-c"><b>{tot>0?pct(ITEMS[0].v):0}%</b><span>{cur?"sem achados":"execuções limpas"}</span></div>
+                              {(()=>{ const x = sel && ITEMS.find(i=>i.k===sel);
+                                return x ? <div className="ov-ring-c" key={sel}><b style={{color:x.c}}>{fmtNum(x.v)}</b><span>{x.l.toLowerCase()}</span></div>
+                                         : <div className="ov-ring-c"><b>{tot>0?pct(ITEMS[0].v):0}%</b><span>{cur?"sem achados":"execuções limpas"}</span></div>; })()}
                             </div>
                           );
                         })()}
                         <div className={`ov-grid${cur?"":" g3"}`} key={"g"+statsView}>
-                          {ITEMS.map(x=>(
-                            <div key={x.k} className={`ov-tile${x.v===0?" zero":""}`} style={{"--c":x.c}}>
+                          {ITEMS.map(x=>{
+                            const body = <>
                               <div className="ov-lbl"><i/>{x.l}</div>
                               <div className="ov-num">{fmtNum(x.v)}{x.v>0&&<small>{pct(x.v)||"<1"}%</small>}</div>
                               <div className="ov-desc">{x.d}</div>
-                            </div>
-                          ))}
+                            </>;
+                            const cls = `ov-tile${x.v===0?" zero":""}${sel===x.k?" on":""}`;
+                            // "Agora" é por teste: clicar filtra a lista; "30 dias" é por execução, só leitura.
+                            return cur
+                              ? <button key={x.k} type="button" className={cls+" pick"} style={{"--c":x.c}} aria-pressed={sel===x.k}
+                                        title={sel===x.k?"Mostrar todos os testes":"Mostrar só estes testes na lista"} onClick={()=>pickAlert(x.k)}>{body}</button>
+                              : <div key={x.k} className={cls} style={{"--c":x.c}}>{body}</div>;
+                          })}
                         </div>
                       </div>
                     </section>
                   );
                 })()}
-                <TestList tests={tests} loading={loading} risks={risks} onSelect={setDetail} onNew={()=>setEditor({})}/>
+                <div ref={listRef} style={{scrollMarginTop:12}}>
+                  <TestList tests={tests} loading={loading} risks={risks} onSelect={setDetail} onNew={()=>setEditor({})}
+                            alertSel={alertSel} onClearAlert={()=>setAlertSel("")}/>
+                </div>
               </>
             )}
             {page==="review"&&<ReviewQueue tests={tests} user={user} risks={risks} loading={loading} onApprove={t=>doAction(()=>api.approve(t.test_id),`"${t.test_name}" aprovado`)} onReject={(t,r)=>doAction(()=>api.reject(t.test_id,r),`"${t.test_name}" rejeitado`)}/>}
