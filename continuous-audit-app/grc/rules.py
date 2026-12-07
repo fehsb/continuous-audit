@@ -446,3 +446,172 @@ def validar_decisao_plano(status_atual: Optional[str], decisao: Optional[str], c
     if decisao == "Reprovado" and not (comentario or "").strip():
         erros.append("Para reprovar, escreva a justificativa (vai no e-mail ao solicitante)")
     return erros
+
+
+# ── Baixa de apontamento (app PRD_ENCERRAMENTO_APONTAMENTOS, lido em 06/12/2026) ──
+DEC_PLANOS = "Apenas cadastrar/cancelar planos de ação"
+DEC_PARCIAL = "Concluir parte do apontamento (encerramento parcial)"
+DEC_TOTAL = "Concluir todo o apontamento (encerramento total)"
+DEC_ASSUMIR = "Assumir o risco"
+OBS_SUBSTITUICAO = ("Plano de Ação registrado por GRC em substituição ao plano original, refletindo as ações "
+                    "efetivamente realizadas pela área.")
+OBS_ASSUNCAO = ("Plano de Ação registrado por GRC para documentar a assunção do risco e sua justificativa. "
+                "O prazo indicado é destinado para reavaliação do risco e renovação da deliberação.")
+CANC, ASSUM = "Cancelado", "Risco assumido"
+
+
+def _st(s) -> str:
+    return (s or "").strip().lower()
+
+
+def decisoes_baixa(r0_primeiro_risco: Optional[str], criticidade: Optional[str], tem_risco: bool) -> list:
+    """'Assumir o risco' não aparece se o 1º risco é de Conformidade, se a criticidade é Crítica
+    ou se o apontamento não tem risco associado."""
+    base = [DEC_PLANOS, DEC_PARCIAL, DEC_TOTAL]
+    if r0_primeiro_risco == "Conformidade" or criticidade == "Crítica" or not tem_risco:
+        return base
+    return base + [DEC_ASSUMIR]
+
+
+def plano_travado(status_orig: Optional[str], fech_orig) -> bool:
+    """Plano que já estava concluído (com data) ou cancelado não muda mais."""
+    return bool(fech_orig) or _st(status_orig) == _st(CANC)
+
+
+def prazo_plano_novo(decisao: str, informado: Optional[date], abertura: Optional[date],
+                     max_prazo_planos: Optional[date], max_novo_prazo: Optional[date], hoje: date) -> Optional[date]:
+    """Prazo do plano criado na baixa: assumir = mesma data do ano seguinte; só planos ou parcial =
+    o informado; total = o maior entre os prazos dos planos e as extensões do apontamento (sem
+    nenhum, a data de abertura do plano)."""
+    if decisao == DEC_ASSUMIR:
+        try:
+            return hoje.replace(year=hoje.year + 1)
+        except ValueError:                       # 29/02
+            return hoje.replace(year=hoje.year + 1, day=28)
+    if decisao in (DEC_PLANOS, DEC_PARCIAL):
+        return informado
+    cands = [d for d in (max_prazo_planos, max_novo_prazo) if d]
+    return max(cands) if cands else abertura
+
+
+def montar_baixa(decisao: str, planos: list, mudancas: dict, novos: list, hoje: date) -> tuple:
+    """Aplica as escolhas da tela sobre os planos do apontamento, com as travas do app.
+
+    planos: [{"id", "status", "fech" (date|None), "obs"}] como estão na lista.
+    mudancas: {id: {"status", "fech", "obs"}} só dos planos mexidos.
+    novos: [{"fech"(date|None), ...}] planos criados agora.
+    Devolve (final, erros). final: [{"id", "novo", "status", "fech", "status_orig", "fech_orig", "obs", "mudou"}]."""
+    erros, final = [], []
+    opcoes = ("", CANC, ASSUM) if decisao == DEC_ASSUMIR else ("", CANC)
+    for p in planos:
+        so, fo = p.get("status") or "", p.get("fech")
+        f = {"id": p["id"], "novo": False, "status": so, "fech": fo, "status_orig": so, "fech_orig": fo,
+             "obs": p.get("obs") or "", "mudou": set()}
+        trav = plano_travado(so, fo)
+        if decisao == DEC_ASSUMIR and not trav and _st(so) != _st(ASSUM):
+            f["status"], f["fech"] = CANC, hoje          # planos em aberto são cancelados automaticamente
+        m = mudancas.get(str(p["id"])) or {}
+        if m and trav:
+            erros.append(f"O plano {p.get('codigo') or p['id']} já estava concluído ou cancelado e não pode ser alterado")
+            m = {}
+        if "status" in m and (m["status"] or "") != (f["status"] or ""):
+            pode_status = not (decisao == DEC_ASSUMIR and _st(so) != _st(ASSUM)) and _st(f["status"]) != _st(ASSUM)
+            novo_st = m["status"] or ""
+            if not pode_status or novo_st not in opcoes:
+                erros.append(f"Status inválido para o plano {p.get('codigo') or p['id']}")
+            else:
+                f["status"] = novo_st
+                f["fech"] = hoje if novo_st == CANC else None
+        if "fech" in m and m["fech"] != f["fech"]:
+            if decisao == DEC_PLANOS or _st(f["status"]) in (_st(CANC), _st(ASSUM)):
+                erros.append(f"A data de fechamento do plano {p.get('codigo') or p['id']} não pode ser preenchida nesta opção")
+            else:
+                f["fech"] = m["fech"]
+        if "obs" in m and (m["obs"] or "") != f["obs"]:
+            if f["obs"].strip() == OBS_SUBSTITUICAO or (decisao == DEC_ASSUMIR and _st(so) != _st(ASSUM)):
+                erros.append(f"A observação do plano {p.get('codigo') or p['id']} não pode ser alterada")
+            else:
+                f["obs"] = m["obs"] or ""
+        for k, o in (("status", so), ("fech", fo), ("obs", p.get("obs") or "")):
+            if (f[k] or None) != (o or None):
+                f["mudou"].add(k)
+        final.append(f)
+    for i, n in enumerate(novos):
+        st = ASSUM if decisao == DEC_ASSUMIR else ""
+        fe = n.get("fech")
+        if fe and (decisao == DEC_PLANOS or st == ASSUM):
+            erros.append(f"O plano novo {i + 1} não pode ter data de fechamento nesta opção")
+            fe = None
+        final.append({"id": None, "novo": True, "idx": i, "status": st, "fech": fe, "status_orig": "", "fech_orig": None,
+                      "obs": "", "mudou": {"novo"}})
+    return final, erros
+
+
+def validar_baixa(decisao: str, final: list, n_evidencias: int, n_cancelados_orig: int) -> list:
+    """Mensagens e condições do botão Salvar do app de encerramento."""
+    ativo = lambda p: _st(p["status"]) != _st(CANC)                                  # noqa: E731
+    aberto = any(ativo(p) and not p["fech"] for p in final)
+    fechado = any(ativo(p) and p["fech"] for p in final)
+    fechado_novo = any(ativo(p) and p["fech"] and not p["fech_orig"] for p in final)
+    adicionado = any(p["novo"] for p in final)
+    cancelou = sum(1 for p in final if _st(p["status"]) == _st(CANC)) > n_cancelados_orig
+    assumido = any(_st(p["status"]) == _st(ASSUM) for p in final)
+    e = []
+    if decisao == DEC_PLANOS:
+        if not final:
+            e.append("Cadastre ao menos 1 plano de ação para prosseguir.")
+        elif not aberto:
+            e.append("É necessário manter ao menos 1 plano de ação ativo (sem status Cancelado).")
+        elif not (adicionado or cancelou):
+            e.append("Realize ao menos uma alteração: cadastre um novo plano ou cancele um existente.")
+    elif decisao == DEC_PARCIAL:
+        if not fechado_novo:
+            e.append("Conclua ao menos 1 plano de ação preenchendo a Data de Fechamento.")
+        elif not aberto:
+            e.append("É necessário manter ao menos 1 plano de ação em aberto (sem status Cancelado).")
+    elif decisao == DEC_TOTAL:
+        if not fechado:
+            e.append("Ao menos 1 plano deve estar concluído com Data de Fechamento (sem status Cancelado).")
+        elif aberto:
+            e.append("Todos os planos devem estar encerrados (com Data de Fechamento ou status Cancelado).")
+    elif decisao == DEC_ASSUMIR:
+        if not assumido:
+            e.append("Crie um novo plano de ação com o Status Exceções preenchido com 'Risco assumido'.")
+    else:
+        e.append("Escolha o que fazer com o apontamento")
+    if decisao in (DEC_PARCIAL, DEC_TOTAL, DEC_ASSUMIR) and n_evidencias < 1:
+        e.append("Anexe a evidência (obrigatória nesta opção).")
+    return e
+
+
+def validar_plano_baixa(n: dict, decisao: str) -> list:
+    """Janela 'Criar plano de ação': descrição, diretoria, área e data de abertura; prazo só
+    em 'apenas planos' e 'parcial' (nas outras opções ele é calculado)."""
+    req = [("descricao", "Descrição"), ("diretoria", "Diretoria"), ("area", "Área"), ("data_abertura", "Data de abertura")]
+    if decisao in (DEC_PLANOS, DEC_PARCIAL):
+        req.append(("prazo", "Prazo de implementação"))
+    return [f"{l} do plano novo é obrigatório" for k, l in req if not str(n.get(k) or "").strip()]
+
+
+def fechamento_apontamento(final: list) -> Optional[date]:
+    """Na baixa total, Data_Fechamento do apontamento = maior data dos planos que não estão
+    cancelados nem com risco assumido."""
+    ds = [p["fech"] for p in final if p["fech"] and _st(p["status"]) not in (_st(CANC), _st(ASSUM))]
+    return max(ds) if ds else None
+
+
+def prazo_limite_plano(criticidade: Optional[str], abertura_ap: Optional[date], max_novo_prazo: Optional[date]) -> Optional[date]:
+    """App de Cadastro de PA (áreas): prazo máximo do plano proposto. Com extensão, o maior novo
+    prazo; sem, a partir da abertura do apontamento: Crítica +60, Alta +150, Média +210,
+    Baixa +270, Externo 31/12 do ano de abertura, outro +30."""
+    if max_novo_prazo:
+        return max_novo_prazo
+    if not abertura_ap:
+        return None
+    if criticidade == "Externo":
+        return date(abertura_ap.year, 12, 31)
+    return abertura_ap + timedelta(days={"Crítica": 60, "Alta": 150, "Média": 210, "Baixa": 270}.get(criticidade or "", 30))
+
+
+def id_plano(item_id) -> str:
+    return f"GRCPL-{int(item_id)}"

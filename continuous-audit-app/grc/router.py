@@ -13,7 +13,7 @@ from fastapi import APIRouter, Body, Header, HTTPException
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from . import apontamentos, cache, cadastros, diligencia, rules, service, sim, sharepoint as sp
+from . import apontamentos, cache, cadastros, diligencia, encerramento, rules, service, sim, sharepoint as sp
 
 router = APIRouter(prefix="/api/grc")
 WRITE_ENABLED = os.getenv("GRC_WRITE_ENABLED", "0") == "1"
@@ -200,7 +200,7 @@ async def grc_ap_editar(item_id: str, body: ApontamentoIn, amb: Optional[str] = 
 @router.post("/simulacao/zerar")
 async def grc_sim_zerar(x_forwarded_email: Optional[str] = Header(None)):
     n = await run_in_threadpool(sim.reset)
-    for k in ("painel", "extensoes", "matriz", "apref", "cadastros", "planos", "diligencia"):
+    for k in TODAS:
         cache.invalidate(f"sim:{k}")
     return {"ok": True, "apagadas": n}
 
@@ -289,7 +289,7 @@ async def grc_decisao(item_id: str, body: DecisaoIn, amb: Optional[str] = None, 
 
 
 # ── Riscos, Controles, Processos (3.3–3.5) e Planos propostos (3.7) ─────────
-TODAS = ("painel", "extensoes", "matriz", "apref", "cadastros", "planos", "diligencia")
+TODAS = ("painel", "extensoes", "matriz", "apref", "cadastros", "planos", "diligencia", "encerramento")
 
 
 @router.get("/cadastros")
@@ -388,3 +388,23 @@ async def grc_plano_decidir(item_id: str, body: dict = Body(...), amb: Optional[
         raise HTTPException(400, "eTag obrigatório")
     u = _email(x_forwarded_email)
     return await _post(amb, x_forwarded_email, lambda: cadastros.decidir_plano(item_id, body, u), planos=True)
+
+
+# ── Baixa de apontamentos (app de encerramento) ─────────────────────────────
+@router.get("/encerramento")
+async def grc_enc_lista(fresh: bool = False, amb: Optional[str] = None):
+    amb = _amb(amb)
+    return await _ler(amb, "encerramento", encerramento.lista, fresh)
+
+
+@router.get("/encerramento/{item_id}")
+async def grc_enc_detalhe(item_id: str, fresh: bool = False, amb: Optional[str] = None):
+    amb = _amb(amb)
+    if fresh:
+        _fresh_sp()
+    return await run_in_threadpool(_wrap, amb, "", encerramento.detalhe, item_id)
+
+
+@router.post("/encerramento/{item_id}")
+async def grc_enc_salvar(item_id: str, body: dict = Body(...), amb: Optional[str] = None, x_forwarded_email: Optional[str] = Header(None)):
+    return await _post(amb, x_forwarded_email, lambda: encerramento.salvar(item_id, body))

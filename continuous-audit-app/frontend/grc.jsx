@@ -563,17 +563,14 @@ const MATRIZ = { "Baixa": ["Baixo", "Baixo", "Médio", "Médio"], "Média": ["Ba
 
 function MatrizRiscos({ toast }) {
   const [st, reload] = useGrc("matriz");
-  const [tipo, setTipo] = useState("residual");
-  const VZ = { cat: "", grau: "", fonte: "", ctrl: "", aps: "", sub: "" };
+  const VZ = { cat: "", gi: "", gr: "", fonte: "", ctrl: "", aps: "", sub: "" };
   const [f, setF] = useState(VZ);
   const [xf, setXf] = useState({ dire: "", area: "", semproc: "" });
   const [ano, setAno] = useState(String(new Date().getFullYear() - 1));
   const [cel, setCel] = useState(null);
   const [lista, setLista] = useState(null);
-  const pk = tipo === "residual" ? "prob_residual" : "prob_inerente", ik = tipo === "residual" ? "impacto_residual" : "impacto_inerente";
-  const gk = tipo === "residual" ? "grau_residual" : "grau_inerente";
   const ctrlG = r => r.controles >= 3 ? "3 ou mais" : String(r.controles || 0);
-  const DIMS = { cat: r => r.categoria, grau: r => r[gk] || "(sem grau)", fonte: r => r.fonte === "cadastro" ? "Cadastro (nunca reavaliado)" : "Último assessment",
+  const DIMS = { cat: r => r.categoria, gi: r => r.grau_inerente || "(sem grau)", gr: r => r.grau_residual || "(sem grau)", fonte: r => r.fonte === "cadastro" ? "Cadastro (nunca reavaliado)" : "Último assessment",
     ctrl: ctrlG, aps: r => r.apontamentos_abertos > 0 ? "Com apontamento aberto" : "Sem apontamento aberto", sub: r => r.subcategoria };
   const ALL = (st.data?.riscos || []).filter(r => (!xf.dire || (r.diretorias || []).includes(xf.dire)) && (!xf.area || (r.areas || []).includes(xf.area))
     && (!xf.semproc || (xf.semproc === "Sim") === !r.processos));
@@ -595,22 +592,47 @@ function MatrizRiscos({ toast }) {
   const pick = k => v => { setF(p => ({ ...p, [k]: v })); setLista(null); };
   const setCat = pick("cat"), cat = f.cat;
   const probs = st.data?.probs || [], imps = st.data?.impactos || [];
-  const conta = (p, i) => R.filter(r => r[pk] === p && r[ik] === i);
-  const foraMatriz = R.filter(r => !probs.includes(r[pk]) || !imps.includes(r[ik]));
+  // As duas matrizes lado a lado (como no PBI): inerente = antes dos controles; residual = depois.
+  const TIPOS = [["inerente", "Matriz inerente", "antes dos controles"], ["residual", "Matriz residual", "depois dos controles"]];
+  const conta = (t, p, i) => R.filter(r => r["prob_" + t] === p && r["impacto_" + t] === i);
+  const foraMatriz = R.filter(r => TIPOS.some(([t]) => !probs.includes(r["prob_" + t]) || !imps.includes(r["impacto_" + t])));
+  const NIV = { "Baixo": 1, "Médio": 2, "Alto": 3, "Crítico": 4 };
+  const reduziu = R.filter(r => NIV[r.grau_residual] && NIV[r.grau_inerente] && NIV[r.grau_residual] < NIV[r.grau_inerente]);
   const cob = [
     ["Riscos sem controle", R.filter(r => !r.controles)],
     ["Nunca reavaliados (valor do cadastro)", R.filter(r => r.fonte === "cadastro")],
     ["Residual Alto/Crítico com apontamento aberto", R.filter(r => ["Alto", "Crítico"].includes(r.grau_residual) && r.apontamentos_abertos > 0)],
     ["Riscos sem processo", R.filter(r => !r.processos)],
+    ["Controles reduziram o grau (residual < inerente)", reduziu],
+    ["Residual igual ao inerente", R.filter(r => NIV[r.grau_residual] && r.grau_residual === r.grau_inerente)],
   ];
-  const sel = lista || (cel ? { titulo: `${cel[0]} × ${cel[1]}`, itens: conta(cel[0], cel[1]) } : null);
+  const sel = lista || (cel ? { titulo: `${cel[0] === "inerente" ? "Inerente" : "Residual"}: ${cel[1]} × ${cel[2]}`, itens: conta(cel[0], cel[1], cel[2]) } : null);
+  const Heat = ([t, titulo, sub]) => (
+    <div key={t} className="table-card" style={{ padding: 16 }}>
+      <div style={{ fontWeight: 600, marginBottom: 8 }}>{titulo} <span style={{ fontWeight: 400, fontSize: 12, color: "var(--text-muted)" }}>· {sub}</span></div>
+      <div style={{ display: "grid", gridTemplateColumns: `96px repeat(${imps.length}, 1fr)`, gap: 6 }}>
+        {[...probs].reverse().map(p => (
+          <React.Fragment key={p}>
+            <div style={{ fontSize: 12, display: "flex", alignItems: "center", color: "var(--text-muted)" }}>{p}</div>
+            {imps.map((i, ix) => {
+              const n = conta(t, p, i).length, g = (MATRIZ[p] || [])[ix];
+              const on = cel && cel[0] === t && cel[1] === p && cel[2] === i;
+              return <button key={i} title={`${titulo} · ${p} × ${i}: ${n} riscos · clique para listar`} onClick={() => { setCel(on ? null : [t, p, i]); setLista(null); }}
+                style={{ height: 58, border: on ? "3px solid var(--text)" : "1px solid var(--border)", borderRadius: 8, cursor: "pointer",
+                  background: GRAU_COR[g] || "var(--surface-alt)", opacity: n ? 1 : .35, color: "#fff", fontWeight: 700, fontSize: 19 }}>
+                {n}<div style={{ fontSize: 10, fontWeight: 400 }}>{g}</div></button>;
+            })}
+          </React.Fragment>))}
+        <div />
+        {imps.map(i => <div key={i} style={{ fontSize: 12, textAlign: "center", color: "var(--text-muted)" }}>{i}</div>)}
+      </div>
+      <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 8 }}>Linhas: probabilidade · colunas: impacto</div>
+    </div>);
   return (
     <>
       <StatusBar st={st} onReload={reload} toast={toast} />
       {st.err && <div className="alert alert-warn">{st.err}</div>}
       <div style={{ display: "flex", gap: 10, alignItems: "flex-end", marginBottom: 14, flexWrap: "wrap" }}>
-        <div style={{ display: "flex", gap: 4 }}>{[["residual", "Residual"], ["inerente", "Inerente"]].map(([k, l]) =>
-          <button key={k} className={`btn btn-sm ${tipo === k ? "btn-primary" : "btn-ghost"}`} onClick={() => { setTipo(k); setCel(null); setLista(null); setF(p => ({ ...p, grau: "" })); }}>{l}</button>)}</div>
         <span style={{ fontSize: 12, color: "var(--text-muted)" }}>{R.length} riscos · valor vigente = último assessment; sem assessment, o cadastro</span>
       </div>
       {D.totais && <div className="kpi-grid">
@@ -624,11 +646,13 @@ function MatrizRiscos({ toast }) {
         <Sel label="Subcategoria (R1)" value={f.sub} onChange={pick("sub")} options={uniq(by("sub").map(r => r.subcategoria))} />
         <Sel label="Sem processos?" value={xf.semproc} onChange={v => setXf(p => ({ ...p, semproc: v }))} options={["Sim", "Não"]} />
       </div>
-      <Chips f={f} labels={{ cat: "Categoria", grau: "Grau", fonte: "Fonte", ctrl: "Controles", aps: "Apontamentos", sub: "Subcategoria" }}
+      <Chips f={f} labels={{ cat: "Categoria", gi: "Grau inerente", gr: "Grau residual", fonte: "Fonte", ctrl: "Controles", aps: "Apontamentos", sub: "Subcategoria" }}
         onClear={k => pick(k)("")} onClearAll={() => { setF(VZ); setCel(null); setLista(null); }} />
       {st.data && <div className="grc-charts">
         <BarList title="Categoria (R0)" data={contar(by("cat"), DIMS.cat)} sel={f.cat} onPick={pick("cat")} />
-        <BarList title={`Grau ${tipo}`} data={contar(by("grau"), DIMS.grau, ["Crítico", "Alto", "Médio", "Baixo"])} sel={f.grau} onPick={pick("grau")}
+        <BarList title="Grau inerente" data={contar(by("gi"), DIMS.gi, ["Crítico", "Alto", "Médio", "Baixo"])} sel={f.gi} onPick={pick("gi")}
+          cor={k => GRAU_COR[k] || "var(--text-subtle)"} />
+        <BarList title="Grau residual" data={contar(by("gr"), DIMS.gr, ["Crítico", "Alto", "Médio", "Baixo"])} sel={f.gr} onPick={pick("gr")}
           cor={k => GRAU_COR[k] || "var(--text-subtle)"} />
         <BarList title="Controles por risco" data={contar(by("ctrl"), ctrlG, ["0", "1", "2", "3 ou mais"])} sel={f.ctrl} onPick={pick("ctrl")}
           cor={k => k === "0" ? "var(--danger)" : "var(--primary)"} />
@@ -637,26 +661,13 @@ function MatrizRiscos({ toast }) {
         <BarList title="Apontamentos abertos" data={contar(by("aps"), DIMS.aps)} sel={f.aps} onPick={pick("aps")}
           cor={k => k.startsWith("Com") ? "var(--danger)" : "var(--primary)"} />
       </div>}
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(420px, 1fr) minmax(300px, 1fr)", gap: 16 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", gap: 16, marginBottom: 16 }}>
+        {TIPOS.map(Heat)}
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(380px, 1fr) minmax(300px, 1fr)", gap: 16 }}>
         <div className="table-card" style={{ padding: 16 }}>
-          <div style={{ display: "grid", gridTemplateColumns: `110px repeat(${imps.length}, 1fr)`, gap: 6 }}>
-            {[...probs].reverse().map(p => (
-              <React.Fragment key={p}>
-                <div style={{ fontSize: 12, display: "flex", alignItems: "center", color: "var(--text-muted)" }}>{p}</div>
-                {imps.map((i, ix) => {
-                  const n = conta(p, i).length, g = (MATRIZ[p] || [])[ix];
-                  const on = cel && cel[0] === p && cel[1] === i;
-                  return <button key={i} title={`${p} × ${i}: ${n} riscos · clique para listar`} onClick={() => { setCel(on ? null : [p, i]); setLista(null); }}
-                    style={{ height: 64, border: on ? "3px solid var(--text)" : "1px solid var(--border)", borderRadius: 8, cursor: "pointer",
-                      background: GRAU_COR[g] || "var(--surface-alt)", opacity: n ? 1 : .35, color: "#fff", fontWeight: 700, fontSize: 20 }}>
-                    {n}<div style={{ fontSize: 10, fontWeight: 400 }}>{g}</div></button>;
-                })}
-              </React.Fragment>))}
-            <div />
-            {imps.map(i => <div key={i} style={{ fontSize: 12, textAlign: "center", color: "var(--text-muted)" }}>{i}</div>)}
-          </div>
-          <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 10 }}>Linhas: probabilidade · colunas: impacto
-            {foraMatriz.length > 0 && <> · <a href="#" onClick={e => { e.preventDefault(); setLista({ titulo: "Fora da matriz (valores vazios ou fora da tabela)", itens: foraMatriz }); }}>{foraMatriz.length} fora da matriz</a></>}</div>
+          <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>Valor vigente = último assessment; sem assessment, o cadastro.
+            {foraMatriz.length > 0 && <> · <a href="#" onClick={e => { e.preventDefault(); setLista({ titulo: "Fora da matriz (valores vazios ou fora da tabela)", itens: foraMatriz }); setCel(null); }}>{foraMatriz.length} fora da matriz</a></>}</div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 14 }}>
             {cob.map(([l, it]) => <div key={l} className="kpi-card c-slate" style={{ cursor: "pointer" }} onClick={() => { setLista({ titulo: l, itens: it }); setCel(null); }}>
               <div className="kpi-label">{l}</div><div className="kpi-val">{it.length}</div></div>)}
@@ -665,10 +676,11 @@ function MatrizRiscos({ toast }) {
         <div className="table-card">
           <div style={{ padding: "10px 13px", fontWeight: 600, borderBottom: "1px solid var(--border)" }}>{sel ? `${sel.titulo} · ${sel.itens.length}` : "Clique numa célula ou num indicador"}</div>
           <div style={{ overflow: "auto", maxHeight: "60vh" }}>
-            {sel && <table className="grc-t"><thead><tr><th>Risco</th><th>Título</th><th>Grau</th><th>Ctrl</th><th>Apont.</th></tr></thead>
+            {sel && <table className="grc-t"><thead><tr><th>Risco</th><th>Título</th><th>Inerente → Residual</th><th>Ctrl</th><th>Apont.</th></tr></thead>
               <tbody>{sel.itens.map(r => <tr key={r.id}><td className="cell-mono">{r.id}</td>
                 <td className="w">{r.titulo}<div className="cell-sub">{r.categoria}{r.data_assessment ? ` · avaliado em ${fmtD(r.data_assessment)}` : " · cadastro"}</div></td>
-                <td><span style={{ color: GRAU_COR[r[gk]] || "inherit", fontWeight: 600 }}>{r[gk] || "—"}</span></td>
+                <td style={{ whiteSpace: "nowrap" }}><span style={{ color: GRAU_COR[r.grau_inerente] || "inherit", fontWeight: 600 }}>{r.grau_inerente || "—"}</span>
+                  {" → "}<span style={{ color: GRAU_COR[r.grau_residual] || "inherit", fontWeight: 600 }}>{r.grau_residual || "—"}</span></td>
                 <td className="cell-mono">{r.controles}</td><td className="cell-mono">{r.apontamentos_abertos}</td></tr>)}</tbody></table>}
           </div>
         </div>
@@ -778,6 +790,11 @@ function FormApontamento({ ap, rf: ref, gravacao, onClose, onSaved, toast }) {
     } catch (e) { toast ? toast(e.message, "error") : alert(e.message); }
     finally { setSaving(false); }
   };
+  // Como no Power App (cadastro): ao escolher os riscos, o Top 5 sugerido é a subcategoria do 1º risco sem o "(Top-5) ".
+  const escolherRiscos = v => setF(p => {
+    const r1 = ((ref.riscos.find(r => r.id === String(v[0])) || {}).r1 || "").replace("(Top-5) ", "");
+    return { ...p, riscos: v, top5: !edicao && v.length && v[0] !== p.riscos[0] ? (ref.top5.includes(r1) ? r1 : "") : p.top5 };
+  });
   const sel = (k, opts, ph) => <select className="sel-filter" style={{ width: "100%" }} value={f[k]} disabled={!gravacao} onChange={e => set(k)(e.target.value)}>
     <option value="">{ph || "Selecione"}</option>{opts.map(o => typeof o === "string" ? <option key={o} value={o}>{o}</option> : <option key={o.id} value={o.id}>{o.nome}</option>)}</select>;
   return (
@@ -801,7 +818,7 @@ function FormApontamento({ ap, rf: ref, gravacao, onClose, onSaved, toast }) {
           <input type="date" className="filter-input" disabled={edicao || !gravacao} value={f.data_abertura || ""} onChange={e => set("data_abertura")(e.target.value)} /></Campo>
         <Campo label="Top 5 risk">{sel("top5", ref.top5, "—")}</Campo>
         <Campo label={`Riscos relacionados ${ref.origens_sem_risco.includes((ref.origens.find(o => o.id === f.origem) || {}).nome) ? "(opcional para esta origem)" : "*"}`} span>
-          <RiscoPicker riscos={ref.riscos} value={f.riscos} onChange={set("riscos")} disabled={!gravacao} /></Campo>
+          <RiscoPicker riscos={ref.riscos} value={f.riscos} onChange={escolherRiscos} disabled={!gravacao} /></Campo>
       </div>
       {mudou && erros.length > 0 && <div className="alert alert-warn" style={{ marginTop: 12, fontSize: 12.5 }}>{erros.map(e => <div key={e}>• {e}</div>)}</div>}
     </Modal>

@@ -115,7 +115,8 @@ function FormControle({ c, d, riscoIni, gravacao, onClose, onSaved, toast }) {
   const edicao = !!c;
   const ini = edicao ? { titulo: c.titulo || "", descricao: c.descricao || "", objetivo: c.objetivo || "", area: c.area_id || "", tags: c.tags || "",
     efetividade: c.efetividade || "", frequencia: c.frequencia || "", tipologia: c.tipologia || "", operacionalizacao: c.operacionalizacao || "",
-    reg_id: c.reg_id || "", chave: !!c.chave, evidencias: c.evidencias || "", riscos: c.risco_ids || [] } : { ...ctrlVazio, riscos: riscoIni ? [riscoIni] : [] };
+    reg_id: c.reg_id || "", chave: !!c.chave, evidencias: c.evidencias || "", riscos: c.risco_ids || [] }
+    : { ...ctrlVazio, riscos: Array.isArray(riscoIni) ? [...riscoIni] : riscoIni ? [riscoIni] : [] };
   const [f, setF] = useState(ini);
   const [saving, setSaving] = useState(false);
   const set = k => v => setF(p => ({ ...p, [k]: v }));
@@ -124,7 +125,7 @@ function FormControle({ c, d, riscoIni, gravacao, onClose, onSaved, toast }) {
   return (
     <Modal title={edicao ? `Editar ${c.codigo}` : "Novo controle"} sub={edicao ? c.area : "O ID (C + ID do item + 1000) é gravado na criação"} onClose={onClose}
       foot={<Rodape gravacao={gravacao} erros={erros} mudou={mudou} saving={saving} onClose={onClose} rotulo={edicao ? "Salvar alterações" : "Criar controle"}
-        onSave={() => gravar(edicao ? `controles/${c.item_id}` : "controles", { ...f, etag: edicao ? c.etag : null }, toast, setSaving, onSaved)} />}>
+        onSave={() => gravar(edicao ? `controles/${c.item_id}` : "controles", { ...f, etag: edicao ? c.etag : null }, toast, setSaving, res => onSaved(res, f))} />}>
       <CamposControle f={f} set={set} R={d.ref} edicao={edicao} gravacao={gravacao} d={d} comRiscos />
       <ListaErros erros={erros} mudou={mudou} />
     </Modal>
@@ -205,17 +206,24 @@ function FormRisco({ r, d, procIni, gravacao, onClose, onSaved, toast }) {
 }
 
 // ── Reavaliação (3.3, R3.6): grava um ASSESSMENTS novo ─────────────────────
-function FormReavaliar({ r, d, gravacao, onClose, onSaved, toast }) {
+// doEncerramento: aberta pela baixa de apontamento (no Power App, quando chega o riscoId); só então vale
+// a trava "com controle Efetivo o residual precisa cair".
+function FormReavaliar({ r, d, gravacao, onClose, onSaved, toast, doEncerramento }) {
   const R = d.ref;
-  const ctrls = d.controles.filter(c => r.controle_ids.includes(c.item_id));
-  const ini = { data: hojeISO(), area_resp: R.area_resp[0] || "", prob_inerente: r.prob_inerente || "", impacto_inerente: r.impacto_inerente || "",
-    prob_residual: r.prob_residual || "", impacto_residual: r.impacto_residual || "", controle: "", controle_inexistente: !ctrls.length,
-    efetividade: "", frequencia: "", tipologia: "", operacionalizacao: "", do_encerramento: false };
+  const [novos, setNovos] = useState([]);                       // controles criados aqui (voltam pré-selecionados)
+  const ctrls = d.controles.filter(c => r.controle_ids.includes(c.item_id)).concat(novos);
+  const ini = { data: hojeISO(), area_resp: "", prob_inerente: r.prob_inerente || "", impacto_inerente: r.impacto_inerente || "",
+    prob_residual: r.prob_residual || "", impacto_residual: r.impacto_residual || "", controle: "", controle_inexistente: false,
+    efetividade: "", frequencia: "", tipologia: "", operacionalizacao: "", do_encerramento: !!doEncerramento };
   const [f, setF] = useState(ini);
   const [saving, setSaving] = useState(false);
+  const [criando, setCriando] = useState(false);
   const set = k => v => setF(p => ({ ...p, [k]: v }));
-  const escolher = id => { const c = ctrls.find(x => x.item_id === id) || {};   // valores iniciais = vigentes do controle
+  const escolher = (id, lista) => { const c = (lista || ctrls).find(x => x.item_id === id) || {};   // valores iniciais = vigentes do controle
     setF(p => ({ ...p, controle: id, efetividade: c.efetividade || "", frequencia: c.frequencia || "", tipologia: c.tipologia || "", operacionalizacao: c.operacionalizacao || "" })); };
+  const ctrlNovo = novos.some(c => c.item_id === f.controle);   // controle recém-criado: atributos são os do cadastro
+  const efOpts = f.controle_inexistente ? ["Inexistente"] : (R.efetividade || []).filter(e => e !== "Inexistente");
+  const inerenteMudou = f.prob_inerente !== (r.prob_inerente || "") || f.impacto_inerente !== (r.impacto_inerente || "");
   const gi = grauDe(f.prob_inerente, f.impacto_inerente), gr = grauDe(f.prob_residual, f.impacto_residual);
   let erros = obrig(f, [["data", "Data do assessment"], ["area_resp", "Área responsável"], ["prob_inerente", "Probabilidade inerente"],
     ["impacto_inerente", "Impacto inerente"], ["prob_residual", "Probabilidade residual"], ["impacto_residual", "Impacto residual"], ["efetividade", "Efetividade"]]);
@@ -229,7 +237,7 @@ function FormReavaliar({ r, d, gravacao, onClose, onSaved, toast }) {
   if (G && U) {
     if (ef === "Efetivo" && G > U) erros.push("O grau residual não pode aumentar quando o controle é Efetivo.");
     if (["Inefetivo", "Inexistente"].includes(ef) && G < U) erros.push(`O grau residual não pode ser reduzido quando o controle é ${ef}.`);
-    if (f.do_encerramento && ef === "Efetivo" && r.grau_residual !== "Baixo" && G >= U) erros.push("O grau residual deve ser reduzido quando o controle é Efetivo.");
+    if (doEncerramento && ef === "Efetivo" && r.grau_residual !== "Baixo" && G >= U) erros.push("O grau residual deve ser reduzido quando o controle é Efetivo.");
   }
   const dis = !gravacao;
   const semAtrib = f.controle_inexistente || f.efetividade === "Inexistente";
@@ -249,23 +257,30 @@ function FormReavaliar({ r, d, gravacao, onClose, onSaved, toast }) {
         <Campo label="Impacto residual *">{S(f, set, "impacto_residual", R.impactos, dis)}</Campo>
         <Campo label="Grau residual"><Grau g={gr === "Indefinido" ? null : gr} /></Campo>
       </div>
-      <div style={{ margin: "16px 0 8px", fontWeight: 600 }}>Controle avaliado</div>
+      {inerenteMudou && <div className="alert alert-warn" style={{ marginTop: 10, fontSize: 12.5 }}>⚠️ A prob/impacto inerente foram alterados em relação à última avaliação. Verifique se a alteração está correta antes de prosseguir!</div>}
+      <div style={{ margin: "16px 0 8px", fontWeight: 600, display: "flex", alignItems: "center", gap: 10 }}>Controle avaliado
+        {gravacao && <button className="btn btn-ghost" style={{ marginLeft: "auto", fontSize: 12 }} onClick={() => setCriando(true)}>+ Novo controle</button>}</div>
       <label style={{ fontSize: 13 }}><input type="checkbox" disabled={dis} checked={f.controle_inexistente}
-        onChange={e => setF(p => ({ ...p, controle_inexistente: e.target.checked, controle: "" }))} /> Controle inexistente</label>
+        onChange={e => setF(p => ({ ...p, controle_inexistente: e.target.checked, controle: "", efetividade: e.target.checked ? "Inexistente" : "",
+          frequencia: "", tipologia: "", operacionalizacao: "" }))} /> Controle inexistente</label>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 10 }}>
         {!f.controle_inexistente && <Campo label="Controle *" span>
           <select className="sel-filter" style={{ width: "100%" }} disabled={dis} value={f.controle} onChange={e => escolher(e.target.value)}>
-            <option value="">{ctrls.length ? "Selecione" : "Este risco não tem controle relacionado"}</option>
+            <option value="">{ctrls.length ? "Selecione" : "Este risco não tem controle relacionado: crie um ou marque 'Controle inexistente'"}</option>
             {ctrls.map(c => <option key={c.item_id} value={c.item_id}>{c.codigo} · {(c.titulo || "").slice(0, 90)} ({c.efetividade || "—"})</option>)}
           </select></Campo>}
-        <Campo label="Efetividade *">{S(f, set, "efetividade", R.efetividade, dis)}</Campo>
+        <Campo label="Efetividade *" dica={ctrlNovo ? "Do cadastro do controle novo" : null}>{S(f, set, "efetividade", efOpts, dis || f.controle_inexistente || ctrlNovo)}</Campo>
         {!semAtrib && <>
-          <Campo label="Frequência *">{S(f, set, "frequencia", R.frequencia_assess, dis)}</Campo>
-          <Campo label="Tipologia *">{S(f, set, "tipologia", R.tipologia, dis)}</Campo>
-          <Campo label="Operacionalização *">{S(f, set, "operacionalizacao", R.operacionalizacao, dis)}</Campo></>}
+          <Campo label="Frequência *">{S(f, set, "frequencia", R.frequencia_assess, dis || ctrlNovo)}</Campo>
+          <Campo label="Tipologia *">{S(f, set, "tipologia", R.tipologia, dis || ctrlNovo)}</Campo>
+          <Campo label="Operacionalização *">{S(f, set, "operacionalizacao", R.operacionalizacao, dis || ctrlNovo)}</Campo></>}
       </div>
-      <label style={{ display: "block", fontSize: 13, marginTop: 12 }}><input type="checkbox" disabled={dis} checked={f.do_encerramento} onChange={e => set("do_encerramento")(e.target.checked)} /> Reavaliação pedida no encerramento de apontamento (com controle Efetivo o residual precisa cair)</label>
+      {doEncerramento && <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 10 }}>Reavaliação da baixa de apontamento: com controle Efetivo, o grau residual precisa cair (exceto se já for Baixo).</div>}
       <ListaErros erros={erros} mudou={true} />
+      {criando && <FormControle d={d} riscoIni={[r.item_id]} gravacao={gravacao} toast={toast} onClose={() => setCriando(false)}
+        onSaved={(res, fc) => { const c = { item_id: String(res.item_id), codigo: res.id, titulo: fc.titulo, efetividade: fc.efetividade,
+          frequencia: fc.frequencia, tipologia: fc.tipologia, operacionalizacao: fc.operacionalizacao };
+          const lista = [...ctrls, c]; setNovos(n => [...n, c]); setCriando(false); setF(p => ({ ...p, controle_inexistente: false })); escolher(c.item_id, lista); }} />}
     </Modal>
   );
 }
@@ -663,6 +678,8 @@ function PlanosPropostos({ toast }) {
     </>
   );
 }
+
+Object.assign(window.GrcKit, { FormControle, FormReavaliar, Pick, Grau, Ef, Rodape, ListaErros, gravar, obrigCampos: obrig, Rodinha });
 
 Object.assign(window.GrcPages, {
   riscos: { label: "Riscos", titulo: "Riscos", icon: "grid", C: K.wrap(Riscos) },

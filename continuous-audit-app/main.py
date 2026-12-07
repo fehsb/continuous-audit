@@ -2420,6 +2420,11 @@ def grc_dil_jsx():
     return FileResponse(FRONTEND_GRC.replace("grc.jsx", "grc_diligencia.jsx"), media_type="text/babel",
                         headers={"Cache-Control": "no-cache"})
 
+@app.get("/grc_encerramento.jsx", include_in_schema=False)
+def grc_enc_jsx():
+    return FileResponse(FRONTEND_GRC.replace("grc.jsx", "grc_encerramento.jsx"), media_type="text/babel",
+                        headers={"Cache-Control": "no-cache"})
+
 @app.get("/{full_path:path}", include_in_schema=False)
 def spa_fallback(full_path: str):
     if os.path.isfile(FRONTEND_INDEX):

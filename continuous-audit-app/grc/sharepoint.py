@@ -237,6 +237,49 @@ def create_item(name: str, fields: dict, id_campos=None) -> dict:
     return r
 
 
+_drive = {"id": None}
+EVID_MAX = 45 * 1024 * 1024          # mesmo limite do anexo no app de encerramento (45 MB)
+
+
+def _drive_documentos() -> str:
+    """Biblioteca 'Documentos Compartilhados' do site (a dos fluxos de evidência)."""
+    if not _drive["id"]:
+        r = _call("GET", f"{GRAPH}/sites/{site_id()}/drives?$select=id,name,webUrl")
+        d = next((d for d in r.get("value", []) if (d.get("webUrl") or "").rstrip("/").endswith("Documentos%20Compartilhados")
+                  or d.get("name") in ("Documentos", "Documentos Compartilhados", "Shared Documents")), None)
+        if not d:
+            raise GraphError(404, "Biblioteca Documentos Compartilhados não encontrada")
+        _drive["id"] = d["id"]
+    return _drive["id"]
+
+
+def upload_file(pasta: str, nome: str, conteudo: bytes) -> dict:
+    """Grava o arquivo em Documentos Compartilhados/<pasta>/<nome> (cria as pastas que faltarem).
+    Se já existir um com o mesmo nome, o SharePoint dá outro nome (não sobrescreve).
+    Na Simulação nada é gravado na biblioteca: só registra na camada de simulação."""
+    if len(conteudo) > EVID_MAX:
+        raise GraphError(413, f"O arquivo {nome} passa de 45 MB")
+    if MODO.get() == "sim":
+        from . import sim
+        return sim.write("EVIDENCIAS_BIBLIOTECA (simulação)", None, {"pasta": pasta, "arquivo": nome, "bytes": len(conteudo)},
+                         None, None, USUARIO.get())
+    caminho = urllib.parse.quote(f"{pasta.strip('/')}/{nome}")
+    url = f"{GRAPH}/drives/{_drive_documentos()}/root:/{caminho}:/content?@microsoft.graph.conflictBehavior=rename"
+    for i in range(3):
+        req = urllib.request.Request(url, data=conteudo, method="PUT",
+                                     headers={"Authorization": "Bearer " + _get_token(), "Content-Type": "application/octet-stream"})
+        try:
+            with urllib.request.urlopen(req, timeout=300) as resp:
+                r = json.loads(resp.read() or b"{}")
+                return {"id": r.get("id"), "nome": r.get("name"), "url": r.get("webUrl")}
+        except urllib.error.HTTPError as e:
+            msg = e.read().decode(errors="replace")[:300]
+            if e.code in (429, 503, 504) and i < 2:
+                time.sleep(min(int(e.headers.get("Retry-After") or 2 ** (i + 1)), 20))
+                continue
+            raise GraphError(e.code, msg)
+
+
 def users_by_lookup_id() -> dict:
     """LookupId de pessoa → e-mail (lista oculta 'User Information List')."""
     hit = _cache.get("__users__")

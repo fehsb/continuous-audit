@@ -10,8 +10,9 @@ from . import rules, service as S, sharepoint as sp
 
 
 def referencias() -> dict:
-    S._prefetch(S.L_AREAS, S.L_DIRET, S.L_ORIGEM, S.L_RISCOS, S.L_ASSESS)
+    S._prefetch(S.L_AREAS, S.L_DIRET, S.L_ORIGEM, S.L_RISCOS, S.L_ASSESS, "SUBCATEGORIA_RISCOS_R1")
     ref = S.referencias()
+    r1 = {str(x["_id"]): x.get("SUBCATEGORIA_RISCO_R1") for x in sp.items("SUBCATEGORIA_RISCOS_R1")}
     por_risco = defaultdict(list)
     for a in sp.items(S.L_ASSESS):
         rid = S._lk(a, "RISCO_AVALIADO")
@@ -21,7 +22,8 @@ def referencias() -> dict:
     for r in sp.items(S.L_RISCOS):
         v = rules.risco_vigente(r, por_risco.get(str(r["_id"]), []))
         riscos.append({"id": str(r["_id"]), "codigo": r.get("RISCO_ID"), "titulo": (r.get("TITULO_RISCO") or "")[:200],
-                       "categoria": r.get("CATEGORIA_RISCO_R0"), "grau_residual": v["grau_residual"]})
+                       "categoria": r.get("CATEGORIA_RISCO_R0"), "grau_residual": v["grau_residual"],
+                       "r1": r1.get(S._lk(r, "SUBCATEGORIA_RISCO_R1") or "")})
     riscos.sort(key=lambda x: x["codigo"] or "")
     ordena = lambda d: sorted(({"id": k, "nome": v} for k, v in d.items() if v), key=lambda x: x["nome"])  # noqa: E731
     return {

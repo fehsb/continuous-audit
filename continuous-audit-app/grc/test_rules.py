@@ -2,6 +2,7 @@
 from datetime import date
 
 from grc import rules as r
+from grc import rules as R
 
 H = date(2026, 12, 3)
 
@@ -202,3 +203,76 @@ def test_diligencia_estado_na_data():
     assert dg._estado(ext, date(2026, 2, 19)) == "and"                     # extensão ainda não acordada
     assert dg._estado({**ext, "fechamento": date(2026, 3, 1)}, date(2026, 3, 2)) is None   # já fechado
     assert dg._sem_plano(base, date(2026, 1, 5)) and not dg._sem_plano(com_plano, date(2026, 1, 15))
+
+
+# ── Baixa de apontamentos (app de encerramento) ─────────────────────────────
+def _pl(i, status="", fech=None, obs=""):
+    return {"id": str(i), "codigo": f"GRCPL-{i}", "status": status, "fech": fech, "obs": obs}
+
+
+def test_decisoes_baixa():
+    assert R.DEC_ASSUMIR in R.decisoes_baixa("Operacional", "Alta", True)
+    assert R.DEC_ASSUMIR not in R.decisoes_baixa("Conformidade", "Alta", True)
+    assert R.DEC_ASSUMIR not in R.decisoes_baixa("Operacional", "Crítica", True)
+    assert R.DEC_ASSUMIR not in R.decisoes_baixa(None, "Alta", False)
+
+
+def test_baixa_total_e_fechamento():
+    h = date(2026, 12, 6)
+    planos = [_pl(1, fech=date(2026, 5, 1)), _pl(2), _pl(3)]
+    final, e = R.montar_baixa(R.DEC_TOTAL, planos, {"2": {"fech": date(2026, 11, 30)}, "3": {"status": "Cancelado"}}, [], h)
+    assert not e
+    assert R.validar_baixa(R.DEC_TOTAL, final, 1, 0) == []
+    assert R.validar_baixa(R.DEC_TOTAL, final, 0, 0) == ["Anexe a evidência (obrigatória nesta opção)."]
+    assert R.fechamento_apontamento(final) == date(2026, 11, 30)          # cancelado (hoje) não conta
+    final2, _ = R.montar_baixa(R.DEC_TOTAL, planos, {"2": {"fech": date(2026, 11, 30)}}, [], h)
+    assert "Todos os planos devem estar encerrados" in R.validar_baixa(R.DEC_TOTAL, final2, 1, 0)[0]
+
+
+def test_baixa_travas():
+    h = date(2026, 12, 6)
+    planos = [_pl(1, fech=date(2026, 5, 1)), _pl(2, status="Cancelado", fech=date(2026, 1, 1)), _pl(3)]
+    _, e = R.montar_baixa(R.DEC_PARCIAL, planos, {"1": {"status": "Cancelado"}}, [], h)
+    assert e and "não pode ser alterado" in e[0]
+    _, e = R.montar_baixa(R.DEC_PLANOS, planos, {"3": {"fech": date(2026, 12, 1)}}, [], h)
+    assert e and "não pode ser preenchida" in e[0]
+    final, e = R.montar_baixa(R.DEC_PLANOS, planos, {"3": {"status": "Cancelado"}}, [], h)
+    assert not e and final[2]["fech"] == h
+    assert R.validar_baixa(R.DEC_PLANOS, final, 0, 1) == ["É necessário manter ao menos 1 plano de ação ativo (sem status Cancelado)."]
+    final, _ = R.montar_baixa(R.DEC_PLANOS, planos, {}, [{"fech": None}], h)
+    assert R.validar_baixa(R.DEC_PLANOS, final, 0, 1) == []
+
+
+def test_baixa_parcial():
+    h = date(2026, 12, 6)
+    planos = [_pl(1), _pl(2)]
+    final, _ = R.montar_baixa(R.DEC_PARCIAL, planos, {"1": {"fech": date(2026, 12, 1)}}, [], h)
+    assert R.validar_baixa(R.DEC_PARCIAL, final, 1, 0) == []
+    final, _ = R.montar_baixa(R.DEC_PARCIAL, planos, {}, [], h)
+    assert R.validar_baixa(R.DEC_PARCIAL, final, 1, 0)[0].startswith("Conclua ao menos 1 plano")
+
+
+def test_baixa_assumir():
+    h = date(2026, 12, 6)
+    planos = [_pl(1), _pl(2, fech=date(2026, 3, 1))]
+    final, e = R.montar_baixa(R.DEC_ASSUMIR, planos, {}, [{"fech": None}], h)
+    assert not e
+    assert final[0]["status"] == "Cancelado" and final[0]["fech"] == h       # aberto é cancelado automaticamente
+    assert final[1]["status"] == "" and final[1]["fech"] == date(2026, 3, 1)  # concluído não muda
+    assert final[2]["status"] == "Risco assumido"
+    assert R.validar_baixa(R.DEC_ASSUMIR, final, 1, 0) == []
+    assert R.prazo_plano_novo(R.DEC_ASSUMIR, None, h, None, None, h) == date(2027, 12, 6)
+
+
+def test_prazo_plano_novo_total():
+    h = date(2026, 12, 6)
+    assert R.prazo_plano_novo(R.DEC_TOTAL, None, h, date(2026, 6, 1), date(2026, 9, 1), h) == date(2026, 9, 1)
+    assert R.prazo_plano_novo(R.DEC_TOTAL, None, h, None, None, h) == h
+    assert R.prazo_plano_novo(R.DEC_PARCIAL, date(2027, 1, 1), h, None, None, h) == date(2027, 1, 1)
+
+
+def test_prazo_limite_plano():
+    ab = date(2026, 1, 10)
+    assert R.prazo_limite_plano("Crítica", ab, None) == date(2026, 3, 11)
+    assert R.prazo_limite_plano("Externo", ab, None) == date(2026, 12, 31)
+    assert R.prazo_limite_plano("Alta", ab, date(2026, 8, 1)) == date(2026, 8, 1)
