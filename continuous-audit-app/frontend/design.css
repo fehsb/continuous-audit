@@ -8,7 +8,7 @@
 :root{
   --base:#f2f4f9;
   --text:#0e1424;--text-muted:#525d76;--text-subtle:#8992a7;
-  --surface:rgba(255,255,255,.66);--surface-solid:#fcfdff;--surface-alt:rgba(236,240,248,.55);
+  --surface:rgba(255,255,255,.58);--surface-solid:#fcfdff;--surface-alt:rgba(236,240,248,.55);
   --bg:rgba(255,255,255,.75);
   --border:rgba(16,24,48,.07);--border-strong:rgba(16,24,48,.15);
   --glass-hi:rgba(255,255,255,.95);--glass-blur:24px;
@@ -45,7 +45,7 @@
 :root[data-theme="dark"]{
   --base:#06080f;
   --text:#e8ecf7;--text-muted:#a1aac2;--text-subtle:#6d778f;
-  --surface:rgba(21,26,42,.60);--surface-solid:#111624;--surface-alt:rgba(255,255,255,.035);
+  --surface:rgba(21,26,42,.54);--surface-solid:#111624;--surface-alt:rgba(255,255,255,.035);
   --bg:rgba(255,255,255,.04);
   --border:rgba(255,255,255,.07);--border-strong:rgba(255,255,255,.14);
   --glass-hi:rgba(255,255,255,.07);
@@ -82,18 +82,18 @@ body{background:transparent!important;letter-spacing:-.006em}
 .ag-orb{display:none}
 @media (min-width:761px){
   .ag-orb{display:block;position:absolute;width:46vmax;height:46vmax;border-radius:50%;will-change:transform;
-    background:radial-gradient(closest-side,color-mix(in srgb,var(--oc) 22%,transparent),color-mix(in srgb,var(--oc) 8%,transparent) 55%,transparent);
+    background:radial-gradient(closest-side,color-mix(in srgb,var(--oc) 46%,transparent),color-mix(in srgb,var(--oc) 20%,transparent) 55%,transparent);
     animation:var(--oa) ease-in-out infinite alternate}
-  .ag-orb.o1{--oc:var(--primary);left:-8vmax;top:-12vmax;--oa:ag-orb1 38s}
-  .ag-orb.o2{--oc:var(--c-trt);right:-14vmax;top:8vh;--oa:ag-orb2 46s}
-  .ag-orb.o3{--oc:var(--c-rec);left:22vw;bottom:-22vmax;--oa:ag-orb3 52s;width:40vmax;height:40vmax}
-  .ag-orb.o4{--oc:var(--c-ok);right:10vw;bottom:-18vmax;--oa:ag-orb4 60s;width:34vmax;height:34vmax}
-  :root[data-theme="dark"] .ag-orb{opacity:.95}
+  .ag-orb.o1{--oc:var(--primary);left:-8vmax;top:-12vmax;--oa:ag-orb1 24s}
+  .ag-orb.o2{--oc:var(--c-trt);right:-14vmax;top:8vh;--oa:ag-orb2 28s}
+  .ag-orb.o3{--oc:var(--c-rec);left:22vw;bottom:-22vmax;--oa:ag-orb3 32s;width:40vmax;height:40vmax}
+  .ag-orb.o4{--oc:var(--c-ok);right:10vw;bottom:-18vmax;--oa:ag-orb4 36s;width:34vmax;height:34vmax}
+  :root[data-theme="dark"] .ag-orb{background:radial-gradient(closest-side,color-mix(in srgb,var(--oc) 40%,transparent),color-mix(in srgb,var(--oc) 16%,transparent) 55%,transparent)}
 }
-@keyframes ag-orb1{to{transform:translate(18vw,14vh) scale(1.12)}}
-@keyframes ag-orb2{to{transform:translate(-16vw,22vh) scale(.9)}}
-@keyframes ag-orb3{to{transform:translate(20vw,-16vh) scale(1.15)}}
-@keyframes ag-orb4{to{transform:translate(-22vw,-12vh) scale(1.08)}}
+@keyframes ag-orb1{to{transform:translate(30vw,22vh) scale(1.18)}}
+@keyframes ag-orb2{to{transform:translate(-28vw,32vh) scale(.85)}}
+@keyframes ag-orb3{to{transform:translate(32vw,-26vh) scale(1.2)}}
+@keyframes ag-orb4{to{transform:translate(-34vw,-22vh) scale(1.12)}}
 @keyframes ag-drift{to{transform:translate(3vw,-2vh) scale(1.06)}}
 #root{position:relative;z-index:1}
 
