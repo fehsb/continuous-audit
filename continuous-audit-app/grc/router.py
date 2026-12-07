@@ -327,8 +327,8 @@ async def _post(amb, x_email, fn, *a, planos=False):
     amb = _amb(amb)
     _pode_gravar(amb)
     if planos and amb == "prd" and not PLANOS_PRD:
-        raise HTTPException(423, "A fila de Planos propostos só grava em Produção depois do ajuste do fluxo F1 "
-                                 "(Cadastro de PA). Use a Simulação para testar.")
+        raise HTTPException(423, "A fila de Planos propostos só grava em Produção depois do ajuste do fluxo de "
+                                 "cadastro de plano de ação. Use a Simulação para testar.")
     u = _email(x_email)
     return await run_in_threadpool(_wrap, amb, u, _gravar, u, amb, fn, *a)
 

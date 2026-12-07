@@ -423,7 +423,12 @@ function PainelApontamentos({ toast }) {
             {rows.length} de {A.length} · status, categoria e RAS pela regra do dataset PBI "[PRD] Dashboard Apontamentos de Riscos" · hoje {fmtD(hoje)}</div>
         </div>
       </>}
-      {sel && <Modal title={`${sel.id} · ${sel.titulo}`} sub={`${sel.origem} · ${sel.criticidade} · ${sel.area}`} onClose={() => setSel(null)}>
+      {sel && <Modal title={`${sel.id} · ${sel.titulo}`} sub={`${sel.origem} · ${sel.criticidade} · ${sel.area}`} onClose={() => setSel(null)}
+        foot={<>
+          <button className="btn btn-ghost" onClick={() => setSel(null)}>Fechar</button>
+          <button className="btn btn-ghost" onClick={() => irPara("apontamentos", { item_id: sel.item_id })}>Abrir no cadastro</button>
+          {sel.status !== "Concluído" && <button className="btn btn-primary" onClick={() => irPara("encerramento", { item_id: sel.item_id })}>Dar baixa</button>}
+        </>}>
         <KV items={[["Status", <StBadge s={sel.status} />], ["Categoria", sel.categoria], ["Abertura", fmtD(sel.abertura)],
           ["Prazo do apontamento", fmtD(sel.prazo)], ["Prazo com planos", fmtD(sel.prazo_com_planos)], ["Novo prazo (extensão)", fmtD(sel.novo_prazo)],
           ["Fechamento", fmtD(sel.fechamento)], ["Dias em atraso", sel.dias_atraso], ["Aging", sel.aging], ["RAS", sel.ras],
@@ -483,6 +488,12 @@ function FilaExtensoes({ toast }) {
           onClick={() => set("status")(f.status === s ? "" : s)} active={f.status === s} />)}
         <Kpi label="Total" val={by("status").length} cls="c-blue" onClick={() => set("status")("")} active={!f.status} />
       </div>
+      {(() => { const ST = st.data?.status || [], pend = ST.slice(0, 3), n = P.filter(p => pend.includes(p.status)).length;
+        return st.data && <div className={`alert ${n ? "alert-warn" : "alert-info"}`} style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+          {n ? <><strong>{n} pedido(s) esperando o GRC</strong><span style={{ fontSize: 12.5 }}>(avaliação, aprovação ou deliberação do comitê)</span>
+            {pend.map(s => <button key={s} className="btn btn-ghost btn-sm" onClick={() => setF(p => ({ ...VAZIO, q: p.q, status: s }))}>{s}</button>)}</>
+            : <span>Nenhum pedido esperando o GRC agora. Abaixo, o histórico de todos os pedidos.</span>}
+        </div>; })()}
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 12 }}>
         <input className="filter-input" style={{ minWidth: 260 }} placeholder="Buscar GRCEX, GRCAP, GRCPL, título" value={f.q} onChange={e => set("q")(e.target.value)} />
       </div>
@@ -526,7 +537,7 @@ function FilaExtensoes({ toast }) {
       {sel && <Modal title={`${sel.extensao_id} · ${sel.apontamento} · ${sel.plano}`} sub={`${sel.status} · ${sel.origem} · ${sel.criticidade} · ${sel.area}`}
         onClose={() => setSel(null)}
         foot={<>
-          {!gst.data?.gravacao ? <span style={{ fontSize: 12, color: "var(--text-muted)", marginRight: "auto" }}>Modo leitura: a decisão continua no GESTAO até a virada (fase F3).</span>
+          {!gst.data?.gravacao ? <span style={{ fontSize: 12, color: "var(--text-muted)", marginRight: "auto" }}>Modo leitura: a decisão continua no Power App de gestão de prazos até a troca para este app.</span>
             : !gravacao && <span className="grc-pulse" style={{ fontSize: 12, color: "var(--primary)", marginRight: "auto" }}>Atualizando os dados: a gravação libera quando terminar.</span>}
           <button className="btn btn-ghost" onClick={() => setSel(null)}>Fechar</button>
         </>}>
@@ -561,11 +572,71 @@ const GRAU_COR = { "Baixo": "#16a34a", "Médio": "#f59e0b", "Alto": "#ea580c", "
 const MATRIZ = { "Baixa": ["Baixo", "Baixo", "Médio", "Médio"], "Média": ["Baixo", "Baixo", "Médio", "Alto"],
   "Alta": ["Baixo", "Médio", "Alto", "Crítico"], "Muito Alta": ["Baixo", "Médio", "Alto", "Crítico"] };
 
+// Tabelas "Relação de Riscos / Processos / Controles" do relatório da Matriz no Power BI.
+// Seguem os mesmos filtros da matriz (e a célula ou indicador clicado, se houver).
+function RelacaoMatriz({ riscos, titulo, cad, aba, setAba }) {
+  const [q, setQ] = useState("");
+  const cR = useMemo(() => Object.fromEntries((cad?.riscos || []).map(r => [r.item_id, r])), [cad]);
+  const cP = useMemo(() => Object.fromEntries((cad?.processos || []).map(p => [p.item_id, p])), [cad]);
+  const cC = useMemo(() => Object.fromEntries((cad?.controles || []).map(c => [c.item_id, c])), [cad]);
+  const ids = k => [...new Set(riscos.flatMap(r => (cR[r.item_id] || {})[k] || []))];
+  const procs = ids("processo_ids").map(i => cP[i]).filter(Boolean).sort((a, b) => (a.codigo || "").localeCompare(b.codigo || ""));
+  const ctrls = ids("controle_ids").map(i => cC[i]).filter(Boolean).sort((a, b) => (a.codigo || "").localeCompare(b.codigo || "", "pt", { numeric: true }));
+  const cod = (lst, m) => (lst || []).map(i => (m[i] || {}).codigo).filter(Boolean).join(", ");
+  const bate = o => !q || norm(Object.values(o).filter(v => typeof v === "string").join(" ")).includes(norm(q));
+  const G = g => <span style={{ color: GRAU_COR[g] || "inherit", fontWeight: 600 }}>{g || "—"}</span>;
+  const ABAS = [["riscos", "Riscos", riscos.length], ["processos", "Processos", procs.length], ["controles", "Controles", ctrls.length]];
+  const csv = () => {
+    const linhas = aba === "riscos" ? [["Risco", "Título", "Processos", "Controles", "Prob. inerente", "Impacto inerente", "Grau inerente", "Prob. residual", "Impacto residual", "Grau residual", "Subcategoria", "Categoria"],
+      ...riscos.map(r => [r.id, r.titulo, cod((cR[r.item_id] || {}).processo_ids, cP), cod((cR[r.item_id] || {}).controle_ids, cC), r.prob_inerente, r.impacto_inerente, r.grau_inerente, r.prob_residual, r.impacto_residual, r.grau_residual, r.subcategoria, r.categoria])]
+      : aba === "processos" ? [["Diretoria", "Área", "Macroprocesso", "Processo", "Nome", "Descrição"], ...procs.map(p => [p.diretoria, p.area, p.macro, p.codigo, p.processo, p.descricao])]
+      : [["Controle", "Título", "Descrição", "Efetividade", "Frequência", "Tipologia", "Operacionalização", "Objetivo", "Controle-chave", "Normativo"],
+        ...ctrls.map(c => [c.codigo, c.titulo, c.descricao, c.efetividade, c.frequencia, c.tipologia, c.operacionalizacao, c.objetivo, c.chave ? "Sim" : "Não", c.reg_id])];
+    const txt = "\ufeff" + linhas.map(l => l.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")).join("\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], { type: "text/csv" })); a.download = `matriz_${aba}.csv`; a.click();
+  };
+  return (
+    <div className="table-card" style={{ marginTop: 16 }}>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "10px 13px", borderBottom: "1px solid var(--border)", flexWrap: "wrap" }}>
+        <strong style={{ marginRight: 6 }}>Relação</strong>
+        {ABAS.map(([k, l, n]) => <button key={k} className={`btn btn-sm ${aba === k ? "btn-primary" : "btn-ghost"}`} onClick={() => setAba(k)}>{l} ({n})</button>)}
+        <span style={{ fontSize: 12, color: "var(--text-muted)" }}>{titulo ? `de: ${titulo}` : "seguindo os filtros acima"}</span>
+        <span style={{ flex: 1 }} />
+        <input className="filter-input" placeholder="Buscar nesta tabela" value={q} onChange={e => setQ(e.target.value)} style={{ width: 200 }} />
+        <button className="btn btn-ghost btn-sm" onClick={csv}>Baixar CSV</button>
+      </div>
+      {!cad && aba !== "riscos" ? <div className="loading" style={{ padding: 24 }}><div className="spinner" /></div> :
+      <div style={{ overflow: "auto", maxHeight: "60vh" }}>
+        {aba === "riscos" && <table className="grc-t"><thead className="sticky"><tr><th>Risco</th><th>Título</th><th>Processos</th><th>Controles</th>
+          <th>Inerente (P × I)</th><th>Grau inerente</th><th>Residual (P × I)</th><th>Grau residual</th><th>Subcategoria</th><th>Categoria</th></tr></thead>
+          <tbody>{riscos.filter(bate).map(r => { const c = cR[r.item_id] || {};
+            return <tr key={r.item_id || r.id}><td className="cell-mono">{r.id}</td><td className="w"><div className="clip" title={r.titulo}>{r.titulo}</div></td>
+              <td className="cell-mono" style={{ fontSize: 11 }}>{cod(c.processo_ids, cP) || "—"}</td><td className="cell-mono" style={{ fontSize: 11 }}>{cod(c.controle_ids, cC) || "—"}</td>
+              <td style={{ fontSize: 12 }}>{r.prob_inerente} × {r.impacto_inerente}</td><td>{G(r.grau_inerente)}</td>
+              <td style={{ fontSize: 12 }}>{r.prob_residual} × {r.impacto_residual}</td><td>{G(r.grau_residual)}</td>
+              <td style={{ fontSize: 12 }}>{r.subcategoria}</td><td style={{ fontSize: 12 }}>{r.categoria}</td></tr>; })}</tbody></table>}
+        {aba === "processos" && <table className="grc-t"><thead className="sticky"><tr><th>Diretoria</th><th>Área</th><th>Macroprocesso</th><th>Processo</th><th>Nome</th><th>Descrição</th></tr></thead>
+          <tbody>{procs.filter(bate).map(p => <tr key={p.item_id}><td style={{ fontSize: 12 }}>{p.diretoria}</td><td style={{ fontSize: 12 }}>{p.area}</td><td style={{ fontSize: 12 }}>{p.macro}</td>
+            <td className="cell-mono">{p.codigo}</td><td style={{ fontSize: 12 }}>{p.processo}</td><td className="w"><div className="clip" title={p.descricao}>{p.descricao}</div></td></tr>)}
+            {!procs.length && <tr><td colSpan={6} style={{ textAlign: "center", color: "var(--text-muted)", padding: 16 }}>Nenhum processo relacionado</td></tr>}</tbody></table>}
+        {aba === "controles" && <table className="grc-t"><thead className="sticky"><tr><th>Controle</th><th>Título</th><th>Descrição</th><th>Efetividade</th><th>Frequência</th><th>Tipologia</th><th>Operacionalização</th><th>Objetivo</th><th>Chave</th><th>Normativo</th></tr></thead>
+          <tbody>{ctrls.filter(bate).map(c => <tr key={c.item_id}><td className="cell-mono">{c.codigo}</td><td style={{ fontSize: 12 }}>{c.titulo}</td>
+            <td className="w"><div className="clip" title={c.descricao}>{c.descricao}</div></td><td>{c.efetividade || "—"}</td><td style={{ fontSize: 12 }}>{c.frequencia}</td>
+            <td style={{ fontSize: 12 }}>{c.tipologia}</td><td style={{ fontSize: 12 }}>{c.operacionalizacao}</td><td className="w"><div className="clip" title={c.objetivo}>{c.objetivo}</div></td>
+            <td>{c.chave ? "Sim" : "Não"}</td><td className="cell-mono" style={{ fontSize: 11 }}>{c.reg_id || "—"}</td></tr>)}
+            {!ctrls.length && <tr><td colSpan={10} style={{ textAlign: "center", color: "var(--text-muted)", padding: 16 }}>Nenhum controle relacionado</td></tr>}</tbody></table>}
+      </div>}
+    </div>
+  );
+}
+
 function MatrizRiscos({ toast }) {
   const [st, reload] = useGrc("matriz");
   const VZ = { cat: "", gi: "", gr: "", fonte: "", ctrl: "", aps: "", sub: "" };
   const [f, setF] = useState(VZ);
-  const [xf, setXf] = useState({ dire: "", area: "", semproc: "" });
+  const [xf, setXf] = useState({ dire: "", area: "", semproc: "", top5: "" });
+  const [cad] = useGrc("cadastros");          // para as tabelas completas (processos e controles relacionados)
+  const [aba, setAba] = useState("riscos");
   const [ano, setAno] = useState(String(new Date().getFullYear() - 1));
   const [cel, setCel] = useState(null);
   const [lista, setLista] = useState(null);
@@ -573,7 +644,8 @@ function MatrizRiscos({ toast }) {
   const DIMS = { cat: r => r.categoria, gi: r => r.grau_inerente || "(sem grau)", gr: r => r.grau_residual || "(sem grau)", fonte: r => r.fonte === "cadastro" ? "Cadastro (nunca reavaliado)" : "Último assessment",
     ctrl: ctrlG, aps: r => r.apontamentos_abertos > 0 ? "Com apontamento aberto" : "Sem apontamento aberto", sub: r => r.subcategoria };
   const ALL = (st.data?.riscos || []).filter(r => (!xf.dire || (r.diretorias || []).includes(xf.dire)) && (!xf.area || (r.areas || []).includes(xf.area))
-    && (!xf.semproc || (xf.semproc === "Sim") === !r.processos));
+    && (!xf.semproc || (xf.semproc === "Sim") === !r.processos)
+    && (!xf.top5 || (r.subcategoria || "").replace("(Top-5) ", "") === xf.top5));
   const D = st.data || {};
   const P = D.processos || [];
   const avAno = P.filter(p => p.modificado && p.modificado.slice(0, 4) === ano);
@@ -643,8 +715,12 @@ function MatrizRiscos({ toast }) {
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 12 }}>
         <Sel label="Diretoria (via processo)" value={xf.dire} onChange={v => setXf(p => ({ ...p, dire: v }))} options={uniq((D.riscos || []).flatMap(r => r.diretorias || []))} />
         <Sel label="Área (via processo)" value={xf.area} onChange={v => setXf(p => ({ ...p, area: v }))} options={uniq((D.riscos || []).flatMap(r => r.areas || []))} />
+        <Sel label="Top 5 Risks" value={xf.top5} onChange={v => setXf(p => ({ ...p, top5: v }))}
+          options={uniq((D.riscos || []).map(r => r.subcategoria || "").filter(x => x.startsWith("(Top-5) ")).map(x => x.replace("(Top-5) ", "")))} />
         <Sel label="Subcategoria (R1)" value={f.sub} onChange={pick("sub")} options={uniq(by("sub").map(r => r.subcategoria))} />
+        <Sel label="Categoria (R0)" value={f.cat} onChange={pick("cat")} options={uniq(by("cat").map(r => r.categoria))} />
         <Sel label="Sem processos?" value={xf.semproc} onChange={v => setXf(p => ({ ...p, semproc: v }))} options={["Sim", "Não"]} />
+        {(xf.dire || xf.area || xf.semproc || xf.top5) && <button className="btn btn-ghost btn-sm" onClick={() => setXf({ dire: "", area: "", semproc: "", top5: "" })}>Limpar filtros</button>}
       </div>
       <Chips f={f} labels={{ cat: "Categoria", gi: "Grau inerente", gr: "Grau residual", fonte: "Fonte", ctrl: "Controles", aps: "Apontamentos", sub: "Subcategoria" }}
         onClear={k => pick(k)("")} onClearAll={() => { setF(VZ); setCel(null); setLista(null); }} />
@@ -685,6 +761,7 @@ function MatrizRiscos({ toast }) {
           </div>
         </div>
       </div>
+      <RelacaoMatriz riscos={sel ? sel.itens : R} titulo={sel ? sel.titulo : null} cad={cad.data} aba={aba} setAba={setAba} />
       {D.processos && <>
         <div style={{ display: "flex", gap: 10, alignItems: "flex-end", margin: "18px 0 10px", flexWrap: "wrap" }}>
           <div style={{ fontWeight: 600, fontSize: 13, marginRight: 8 }}>Processos avaliados</div>
@@ -814,7 +891,7 @@ function FormApontamento({ ap, rf: ref, gravacao, onClose, onSaved, toast }) {
           {sel("criticidade", ref.criticidades)}</Campo>
         <Campo label="Diretoria *">{sel("diretoria", ref.diretorias)}</Campo>
         <Campo label="Área *">{sel("area", ref.areas)}</Campo>
-        <Campo label="Data de abertura *" dica={edicao ? "Abertura e prazo não se editam (R1.4)." : `Prazo de implementação = abertura + 30 dias: ${fmtD(prazo)}. Ciclo ${(f.data_abertura || "").slice(0, 4)}.`}>
+        <Campo label="Data de abertura *" dica={edicao ? "Abertura e prazo não se editam." : `Prazo de implementação = abertura + 30 dias: ${fmtD(prazo)}. Ciclo ${(f.data_abertura || "").slice(0, 4)}.`}>
           <input type="date" className="filter-input" disabled={edicao || !gravacao} value={f.data_abertura || ""} onChange={e => set("data_abertura")(e.target.value)} /></Campo>
         <Campo label="Top 5 risk">{sel("top5", ref.top5, "—")}</Campo>
         <Campo label={`Riscos relacionados ${ref.origens_sem_risco.includes((ref.origens.find(o => o.id === f.origem) || {}).nome) ? "(opcional para esta origem)" : "*"}`} span>
@@ -831,7 +908,7 @@ function ApontamentosPlanos({ toast }) {
   const [gs] = useGrc("status");
   const amb = useAmb();
   const [f, setF] = useState({ q: "", origem: "", crit: "", area: "", fech: "Em aberto" });
-  const [det, setDet] = useState(null);
+  const [det, setDet] = useState(() => (lerParam("apontamentos") || {}).item_id || null);
   const [form, setForm] = useState(null);   // null | "novo" | apontamento
   const A = st.data?.apontamentos || [];
   const ref = rs.data;
@@ -876,12 +953,13 @@ function ApontamentosPlanos({ toast }) {
             </table>
           </div>)}
         <div style={{ padding: "8px 13px", fontSize: 11, color: "var(--text-muted)", borderTop: "1px solid var(--border)" }}>
-          {rows.length} de {A.length} · APONTAMENTOS_DE_RISCOS {amb === "sim" ? "(PRD + simulação)" : "ao vivo"} · regras do PRD_FERRAMENTA_GRC_CRUD</div>
+          {rows.length} de {A.length} · lista de apontamentos {amb === "sim" ? "(produção + simulação)" : "ao vivo"} · mesmas regras do Power App de cadastro</div>
       </div>
       {atual && !form && <Modal title={`${atual.id} · ${atual.titulo}`} sub={`${atual.origem} · ${atual.criticidade} · ${atual.area} · ${atual.diretoria}`} onClose={() => setDet(null)}
-        foot={<><span style={{ marginRight: "auto", fontSize: 12, color: "var(--text-muted)" }}>Planos são criados pelo Cadastro de PA (fluxo F1) e aparecem aqui só para leitura.</span>
+        foot={<><span style={{ marginRight: "auto", fontSize: 12, color: "var(--text-muted)" }}>Para criar, cancelar ou concluir planos, use "Dar baixa".</span>
           <button className="btn btn-ghost" onClick={() => setDet(null)}>Fechar</button>
-          <button className="btn btn-primary" disabled={!gravacao || !ref} onClick={() => setForm(atual)}>Editar</button></>}>
+          <button className="btn btn-ghost" disabled={!gravacao || !ref} onClick={() => setForm(atual)}>Editar</button>
+          {!atual.fechamento && <button className="btn btn-primary" onClick={() => irPara("encerramento", { item_id: atual.item_id })}>Dar baixa</button>}</>}>
         <KV items={[["Abertura", fmtD(atual.abertura)], ["Prazo", fmtD(atual.prazo)], ["Ciclo", atual.ciclo], ["Fechamento", atual.fechamento ? fmtD(atual.fechamento) : "Em aberto"],
           ["Top 5 risk", atual.top5], ["Responsável", atual.responsavel], ["Status (PBI)", <StBadge s={atual.status} />], ["RAS", atual.ras]]} />
         <div style={{ margin: "14px 0 6px", fontWeight: 600 }}>Descrição</div>
@@ -904,13 +982,16 @@ function ApontamentosPlanos({ toast }) {
 }
 
 const wrap = C => props => <GrcBoundary><C {...props} /></GrcBoundary>;
+// Navegação entre abas com um item já escolhido (window.GrcIr vem do index.html).
+const irPara = (aba, p) => window.GrcIr && window.GrcIr(aba, p);
+const lerParam = aba => { const p = window.GrcParam; if (p && p.aba === aba) { window.GrcParam = null; return p; } return null; };
 // Peças compartilhadas com as abas de frontend/grc_cadastros.jsx (Riscos, Controles, Processos, Planos propostos).
 window.GrcKit = { useGrc, useAmb, getAmb: () => AMB, grcGet, grcPost, StatusBar, Sel, Kpi, Modal, KV, Campo, BarList, Colunas, Chips,
-  cross, contar, fmtD, uniq, norm, wrap, GRAU_COR, MATRIZ, PESO, hojeISO, Empilhada, empilhar, Legenda, CRIT_ORDEM, CRIT_COR, StBadge, ST_COR };
+  cross, contar, fmtD, uniq, norm, wrap, irPara, lerParam, GRAU_COR, MATRIZ, PESO, hojeISO, Empilhada, empilhar, Legenda, CRIT_ORDEM, CRIT_COR, StBadge, ST_COR };
 window.GrcPages = {
-  painel: { label: "Painel de Apontamentos", titulo: "Painel de Apontamentos", icon: "chart", C: wrap(PainelApontamentos) },
-  apontamentos: { label: "Apontamentos & Planos", titulo: "Apontamentos & Planos", icon: "flag", C: wrap(ApontamentosPlanos) },
-  extensoes: { label: "Pedidos de Prazo", titulo: "Fila de Pedidos de Prazo", icon: "check", C: wrap(FilaExtensoes) },
-  matriz: { label: "Matriz de Riscos", titulo: "Matriz de Riscos", icon: "grid", C: wrap(MatrizRiscos) },
+  painel: { label: "Painel de Apontamentos", titulo: "Painel de Apontamentos", icon: "chart", grupo: "Acompanhar", ordem: 1, C: wrap(PainelApontamentos) },
+  matriz: { label: "Matriz de Riscos", titulo: "Matriz de Riscos", icon: "grid", grupo: "Acompanhar", ordem: 3, C: wrap(MatrizRiscos) },
+  extensoes: { label: "Pedidos de Prazo", titulo: "Fila de Pedidos de Prazo", icon: "check", grupo: "Filas de trabalho", ordem: 1, C: wrap(FilaExtensoes) },
+  apontamentos: { label: "Apontamentos & Planos", titulo: "Apontamentos & Planos", icon: "flag", grupo: "Cadastros", ordem: 1, C: wrap(ApontamentosPlanos) },
 };
 })();

@@ -233,8 +233,8 @@ function Diligencia({ toast }) {
 const antes = window.GrcPages, novo = {};
 Object.keys(antes).forEach(k => {
   novo[k] = antes[k];
-  if (k === "painel") novo.diligencia = { label: "Diligência", titulo: "Diligência com Apontamentos", icon: "chart", C: K.wrap(Diligencia) };
+  if (k === "painel") novo.diligencia = { label: "Diligência", titulo: "Diligência com Apontamentos", icon: "chart", grupo: "Acompanhar", ordem: 2, C: K.wrap(Diligencia) };
 });
-if (!novo.diligencia) novo.diligencia = { label: "Diligência", titulo: "Diligência com Apontamentos", icon: "chart", C: K.wrap(Diligencia) };
+if (!novo.diligencia) novo.diligencia = { label: "Diligência", titulo: "Diligência com Apontamentos", icon: "chart", grupo: "Acompanhar", ordem: 2, C: K.wrap(Diligencia) };
 window.GrcPages = novo;
 })();

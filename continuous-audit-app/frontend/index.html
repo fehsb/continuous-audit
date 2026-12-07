@@ -4346,7 +4346,12 @@ function App() {
   ];
   // Abas do GRC (frontend/grc.jsx). Se o arquivo não carregar, o app segue sem elas.
   const GRC = window.GrcPages || {};
-  const GRC_NAV = Object.entries(GRC).map(([id, p]) => ({id:"grc:"+id, icon:p.icon, label:p.label}));
+  // Agrupadas pelo trabalho: acompanhar, filas de trabalho (o que espera decisão do GRC) e cadastros.
+  const GRUPOS = ["Acompanhar", "Filas de trabalho", "Cadastros"];
+  const GRC_NAV = Object.entries(GRC).map(([id, p]) => ({id:"grc:"+id, icon:p.icon, label:p.label, grupo:p.grupo||"Cadastros", ordem:p.ordem||9}))
+    .sort((a,b)=>GRUPOS.indexOf(a.grupo)-GRUPOS.indexOf(b.grupo)||a.ordem-b.ordem);
+  // Ir de uma aba do GRC para outra já com um item escolhido (ex.: do apontamento para a baixa dele).
+  window.GrcIr = (id, param) => { window.GrcParam = param ? { aba: id, ...param } : null; setPage("grc:"+id); };
   const grcPage = page.startsWith("grc:") ? GRC[page.slice(4)] : null;
 
   return (
@@ -4373,13 +4378,13 @@ function App() {
                 {n.badge&&<span className="nav-badge">{n.badge}</span>}
               </button>
             ))}
-            {GRC_NAV.length>0 && <div className="nav-label" style={{padding:"14px 12px 4px",fontSize:10,letterSpacing:".8px",textTransform:"uppercase",color:"rgba(255,255,255,.4)",fontFamily:"var(--mono)"}}>GRC</div>}
-            {GRC_NAV.map(n=>(
+            {GRC_NAV.map((n,i)=>(<React.Fragment key={n.id}>
+              {(i===0||GRC_NAV[i-1].grupo!==n.grupo) && <div className="nav-label" style={{padding:"14px 12px 4px",fontSize:10,letterSpacing:".8px",textTransform:"uppercase",color:"rgba(255,255,255,.4)",fontFamily:"var(--mono)"}}>GRC · {n.grupo}</div>}
               <button key={n.id} className={`nav-item${page===n.id?" active":""}`} onClick={()=>setPage(n.id)} title={collapsed?n.label:""}>
                 <span className="nav-icon" style={{display:"flex",alignItems:"center",justifyContent:"center"}}><Icon name={n.icon} size={15}/></span>
                 <span className="nav-label">{n.label}</span>
               </button>
-            ))}
+            </React.Fragment>))}
           </nav>
 
           <div className="sidebar-footer">

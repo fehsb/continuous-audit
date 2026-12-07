@@ -98,10 +98,10 @@ function CamposControle({ f, set, R, edicao, gravacao, d, comRiscos }) {
       <Campo label="Área *">{S(f, set, "area", R.areas, dis)}</Campo>
       <Campo label="Tags">{S(f, set, "tags", R.tags, dis, "—")}</Campo>
       {[["efetividade", "Efetividade"], ["frequencia", "Frequência"], ["tipologia", "Tipologia"], ["operacionalizacao", "Operacionalização"]].map(([k, l]) =>
-        <Campo key={k} label={`${l} *`} dica={edicao ? "Muda só por reavaliação do risco (R4.2)" : null}>{S(f, set, k, R[k], dis || edicao)}</Campo>)}
+        <Campo key={k} label={`${l} *`} dica={edicao ? "Muda só pela reavaliação do risco" : null}>{S(f, set, k, R[k], dis || edicao)}</Campo>)}
       <Campo label="REG ID">{<input className="filter-input" disabled={dis} value={f.reg_id || ""} onChange={e => set("reg_id")(e.target.value)} />}</Campo>
       <Campo label="Controle-chave"><label style={{ fontSize: 13 }}><input type="checkbox" disabled={dis} checked={!!f.chave} onChange={e => set("chave")(e.target.checked)} /> Sim</label></Campo>
-      <Campo label="Evidências (texto)" span dica="Anexos continuam pelo Power App ou pela biblioteca (R4.3).">{T(f, set, "evidencias", dis)}</Campo>
+      <Campo label="Evidências (texto)" span dica="Anexos continuam pelo Power App ou pela biblioteca de documentos.">{T(f, set, "evidencias", dis)}</Campo>
       {comRiscos && <Campo label="Riscos relacionados *" span><Pick opts={optsRisco(d)} value={f.riscos} onChange={set("riscos")} disabled={dis} ph="Buscar risco" /></Campo>}
     </div>
   );
@@ -166,7 +166,7 @@ function FormRisco({ r, d, procIni, gravacao, onClose, onSaved, toast }) {
   const dis = !gravacao;
   const setCN = k => v => setF(p => ({ ...p, controle_novo: { ...p.controle_novo, [k]: v } }));
   return (
-    <Modal title={edicao ? `Editar ${r.codigo}` : "Novo risco"} sub={edicao ? "Grau, probabilidade e impacto mudam só pela reavaliação (R3.5)" : "O ID (R + ID do item + 1000) é gravado na criação"}
+    <Modal title={edicao ? `Editar ${r.codigo}` : "Novo risco"} sub={edicao ? "Grau, probabilidade e impacto mudam só pela reavaliação do risco" : "O ID (R + ID do item + 1000) é gravado na criação"}
       onClose={onClose}
       foot={conf ? <>
         <span style={{ marginRight: "auto", fontSize: 12.5 }}>Confirma a alteração de: {diff.map(k => <strong key={k} style={{ marginRight: 8 }}>✔ {ROT_RISCO[k]}</strong>)}</span>
@@ -348,7 +348,7 @@ function Riscos({ toast }) {
       {!d ? <Rodinha /> : <>
         <div className="grc-charts">
           <BarList title="Categoria R0" sub="riscos" data={contar(cross(base, dims, f, "r0"), dims.r0)} sel={f.r0} onPick={set("r0")} />
-          <Colunas title="Grau residual vigente" sub="último assessment (E20)" data={contar(cross(base, dims, f, "gr"), dims.gr, GRAUS).filter(x => GRAUS.includes(x.k))}
+          <Colunas title="Grau residual vigente" sub="última avaliação" data={contar(cross(base, dims, f, "gr"), dims.gr, GRAUS).filter(x => GRAUS.includes(x.k))}
             sel={f.gr} onPick={set("gr")} cor={k => GRAU_COR[k]} />
           <Colunas title="Grau inerente vigente" sub="último assessment" data={contar(cross(base, dims, f, "gi"), dims.gi, GRAUS).filter(x => GRAUS.includes(x.k))}
             sel={f.gi} onPick={set("gi")} cor={k => GRAU_COR[k]} />
@@ -411,7 +411,7 @@ function Controles({ toast }) {
       {st.err && <div className="alert alert-warn">{st.err}</div>}
       {!d ? <Rodinha /> : <>
         <div className="grc-charts">
-          <BarList title="Efetividade vigente" sub="último assessment (E20)" data={contar(cross(base, dims, f, "ef"), dims.ef, d.ref.efetividade)} sel={f.ef} onPick={set("ef")} cor={k => EF_COR[k]} />
+          <BarList title="Efetividade vigente" sub="última avaliação" data={contar(cross(base, dims, f, "ef"), dims.ef, d.ref.efetividade)} sel={f.ef} onPick={set("ef")} cor={k => EF_COR[k]} />
           <BarList title="Área" sub="controles" data={contar(cross(base, dims, f, "area"), dims.area)} sel={f.area} onPick={set("area")} max={6} />
           <BarList title="Frequência" sub="vigente" data={contar(cross(base, dims, f, "freq"), dims.freq)} sel={f.freq} onPick={set("freq")} max={6} />
           <BarList title="Tipologia" sub="vigente" data={contar(cross(base, dims, f, "tip"), dims.tip)} sel={f.tip} onPick={set("tip")} />
@@ -628,10 +628,10 @@ function PlanosPropostos({ toast }) {
     <>
       <StatusBar st={st} onReload={reload} toast={toast} />
       {amb === "prd" && gs.data && !gs.data.gravacao_planos && <div className="alert" style={{ marginBottom: 14, fontSize: 12.5, background: "var(--surface)", border: "1px solid var(--border)" }}>
-        <strong>Decidir pela ferramenta fica travado em Produção até o ajuste do fluxo F1 (Cadastro de PA).</strong> Hoje o F1 ainda manda a aprovação pelo Teams.
-        Se o app também decidir, uma resposta tardia no Teams regrava o cadastro e o plano sai duplicado (E1). Para testar a fila, use a Simulação.</div>}
+        <strong>Decidir pela ferramenta fica travado em Produção até o ajuste do fluxo de cadastro de plano de ação no Power Automate.</strong> Hoje esse fluxo ainda manda a aprovação pelo Teams.
+        Se o app também decidir, uma resposta tardia no Teams regrava o cadastro e o plano sai duplicado. Para testar a fila, use a Simulação.</div>}
       {amb === "sim" && <div className="alert" style={{ marginBottom: 14, fontSize: 12.5, background: "var(--surface)", border: "1px solid var(--border)" }}>
-        Na Simulação a decisão grava só no teste. Em Produção, depois do ajuste, é o F1 que cria o plano e manda o e-mail ao solicitante quando o status vira Aprovado ou Reprovado.</div>}
+        Na Simulação a decisão grava só no teste. Em Produção, depois do ajuste, é o fluxo de cadastro de plano que cria o plano e manda o e-mail ao solicitante quando o status vira Aprovado ou Reprovado.</div>}
       {st.err && <div className="alert alert-warn">{st.err}</div>}
       <div className="kpi-grid">
         <Kpi label="Em análise" val={conta("Em análise")} cls="c-amber" onClick={() => setF({ ...f, status: "Em análise", alerta: "" })} active={f.status === "Em análise" && !f.alerta} />
@@ -662,7 +662,7 @@ function PlanosPropostos({ toast }) {
       </div>
       {c && <Modal title={`Plano proposto para ${c.apontamento}`} sub={`${c.status} · enviado em ${fmtD(c.criado)} por ${c.solicitante || "—"}`} onClose={() => setSel(null)}
         foot={c.status !== "Em análise" ? <button className="btn btn-ghost" onClick={() => setSel(null)}>Fechar</button> : <>
-          {!pode ? <span style={{ marginRight: "auto", fontSize: 12, color: "var(--text-muted)" }}>{amb === "prd" ? "Travado em Produção até o ajuste do F1." : "Aguarde a atualização terminar."}</span>
+          {!pode ? <span style={{ marginRight: "auto", fontSize: 12, color: "var(--text-muted)" }}>{amb === "prd" ? "Travado em Produção até o ajuste do fluxo de cadastro de plano." : "Aguarde a atualização terminar."}</span>
             : <span style={{ marginRight: "auto", fontSize: 12, color: "var(--text-muted)" }}>Reprovar exige justificativa.</span>}
           <button className="btn btn-ghost" disabled={!pode || saving || !com.trim()} onClick={() => decidir("Reprovado")}>Reprovar</button>
           <button className="btn btn-primary" disabled={!pode || saving} onClick={() => decidir("Aprovado")}>{saving ? "Gravando…" : "Aprovar"}</button></>}>
@@ -682,9 +682,9 @@ function PlanosPropostos({ toast }) {
 Object.assign(window.GrcKit, { FormControle, FormReavaliar, Pick, Grau, Ef, Rodape, ListaErros, gravar, obrigCampos: obrig, Rodinha });
 
 Object.assign(window.GrcPages, {
-  riscos: { label: "Riscos", titulo: "Riscos", icon: "grid", C: K.wrap(Riscos) },
-  controles: { label: "Controles", titulo: "Controles", icon: "check", C: K.wrap(Controles) },
-  processos: { label: "Processos", titulo: "Processos", icon: "chart", C: K.wrap(Processos) },
-  planos: { label: "Planos propostos", titulo: "Fila de Planos propostos", icon: "flag", C: K.wrap(PlanosPropostos) },
+  riscos: { label: "Riscos", titulo: "Riscos", icon: "grid", grupo: "Cadastros", ordem: 2, C: K.wrap(Riscos) },
+  controles: { label: "Controles", titulo: "Controles", icon: "check", grupo: "Cadastros", ordem: 3, C: K.wrap(Controles) },
+  processos: { label: "Processos", titulo: "Processos", icon: "chart", grupo: "Cadastros", ordem: 4, C: K.wrap(Processos) },
+  planos: { label: "Planos propostos", titulo: "Fila de Planos propostos", icon: "flag", grupo: "Filas de trabalho", ordem: 2, C: K.wrap(PlanosPropostos) },
 });
 })();

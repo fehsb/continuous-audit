@@ -174,7 +174,8 @@ function Baixa({ id, cad, cadReload, gravacao, toast, onBack, onDone }) {
               return <button key={x.item_id} className={`btn ${reavaliados[x.item_id] ? "btn-ghost" : "btn-primary"}`} disabled={!r || !gravacao}
                 onClick={() => setJanela({ reav: r })}>{reavaliados[x.item_id] ? "✓ " : ""}Reavaliar {x.codigo}{r ? ` (residual ${r.grau_residual || "—"})` : ""}</button>; })}
           </div></>}
-        <div style={{ marginTop: 16 }}><button className="btn btn-ghost" onClick={onBack}>Voltar à lista</button></div>
+        <div style={{ marginTop: 16, display: "flex", gap: 8 }}><button className="btn btn-ghost" onClick={onBack}>Voltar à lista</button>
+          <button className="btn btn-ghost" onClick={() => K.irPara("apontamentos", { item_id: String(id) })}>Ver o apontamento</button></div>
         {janela?.reav && <K.FormReavaliar r={janela.reav} d={d} gravacao={gravacao} toast={toast} doEncerramento
           onClose={() => setJanela(null)} onSaved={() => { setReavaliados(v => ({ ...v, [janela.reav.item_id]: true })); setJanela(null); cadReload(); }} />}
       </div>
@@ -257,8 +258,10 @@ function Baixa({ id, cad, cadReload, gravacao, toast, onBack, onDone }) {
           {evid.map((f, i) => <div key={i} style={{ fontSize: 12.5, marginTop: 4 }}>📎 {f.nome} ({mb(f.tam)}) <button className="btn btn-ghost btn-sm" onClick={() => setEvid(v => v.filter((_, j) => j !== i))}>✕</button></div>)}
         </div>
 
+        {erros.length > 0 && <div className="alert alert-warn" style={{ fontSize: 12.5, marginBottom: 10 }}>
+          <strong>Para salvar, falta:</strong>{[...new Set(erros)].map(e => <div key={e}>• {e}</div>)}</div>}
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          {erros.length > 0 && <span style={{ fontSize: 12.5, color: "var(--danger)" }}>{erros[0]}</span>}
+          {erros.length === 0 && gravacao && <span style={{ fontSize: 12.5, color: "var(--success)" }}>✓ Tudo pronto para salvar.</span>}
           {!gravacao && <span style={{ fontSize: 12, color: "var(--text-muted)" }}>Produção está em modo leitura. Troque para Simulação para testar a gravação.</span>}
           <span style={{ flex: 1 }} />
           <button className="btn btn-primary" disabled={!gravacao || saving || erros.length > 0} onClick={salvar}>{saving ? "Salvando…" : "Salvar baixa"}</button>
@@ -279,7 +282,7 @@ function Encerramento({ toast }) {
   const [cad, cadReload] = useGrc("cadastros");
   const [gs] = useGrc("status");
   const gravacao = !!gs.data?.gravacao && !st.refreshing && !cad.refreshing;
-  const [sel, setSel] = useState(null);
+  const [sel, setSel] = useState(() => (K.lerParam("encerramento") || {}).item_id || null);
   const [f, setF] = useState({ origem: "", crit: "", area: "", q: "" });
   const rows = st.data?.apontamentos || [];
   const vis = useMemo(() => rows.filter(a => (!f.origem || a.origem === f.origem) && (!f.crit || a.criticidade === f.crit)
@@ -301,7 +304,7 @@ function Encerramento({ toast }) {
         {st.loading && !st.data ? <div className="loading" style={{ padding: 30 }}><div className="spinner" /></div> :
         <table className="tbl"><thead><tr><th>ID</th><th>Título</th><th>Origem</th><th>Criticidade</th><th>Área</th><th>Abertura</th><th>Planos abertos</th></tr></thead>
           <tbody>{vis.map(a => <tr key={a.item_id} style={{ cursor: "pointer", background: a.sim ? "var(--warning-soft)" : undefined }} onClick={() => setSel(a.item_id)}>
-            <td className="cell-mono">{a.id}</td><td style={{ fontSize: 12.5 }}>{a.titulo}</td><td style={{ fontSize: 12 }}>{a.origem}</td>
+            <td className="cell-mono">{a.id}</td><td style={{ fontSize: 12.5, minWidth: 320 }}>{a.titulo}</td><td style={{ fontSize: 12 }}>{a.origem}</td>
             <td style={{ color: CRIT_COR[a.criticidade], fontWeight: 600 }}>{a.criticidade}</td><td style={{ fontSize: 12 }}>{a.area}</td>
             <td className="cell-mono">{fmtD(a.abertura)}</td><td className="cell-mono">{a.planos_abertos} de {a.planos}</td></tr>)}
             {!vis.length && <tr><td colSpan={7} style={{ textAlign: "center", color: "var(--text-muted)", padding: 16 }}>Nenhum apontamento em aberto com esses filtros</td></tr>}</tbody></table>}
@@ -311,6 +314,6 @@ function Encerramento({ toast }) {
 }
 
 Object.assign(window.GrcPages, {
-  encerramento: { label: "Baixa de Apontamentos", titulo: "Baixa de Apontamentos", icon: "check", C: K.wrap(Encerramento) },
+  encerramento: { label: "Baixa de Apontamentos", titulo: "Baixa de Apontamentos", icon: "check", grupo: "Filas de trabalho", ordem: 3, C: K.wrap(Encerramento) },
 });
 })();

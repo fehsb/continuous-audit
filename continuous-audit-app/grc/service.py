@@ -266,7 +266,7 @@ def matriz() -> dict:
         rid = str(r["_id"])
         v = rules.risco_vigente(r, por_risco.get(rid, []))
         out.append({
-            "id": r.get("RISCO_ID"), "titulo": r.get("TITULO_RISCO"), "categoria": r.get("CATEGORIA_RISCO_R0"),
+            "item_id": rid, "id": r.get("RISCO_ID"), "titulo": r.get("TITULO_RISCO"), "categoria": r.get("CATEGORIA_RISCO_R0"),
             "fonte": v["fonte"], "data_assessment": _d(v["data"]),
             "prob_inerente": v["prob_inerente"], "impacto_inerente": v["impacto_inerente"],
             "grau_inerente": v["grau_inerente"], "prob_residual": v["prob_residual"],

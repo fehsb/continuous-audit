@@ -2428,5 +2428,6 @@ def grc_enc_jsx():
 @app.get("/{full_path:path}", include_in_schema=False)
 def spa_fallback(full_path: str):
     if os.path.isfile(FRONTEND_INDEX):
-        return FileResponse(FRONTEND_INDEX)
+        # no-cache: depois de cada deploy o navegador busca a página nova (menu, scripts).
+        return FileResponse(FRONTEND_INDEX, headers={"Cache-Control": "no-cache"})
     raise HTTPException(404, "Frontend not found")

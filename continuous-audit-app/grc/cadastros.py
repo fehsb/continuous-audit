@@ -403,13 +403,13 @@ def fila_planos() -> dict:
         aviso = None
         if not ap:
             ap = por_norm.get(rules.norm_id(txt))
-            aviso = (f"O texto '{txt}' não bate exatamente com o GRCAP: o fluxo F1 cria o plano sem apontamento (E2)"
-                     if ap else f"'{txt}' não existe em APONTAMENTOS: o plano seria criado órfão (E2)")
+            aviso = (f"O texto '{txt}' não bate exatamente com o GRCAP: o fluxo de cadastro de plano cria o plano sem apontamento"
+                     if ap else f"'{txt}' não existe em APONTAMENTOS: o plano seria criado sem apontamento")
         mesmos = [p for p in planos_por_ap.get(str(ap["_id"]), [])
                   if _norm_txt(p.get("DESCRICAO_PLANO_DE_ACAO")) == _norm_txt(c.get("DESCRICAO_PLANO_DE_ACAO"))] if ap else []
         st = c.get("STATUS")
         if st == "Aprovado":
-            plano = ("nenhum plano com esta descrição" if not mesmos else "ok" if len(mesmos) == 1 else f"{len(mesmos)} planos iguais (E1)")
+            plano = ("nenhum plano com esta descrição" if not mesmos else "ok" if len(mesmos) == 1 else f"{len(mesmos)} planos iguais (duplicado)")
         else:
             plano = None
         out.append({
