@@ -12,7 +12,7 @@ from typing import Optional
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
@@ -2439,8 +2439,55 @@ def design_js():
     return FileResponse(os.path.join(FRONTEND_DIR, "design.js"), media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
 
+# App instalável no celular: manifesto, ícones e o service worker (só guarda a casca, nunca dados).
+@app.get("/manifest.webmanifest", include_in_schema=False)
+def pwa_manifest():
+    return FileResponse(os.path.join(FRONTEND_DIR, "manifest.webmanifest"), media_type="application/manifest+json",
+                        headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/sw.js", include_in_schema=False)
+def pwa_sw():
+    return FileResponse(os.path.join(FRONTEND_DIR, "sw.js"), media_type="text/javascript",
+                        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
+
+@app.get("/icons/{nome}", include_in_schema=False)
+def pwa_icon(nome: str):
+    caminho = os.path.join(FRONTEND_DIR, "icons", os.path.basename(nome))
+    if not nome.endswith(".png") or not os.path.isfile(caminho):
+        raise HTTPException(404, "Ícone não encontrado")
+    return FileResponse(caminho, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
+
+# Telas pré-compiladas (ver frontend_build.py). Só são usadas se baterem com as fontes atuais.
+@app.get("/dist/{nome}", include_in_schema=False)
+def dist_js(nome: str):
+    caminho = os.path.join(FRONTEND_DIR, "dist", os.path.basename(nome))
+    if not nome.endswith(".js") or not os.path.isfile(caminho):
+        raise HTTPException(404, "Arquivo não encontrado")
+    return FileResponse(caminho, media_type="text/javascript", headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
+def _pagina_inicial():
+    try:
+        import frontend_build
+        with open(FRONTEND_INDEX, encoding="utf-8") as f:
+            pagina = frontend_build.pagina_compilada(f.read())
+        print("Frontend:", "telas pré-compiladas" if pagina else "compilação no navegador (Babel)", flush=True)
+        return pagina
+    except Exception as e:  # nunca impede o app de subir
+        print("Frontend: pré-compilação ignorada:", e, flush=True)
+        return None
+
+
+_PAGINA_COMPILADA = _pagina_inicial() if os.path.isfile(FRONTEND_INDEX) else None
+
+
 @app.get("/{full_path:path}", include_in_schema=False)
 def spa_fallback(full_path: str):
+    if _PAGINA_COMPILADA:
+        return HTMLResponse(_PAGINA_COMPILADA, headers={"Cache-Control": "no-cache"})
     if os.path.isfile(FRONTEND_INDEX):
         # no-cache: depois de cada deploy o navegador busca a página nova (menu, scripts).
         return FileResponse(FRONTEND_INDEX, headers={"Cache-Control": "no-cache"})

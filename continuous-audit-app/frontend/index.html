@@ -2,7 +2,14 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+  <meta name="theme-color" content="#f2f4f9"/>
+  <meta name="mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="default"/>
+  <meta name="apple-mobile-web-app-title" content="Governança"/>
+  <link rel="manifest" href="/manifest.webmanifest"/>
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"/>
   <title>Governança CERC</title>
   <script>
     // Tema: claro por padrão; escuro só se o usuário escolheu. Aplicado antes do
@@ -346,6 +353,10 @@
 <body>
 <div id="root"></div>
 <script src="/design.js"></script>
+<script>
+  // App instalável: guarda só a casca (estilos, scripts, ícones). Dados e login nunca ficam no aparelho.
+  if ("serviceWorker" in navigator) addEventListener("load", function () { navigator.serviceWorker.register("/sw.js").catch(function () {}); });
+</script>
 <script type="text/babel" src="/grc.jsx"></script>
 <script type="text/babel" src="/grc_cadastros.jsx"></script>
 <script type="text/babel" src="/grc_diligencia.jsx"></script>
@@ -2012,6 +2023,7 @@ function TestDetail({test, user, risks, onClose, onEdit, onPause, onActivate, on
   const [drill, setDrill]   = useState(null);          // X4 — execução → achados
   const [showDiff, setShowDiff] = useState(false);     // U5
   const [restoreH, setRestoreH] = useState(null);      // X6 — versão a restaurar
+  const [hiBar, setHiBar]   = useState(null);          // barra do histórico em destaque (dica)
 
   function loadExecs(offset) {
     setExecsLoading(true);
@@ -2160,13 +2172,25 @@ function TestDetail({test, user, risks, onClose, onEdit, onPause, onActivate, on
 
               {trend.length>1 && (
                 <div className="sh-card">
-                  <h4>Achados nas últimas {trend.length} execuções <small>passe o mouse para ver o dia</small></h4>
-                  <div className="sh-hist">
+                  <h4>Achados nas últimas {trend.length} execuções <small>passe o mouse ou toque numa barra</small></h4>
+                  <div className={`sh-hist${hiBar!=null?" has-hi":""}`} onMouseLeave={()=>setHiBar(null)}>
                     {thr>0 && <div className="thr" style={{bottom:`${(thr/top)*100}%`}}><span>limite {fmtNum(thr)}</span></div>}
                     {trend.map((t,i)=>(
-                      <i key={i} title={`${String(t.d).slice(0,10)} · ${t.r==="ERROR"?"erro na execução":fmtNum(t.n||0)+" achado(s)"}`}
+                      <i key={i} className={hiBar===i?"on":""} onMouseEnter={()=>setHiBar(i)} onClick={()=>setHiBar(h=>h===i?null:i)}
                          style={{"--bc":barCor(t),height:`${Math.max(4,((t.n||0)/top)*100)}%`,animationDelay:`${i*25}ms`}}/>
                     ))}
+                    {hiBar!=null && trend[hiBar] && (()=>{
+                      const t = trend[hiBar], n = trend.length, x = (hiBar+.5)/n*100;
+                      const dia = new Date(String(t.d).slice(0,10)+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit"});
+                      return (
+                        <div className="sh-tip" style={{left:`${x}%`,bottom:`calc(${Math.max(4,((t.n||0)/top)*100)}% + 10px)`,
+                             transform:`translateX(${x<15?"-15%":x>85?"-85%":"-50%"})`,"--bc":barCor(t)}}>
+                          <small>{dia}</small>
+                          {t.r==="ERROR" ? <b>Erro na execução</b> : <b>{fmtNum(t.n||0)} {(t.n||0)===1?"achado":"achados"}</b>}
+                          {t.r!=="ERROR" && <span>{(t.n||0)>thr ? "acima do limite" : (t.n||0)>0 ? "abaixo do limite" : "sem achados"}</span>}
+                        </div>
+                      );
+                    })()}
                   </div>
                   <div className="sh-axis"><span>{String(trend[0].d).slice(5,10).split("-").reverse().join("/")}</span><span>{String(trend[trend.length-1].d).slice(5,10).split("-").reverse().join("/")}</span></div>
                   <div className="sh-leg">
@@ -4321,6 +4345,66 @@ function NavBtn({n, active, collapsed, onClick}) {
   );
 }
 
+// Celular: barra inferior com as telas mais usadas e uma gaveta com todas as outras.
+// Mesmas telas e selos de pendência do menu lateral (que some no celular).
+function MobileNav({NAV, GRC_NAV, page, setPage, isDark, applyTheme, user}) {
+  const [sheet, setSheet] = useState(null);           // null | "filas" | "mais"
+  useEffect(()=>{ if(!sheet) return; const f=e=>e.key==="Escape"&&setSheet(null); addEventListener("keydown",f); return ()=>removeEventListener("keydown",f); },[sheet]);
+  const all = [...NAV.map(n=>({...n, grupo:"Auditoria Contínua"})), ...GRC_NAV.map(n=>({...n, grupo:"GRC · "+n.grupo}))];
+  const filas = all.filter(n=>n.grupo==="GRC · Filas de trabalho");
+  const has = id => all.some(n=>n.id===id);
+  const FIX = ["tests","review"].concat(has("grc:painel")?["grc:painel"]:[]);
+  const soma = l => l.reduce((a,n)=>a+(n.badge||0),0);
+  const go = id => { setSheet(null); setPage(id); document.querySelector(".content")?.scrollTo({top:0}); };
+  const inFilas = filas.some(n=>n.id===page);
+  const inMais = !FIX.includes(page) && !inFilas;
+  const Btn = ({icon,label,on,badge,onClick}) => (
+    <button className={`mnav-b${on?" on":""}`} onClick={onClick} aria-current={on?"page":undefined} aria-label={badge?`${label} · ${badge} pendente${badge>1?"s":""}`:label}>
+      <span className="mnav-i"><Icon name={icon} size={19}/>{badge?<span className="nav-pip">{badge>99?"99+":badge}</span>:null}</span>
+      <span className="mnav-l">{label}</span>
+    </button>
+  );
+  const lista = sheet==="filas" ? filas : all;
+  const grupos = [...new Set(lista.map(n=>n.grupo))];
+  return (
+    <>
+      <nav className="mnav" aria-label="Navegação principal">
+        {FIX.map(id=>{ const n=all.find(x=>x.id===id); return n && <Btn key={id} icon={n.icon} label={id==="grc:painel"?"Painel":n.label} on={page===id} badge={n.badge} onClick={()=>go(id)}/>; })}
+        {filas.length>0 && <Btn icon="clock" label="Filas" on={inFilas||sheet==="filas"} badge={soma(filas)} onClick={()=>setSheet(s=>s==="filas"?null:"filas")}/>}
+        <Btn icon="grid" label="Mais" on={inMais||sheet==="mais"} onClick={()=>setSheet(s=>s==="mais"?null:"mais")}/>
+      </nav>
+      {sheet && (
+        <div className="msheet-ov" onClick={e=>e.target===e.currentTarget&&setSheet(null)}>
+          <div className="msheet" role="dialog" aria-modal="true" aria-label={sheet==="filas"?"Filas de trabalho":"Todas as telas"}>
+            <div className="msheet-grab"/>
+            <div className="msheet-hd">{sheet==="filas"?"Filas de trabalho":"Todas as telas"}
+              <button className="sh-x" onClick={()=>setSheet(null)} aria-label="Fechar"><Icon name="x" size={16}/></button></div>
+            {grupos.map(g=>(
+              <div key={g}>
+                {sheet==="mais" && <div className="msheet-g">{g}</div>}
+                <div className="msheet-grid">
+                  {lista.filter(n=>n.grupo===g).map(n=>(
+                    <button key={n.id} className={`msheet-it${page===n.id?" on":""}`} onClick={()=>go(n.id)}>
+                      <span className="nav-icon"><Icon name={n.icon} size={17}/>{n.badge?<span className="nav-pip">{n.badge}</span>:null}</span>
+                      <span>{n.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+            {sheet==="mais" && (
+              <div className="msheet-ft">
+                <button className="btn btn-ghost btn-sm" onClick={()=>applyTheme(isDark?"light":"dark")}><Icon name={isDark?"sun":"moon"} size={14}/> {isDark?"Tema claro":"Tema escuro"}</button>
+                {user?.email && <span>{user.email}</span>}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 function App() {
   const [user, setUser]       = useState(null);
   const [tests, setTests]     = useState([]);
@@ -4664,6 +4748,8 @@ function App() {
           </div>
         </main>
       </div>
+
+      <MobileNav NAV={NAV} GRC_NAV={GRC_NAV} page={page} setPage={setPage} isDark={isDark} applyTheme={applyTheme} user={user}/>
 
       {editor!==null&&<TestEditor test={editor?.test_id?editor:null} risks={risks} areas={areas} onClose={()=>setEditor(null)} onSave={handleSave} saving={saving}/>}
 

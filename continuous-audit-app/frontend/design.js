@@ -49,8 +49,29 @@
   }
   chartDefaults();
 
+  // Cor da barra do sistema no celular acompanha o tema
+  const corBarra = () => { const m = $('meta[name="theme-color"]'); if (m) m.content = document.documentElement.dataset.theme === "dark" ? "#06080f" : "#f2f4f9"; };
+  corBarra();
+  new MutationObserver(corBarra).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+  // ── Celular: tabelas com cabeçalho viram cartões (cada célula ganha o nome da coluna) ──
+  // Tabelas largas de dados (prévia, achados) seguem com rolagem lateral.
+  function cards() {
+    document.querySelectorAll("#root table").forEach(t => {
+      const ths = t.tHead ? [...t.tHead.rows[0]?.cells || []] : [];
+      if (ths.length < 3 || t.closest(".prev-wrap") || t.style.minWidth || t.dataset.nocards != null) return;
+      if (!t.classList.contains("ag-cards")) t.classList.add("ag-cards");
+      const nomes = ths.map(th => th.textContent.replace(/[▲▼↑↓⇅↕⌃⌄]/g, "").trim());
+      [...t.tBodies].forEach(tb => [...tb.rows].forEach(tr => {
+        if (tr.cells.length === 1 && tr.cells[0].colSpan > 1) { tr.classList.add("ag-cards-full"); return; }
+        let i = 0;
+        [...tr.cells].forEach(td => { const n = nomes[i] || ""; if (td.dataset.label !== n) td.dataset.label = n; i += td.colSpan || 1; });
+      }));
+    });
+  }
+
   let raf = 0;
-  const tick = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { pill(); kbar(); }); };
+  const tick = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { pill(); kbar(); cards(); }); };
   new MutationObserver(tick).observe(document.getElementById("root"), { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
   addEventListener("resize", tick);
 
