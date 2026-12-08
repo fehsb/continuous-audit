@@ -182,6 +182,20 @@ async def grc_ap_criar(body: ApontamentoIn, amb: Optional[str] = None, x_forward
     return await run_in_threadpool(_wrap, amb, u, _salvar_ap, None, body, u, amb)
 
 
+def _excluir_ap(item_id: str, amb: str):
+    sp.delete_item(service.L_APONT, item_id)
+    cache.invalidate(*[f"{amb}:{k}" for k in TODAS])
+    return {"ok": True, "id": item_id}
+
+
+@router.delete("/apontamentos/{item_id}")
+async def grc_ap_excluir(item_id: str, amb: Optional[str] = None, x_forwarded_email: Optional[str] = Header(None)):
+    amb = _amb(amb)
+    if amb != "beta":
+        raise HTTPException(423, "Exclusão só é permitida no SharePoint beta")
+    return await run_in_threadpool(_wrap, amb, _email(x_forwarded_email), _excluir_ap, item_id, amb)
+
+
 @router.post("/apontamentos/{item_id}")
 async def grc_ap_editar(item_id: str, body: ApontamentoIn, amb: Optional[str] = None, x_forwarded_email: Optional[str] = Header(None)):
     amb = _amb(amb)

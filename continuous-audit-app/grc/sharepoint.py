@@ -232,6 +232,14 @@ def create_item(name: str, fields: dict, id_campos=None) -> dict:
     return r
 
 
+def delete_item(name: str, item_id: str) -> None:
+    """Exclui o item da lista. Só existe no ambiente beta: em PRD o app nunca exclui."""
+    if MODO.get() != "beta":
+        raise GraphError(403, "Exclusão só é permitida no SharePoint beta")
+    _call("DELETE", f"{GRAPH}/sites/{site_id()}/lists/{list_id(name)}/items/{item_id}", attempts=1)
+    invalidate(name)
+
+
 _drive: dict = {}   # caminho do site -> id da biblioteca
 EVID_MAX = 45 * 1024 * 1024          # mesmo limite do anexo no app de encerramento (45 MB)
 

@@ -35,7 +35,7 @@ if (!document.getElementById("grc-css")) {
 
 // Ambiente: "prd" = Produção (leitura ao vivo) · "beta" = SharePoint beta (lê e grava direto no site
 // BETAFerramentaGRC, cópia do PRD sem fluxos de notificação). A escolha fica salva no navegador.
-let AMB = (["beta", "sim"].includes(localStorage.getItem("grc_amb"))) ? "beta" : "prd";
+let AMB = localStorage.getItem("grc_amb") === "prd" ? "prd" : "beta";   // padrão: SharePoint beta (Produção só lê)
 function setAmb(a) { AMB = a; localStorage.setItem("grc_amb", a); window.dispatchEvent(new Event("grc-amb")); }
 function useAmb() {
   const [a, setA] = useState(AMB);
@@ -51,6 +51,14 @@ async function grcGet(path) {
   if (!r.ok) throw new Error(j.detail || ("HTTP " + r.status));
   return j;
 }
+async function grcDelete(path) {
+  const r = await fetch("/api/grc/" + comAmb(path), { method: "DELETE", credentials: "same-origin" });
+  const t = await r.text();
+  let j; try { j = JSON.parse(t); } catch { j = { detail: t }; }
+  if (!r.ok) throw new Error(j.detail || ("HTTP " + r.status));
+  return j;
+}
+
 async function grcPost(path, body) {
   const r = await fetch("/api/grc/" + comAmb(path), { method: "POST", credentials: "same-origin",
     headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -859,6 +867,13 @@ function FormApontamento({ ap, rf: ref, gravacao, onClose, onSaved, toast }) {
     } catch (e) { toast ? toast(e.message, "error") : alert(e.message); }
     finally { setSaving(false); }
   };
+  async function excluir() {
+    if (!confirm(`Excluir ${ap.id} do SharePoint beta? Isso não pode ser desfeito.`)) return;
+    setSaving(true);
+    try { await grcDelete(`apontamentos/${ap.item_id}`); toast && toast(`${ap.id} excluído do beta`); onSaved({ id: ap.id, excluido: true }); }
+    catch (e) { toast ? toast(e.message, "error") : alert(e.message); }
+    finally { setSaving(false); }
+  }
   // Como no Power App (cadastro): ao escolher os riscos, o Top 5 sugerido é a subcategoria do 1º risco sem o "(Top-5) ".
   const escolherRiscos = v => setF(p => {
     const r1 = ((ref.riscos.find(r => r.id === String(v[0])) || {}).r1 || "").replace("(Top-5) ", "");
@@ -872,6 +887,7 @@ function FormApontamento({ ap, rf: ref, gravacao, onClose, onSaved, toast }) {
         {!gravacao ? <span style={{ fontSize: 12, color: "var(--text-muted)", marginRight: "auto" }}>Produção está em modo leitura. Troque para SharePoint beta para testar a gravação.</span>
           : erros.length > 0 && mudou ? <span style={{ fontSize: 12, color: "var(--danger)", marginRight: "auto" }}>{erros[0]}{erros.length > 1 ? ` (+${erros.length - 1})` : ""}</span>
           : <span style={{ marginRight: "auto" }} />}
+        {edicao && AMB === "beta" && gravacao && <button className="btn btn-ghost" style={{ color: "var(--danger)" }} disabled={saving} onClick={excluir}>Excluir do beta</button>}
         <button className="btn btn-ghost" onClick={onClose}>Cancelar</button>
         <button className="btn btn-primary" disabled={!gravacao || saving || !mudou || erros.length > 0} onClick={salvar}>{saving ? "Salvando…" : edicao ? "Salvar alterações" : "Criar apontamento"}</button>
       </>}>
@@ -968,7 +984,7 @@ function ApontamentosPlanos({ toast }) {
             {!atual.planos.length && <tr><td colSpan={6} style={{ color: "var(--text-muted)" }}>Sem plano de ação</td></tr>}</tbody></table>
       </Modal>}
       {form && ref && <FormApontamento ap={form === "novo" ? null : form} rf={ref} gravacao={gravacao} toast={toast}
-        onClose={() => setForm(null)} onSaved={r => { setForm(null); setDet(r.item_id); reload(); }} />}
+        onClose={() => setForm(null)} onSaved={r => { setForm(null); setDet(r.excluido ? null : r.item_id); reload(); }} />}
     </>
   );
 }
