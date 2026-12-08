@@ -623,23 +623,46 @@ def chave_pessoa(email) -> str:
     return (email or "").split("@")[0].strip().lower()
 
 
-def situacao_estrutura(*, ativa: bool, achou: bool, hr_ok: bool, proc: int, outros: int, marca: Optional[str] = None) -> str:
-    """Situação de uma área, em ordem de prioridade.
-    proc = processos; outros = controles + apontamentos vigentes + planos vigentes.
-    Dono ausente só vale se há algo vigente (histórico fechado não conta); sem a tabela de funcionários não há veredito."""
-    vig = proc + outros
-    if not ativa:
-        return "desativada"
-    if hr_ok and not achou and vig > 0:
-        return "dono"
-    if proc == 0 and outros > 0 and marca != "sem_processo":
-        return "processo"
-    if vig == 0 and marca != "revisada":
-        return "nada"
-    return "ok"
+_PARTICULAS = {"de", "da", "do", "dos", "das", "e"}
 
 
-def situacao_diretoria(*, ativa: bool, achou: bool, hr_ok: bool) -> str:
-    if not ativa:
-        return "desativada"
-    return "dono" if hr_ok and not achou else "ok"
+def _tokens(nome) -> list:
+    import unicodedata
+    s = unicodedata.normalize("NFKD", nome or "").encode("ascii", "ignore").decode().lower()
+    return [w for w in s.replace(".", " ").split() if w not in _PARTICULAS]
+
+
+def casa_nome(texto, pessoas: list) -> Optional[dict]:
+    """Nome escrito à mão (ex.: dono do controle "Iasmine Rinaldi") → pessoa da tabela de funcionários.
+    Casa se o primeiro nome é igual e os demais estão no nome completo; só vale se uma pessoa serve."""
+    t = _tokens(texto)
+    if not t:
+        return None
+    c = [p for p in pessoas if (tk := _tokens(p.get("nome")))[:1] == t[:1] and all(w in tk for w in t[1:])]
+    return c[0] if len(c) == 1 else None
+
+
+def valor_igual(a, b) -> bool:
+    """Compara o valor da prévia com o atual (ids como texto, vazio = None, Sim/Não como booleano)."""
+    def n(v):
+        if v is None or v == "":
+            return None
+        if isinstance(v, bool):
+            return v
+        return " ".join(str(v).split()).lower()
+    return n(a) == n(b)
+
+
+def reverter(linhas: list) -> list:
+    """Linhas do desfazer: só as que foram gravadas, de trás para frente, com de/para trocados.
+    Área criada não se apaga: vira desativação."""
+    out = []
+    for l in reversed(linhas or []):
+        if not l.get("ok"):
+            continue
+        if l.get("campo") == "criar":
+            out.append({**l, "campo": "ativo", "item_id": l.get("novo_id") or l.get("item_id"), "de": True, "para": False,
+                        "de_txt": "Sim", "para_txt": "Não"})
+            continue
+        out.append({**l, "de": l.get("para"), "para": l.get("de"), "de_txt": l.get("para_txt"), "para_txt": l.get("de_txt")})
+    return out

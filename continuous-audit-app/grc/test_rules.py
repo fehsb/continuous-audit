@@ -285,38 +285,30 @@ def test_chave_pessoa_ignora_dominio():
     assert R.chave_pessoa(None) == "" and R.chave_pessoa("") == ""
 
 
-def _sit(**k):
-    base = dict(ativa=True, achou=True, hr_ok=True, proc=5, outros=5, marca=None)
-    return R.situacao_estrutura(**{**base, **k})
+_PES = [{"login": "iasmine.rinaldi", "nome": "IASMINE MASSIGNAN RINALDI"}, {"login": "camila.carmo2", "nome": "CAMILA DO CARMO SOUZA"},
+        {"login": "ana.silva", "nome": "ANA PAULA SILVA"}, {"login": "ana.costa", "nome": "ANA SILVA COSTA"}]
 
 
-def test_situacao_estrutura_prioridade():
-    assert _sit() == "ok"
-    assert _sit(ativa=False, achou=False) == "desativada"                       # desativada vence tudo
-    assert _sit(achou=False) == "dono"                                          # dono ausente com item vigente
-    assert _sit(achou=False, proc=0, outros=3) == "dono"                        # dono vence "sem processo"
-    assert _sit(proc=0, outros=3) == "processo"
-    assert _sit(proc=0, outros=0) == "nada"
+def test_casa_nome_primeiro_nome_e_demais_contidos():
+    assert R.casa_nome("Iasmine Rinaldi", _PES)["login"] == "iasmine.rinaldi"
+    assert R.casa_nome("Camila Carmo", _PES)["login"] == "camila.carmo2"       # "do" é ignorado
+    assert R.casa_nome("Camila do Carmo", _PES)["login"] == "camila.carmo2"
+    assert R.casa_nome("Rinaldi", _PES) is None                                # primeiro nome precisa bater
+    assert R.casa_nome("Ana Silva", _PES) is None                              # duas pessoas servem: não casa
+    assert R.casa_nome("", _PES) is None
 
 
-def test_dono_ausente_so_com_algo_vigente():
-    assert _sit(achou=False, proc=0, outros=0) == "nada"                        # só histórico: sem alerta
-    assert _sit(achou=False, proc=1, outros=0) == "dono"                        # processo conta como vigente
+def test_valor_igual():
+    assert R.valor_igual("12", 12) and R.valor_igual(None, "") and R.valor_igual(True, True)
+    assert not R.valor_igual(True, None) and not R.valor_igual("Área  A", "Área B")
+    assert R.valor_igual("Área  A", "área a")
 
 
-def test_sem_tabela_de_funcionarios_nao_ha_veredito():
-    assert _sit(achou=False, hr_ok=False) == "ok"
-
-
-def test_marcas_tiram_da_fila():
-    assert _sit(proc=0, outros=3, marca="sem_processo") == "ok"
-    assert _sit(proc=0, outros=0, marca="revisada") == "ok"
-    assert _sit(proc=0, outros=0, marca="sem_processo") == "nada"
-    assert _sit(achou=False, marca="revisada") == "dono"                        # marca não esconde dono ausente
-
-
-def test_situacao_diretoria():
-    assert R.situacao_diretoria(ativa=True, achou=True, hr_ok=True) == "ok"
-    assert R.situacao_diretoria(ativa=True, achou=False, hr_ok=True) == "dono"
-    assert R.situacao_diretoria(ativa=True, achou=False, hr_ok=False) == "ok"
-    assert R.situacao_diretoria(ativa=False, achou=False, hr_ok=True) == "desativada"
+def test_reverter_so_gravadas_de_tras_para_frente_e_criar_vira_desativar():
+    l = [{"tipo": "area", "item_id": "__nova", "novo_id": "90", "campo": "criar", "ok": True},
+         {"tipo": "proc", "item_id": "5", "campo": "area", "de": "1", "para": "90", "de_txt": "A", "para_txt": "B", "ok": True},
+         {"tipo": "ctrl", "item_id": "7", "campo": "area", "de": "1", "para": "90", "ok": False}]
+    r = R.reverter(l)
+    assert [x["item_id"] for x in r] == ["5", "90"]
+    assert r[0]["de"] == "90" and r[0]["para"] == "1" and r[0]["para_txt"] == "A"
+    assert r[1]["campo"] == "ativo" and r[1]["para"] is False

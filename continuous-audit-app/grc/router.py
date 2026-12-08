@@ -377,30 +377,21 @@ async def grc_plano_decidir(item_id: str, body: dict = Body(...), amb: Optional[
     return await _post(amb, x_forwarded_email, lambda: cadastros.decidir_plano(item_id, body, u), planos=True)
 
 
-# ── Estrutura: donos de áreas e diretorias, coluna Ativa ────────────────────
+# ── Estrutura: diretorias, áreas, pessoas e mudanças (spec estrutura v2) ─────
 @router.get("/estrutura")
 async def grc_estrutura(fresh: bool = False, amb: Optional[str] = None):
     amb = _amb(amb)
     return await _ler(amb, "estrutura", estrutura.visao, fresh)
 
 
-@router.post("/estrutura/{tipo}/{item_id}/dono")
-async def grc_estr_dono(tipo: str, item_id: str, body: dict = Body(...), amb: Optional[str] = None, x_forwarded_email: Optional[str] = Header(None)):
-    if not body.get("etag"):
-        raise HTTPException(400, "eTag obrigatório")
-    return await _post(amb, x_forwarded_email, lambda: estrutura.trocar_dono(tipo, item_id, body))
+@router.post("/estrutura/aplicar")
+async def grc_estr_aplicar(body: dict = Body(...), amb: Optional[str] = None, x_forwarded_email: Optional[str] = Header(None)):
+    return await _post(amb, x_forwarded_email, lambda: estrutura.aplicar(body))
 
 
-@router.post("/estrutura/{tipo}/{item_id}/ativa")
-async def grc_estr_ativa(tipo: str, item_id: str, body: dict = Body(...), amb: Optional[str] = None, x_forwarded_email: Optional[str] = Header(None)):
-    if not body.get("etag"):
-        raise HTTPException(400, "eTag obrigatório")
-    return await _post(amb, x_forwarded_email, lambda: estrutura.alterar_ativa(tipo, item_id, body))
-
-
-@router.post("/estrutura/areas/{item_id}/marca")
-async def grc_estr_marca(item_id: str, body: dict = Body(...), amb: Optional[str] = None, x_forwarded_email: Optional[str] = Header(None)):
-    return await _post(amb, x_forwarded_email, lambda: estrutura.marcar(item_id, body))
+@router.post("/estrutura/mudancas/{mid}/desfazer")
+async def grc_estr_desfazer(mid: str, body: dict = Body(...), amb: Optional[str] = None, x_forwarded_email: Optional[str] = Header(None)):
+    return await _post(amb, x_forwarded_email, lambda: estrutura.desfazer(mid, body))
 
 
 # ── Baixa de apontamentos (app de encerramento) ─────────────────────────────
