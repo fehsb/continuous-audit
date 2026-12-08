@@ -2403,6 +2403,10 @@ FRONTEND_GRC   = os.path.join(os.path.dirname(__file__), "frontend", "grc.jsx")
 from grc.router import router as grc_router  # noqa: E402
 app.include_router(grc_router)
 
+# Reparo único das rodadas quebradas de 05–06/12/2026 — remover depois de usado.
+from one_off import reparo  # noqa: E402
+reparo.register(app, get_user)
+
 
 @app.get("/grc.jsx", include_in_schema=False)
 def grc_jsx():
