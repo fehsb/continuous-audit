@@ -13,7 +13,7 @@ from fastapi import APIRouter, Body, Header, HTTPException
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from . import apontamentos, cache, cadastros, diligencia, encerramento, estrutura, rules, service, sim, sharepoint as sp
+from . import apontamentos, cache, cadastros, diligencia, encerramento, estrutura, rules, service, sharepoint as sp
 
 router = APIRouter(prefix="/api/grc")
 WRITE_ENABLED = os.getenv("GRC_WRITE_ENABLED", "0") == "1"
@@ -22,7 +22,7 @@ WRITE_ENABLED = os.getenv("GRC_WRITE_ENABLED", "0") == "1"
 PLANOS_PRD = os.getenv("GRC_PLANOS_FILA_PRD", "0") == "1"
 
 
-AMBIENTES = ("prd", "sim")
+AMBIENTES = ("prd", "beta")
 
 
 def _email(x_forwarded_email: Optional[str]) -> str:
@@ -37,7 +37,7 @@ def _amb(amb: Optional[str]) -> str:
 
 def _pode_gravar(amb: str) -> None:
     if amb == "prd" and not WRITE_ENABLED:
-        raise HTTPException(423, "Gravação desligada em Produção: use o modo Simulação para testar.")
+        raise HTTPException(423, "Gravação desligada em Produção: use o ambiente SharePoint beta para testar.")
 
 
 def _wrap(amb, user, fn, *a):
@@ -62,15 +62,10 @@ def _wrap(amb, user, fn, *a):
 async def grc_status(amb: Optional[str] = None):
     amb = _amb(amb)
     st = await run_in_threadpool(sp.status)
-    st["gravacao"] = WRITE_ENABLED or amb == "sim"
+    st["gravacao"] = WRITE_ENABLED or amb == "beta"
     st["gravacao_prd"] = WRITE_ENABLED
-    st["gravacao_planos"] = (WRITE_ENABLED and PLANOS_PRD) or amb == "sim"
+    st["gravacao_planos"] = (WRITE_ENABLED and PLANOS_PRD) or amb == "beta"
     st["amb"] = amb
-    if amb == "sim":
-        try:
-            st["simulacao"] = await run_in_threadpool(sim.resumo)
-        except Exception as e:  # noqa: BLE001
-            st["simulacao"] = {"erro": f"{type(e).__name__}: {str(e)[:200]}"}
     return st
 
 
@@ -197,14 +192,6 @@ async def grc_ap_editar(item_id: str, body: ApontamentoIn, amb: Optional[str] = 
     return await run_in_threadpool(_wrap, amb, u, _salvar_ap, item_id, body, u, amb)
 
 
-@router.post("/simulacao/zerar")
-async def grc_sim_zerar(x_forwarded_email: Optional[str] = Header(None)):
-    n = await run_in_threadpool(sim.reset)
-    for k in TODAS:
-        cache.invalidate(f"sim:{k}")
-    return {"ok": True, "apagadas": n}
-
-
 class DecisaoIn(BaseModel):
     etag: str
     viabilidade: Optional[str] = None
@@ -221,7 +208,7 @@ def _audit(user: str, lista: str, item: str, antes: dict, depois: dict) -> Optio
                    f"lista STRING, item_id STRING, antes STRING, depois STRING)")
         db.execute(f"INSERT INTO {t} VALUES (:ts, :u, :s, :l, :i, :a, :d)",
                    {"ts": datetime.now(ZoneInfo("America/Sao_Paulo")).replace(tzinfo=None), "u": user,
-                    "s": sp.SITE_PATH, "l": lista, "i": str(item),
+                    "s": sp.site_path(), "l": lista, "i": str(item),
                     "a": json.dumps(antes, ensure_ascii=False, default=str),
                     "d": json.dumps(depois, ensure_ascii=False, default=str)})
         return None
@@ -255,8 +242,8 @@ def _decidir(item_id: str, body: DecisaoIn, user: str) -> dict:
         raise HTTPException(400, "Nada para gravar")
     antes = {k: ped.get(k) for k in ("viabilidade", "recomendacao", "decisao", "comentario")}
     sp.update_item(service.L_REQ, item_id, campos, body.etag)
-    sim_ = sp.MODO.get() == "sim"
-    aviso = None if sim_ else _audit(user, service.L_REQ, item_id, antes, campos)
+    beta_ = sp.MODO.get() == "beta"
+    aviso = None if beta_ else _audit(user, service.L_REQ, item_id, antes, campos)
     if campos.get("AprovacaoGestor") == "Solicitação Aprovada":            # R6.6
         aviso = _criar_extensao(item_id, user) or aviso
     cache.invalidate(f"{sp.MODO.get()}:painel", f"{sp.MODO.get()}:extensoes", f"{sp.MODO.get()}:diligencia")
@@ -277,7 +264,7 @@ def _criar_extensao(item_id: str, user: str) -> Optional[str]:
     if service._lk(ap, "Diretoria_responsavel_pelo_apont"):
         campos["DIRETORIA_RESPONSAVELLookupId"] = int(service._lk(ap, "Diretoria_responsavel_pelo_apont"))
     r = sp.create_item(service.L_EXT, campos)
-    return None if sp.MODO.get() == "sim" else _audit(user, service.L_EXT, r.get("id"), {}, campos)
+    return None if sp.MODO.get() == "beta" else _audit(user, service.L_EXT, r.get("id"), {}, campos)
 
 
 @router.post("/extensoes/{item_id}/decisao")
@@ -328,7 +315,7 @@ async def _post(amb, x_email, fn, *a, planos=False):
     _pode_gravar(amb)
     if planos and amb == "prd" and not PLANOS_PRD:
         raise HTTPException(423, "A fila de Planos propostos só grava em Produção depois do ajuste do fluxo de "
-                                 "cadastro de plano de ação. Use a Simulação para testar.")
+                                 "cadastro de plano de ação. Use o ambiente SharePoint beta para testar.")
     u = _email(x_email)
     return await run_in_threadpool(_wrap, amb, u, _gravar, u, amb, fn, *a)
 

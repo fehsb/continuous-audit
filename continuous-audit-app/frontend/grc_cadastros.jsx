@@ -61,7 +61,7 @@ const obrig = (f, campos) => campos.filter(([k]) => !String(f[k] ?? "").trim() &
 
 function Rodape({ gravacao, erros, mudou, saving, onClose, onSave, rotulo, extra }) {
   return <>
-    {!gravacao ? <span style={{ fontSize: 12, color: "var(--text-muted)", marginRight: "auto" }}>Produção está em modo leitura. Troque para Simulação para testar a gravação.</span>
+    {!gravacao ? <span style={{ fontSize: 12, color: "var(--text-muted)", marginRight: "auto" }}>Produção está em modo leitura. Troque para SharePoint beta para testar a gravação.</span>
       : erros.length > 0 && mudou ? <span style={{ fontSize: 12, color: "var(--danger)", marginRight: "auto" }}>{erros[0]}{erros.length > 1 ? ` (+${erros.length - 1})` : ""}</span>
       : <span style={{ marginRight: "auto" }}>{extra}</span>}
     <button className="btn btn-ghost" onClick={onClose}>Cancelar</button>
@@ -75,7 +75,7 @@ async function gravar(path, body, toast, setSaving, ok) {
   setSaving(true);
   try {
     const r = await grcPost(path, body);
-    toast && toast(`${r.id ? r.id + " gravado" : "Gravado"}${K.getAmb() === "sim" ? " (simulação)" : ""}${r.aviso ? " · " + r.aviso : ""}`);
+    toast && toast(`${r.id ? r.id + " gravado" : "Gravado"}${K.getAmb() === "beta" ? " (beta)" : ""}${r.aviso ? " · " + r.aviso : ""}`);
     ok(r);
   } catch (e) { toastErr(toast, e); }
   finally { setSaving(false); }
@@ -376,7 +376,7 @@ function Riscos({ toast }) {
             </table>
           </div>
           <div style={{ padding: "8px 13px", fontSize: 11, color: "var(--text-muted)", borderTop: "1px solid var(--border)" }}>
-            {rows.length} de {d.riscos.length}{rows.length > 400 ? " (mostrando 400)" : ""} · RISCOS + ASSESSMENTS {amb === "sim" ? "(PRD + simulação)" : "ao vivo"} · filtros pelo valor vigente</div>
+            {rows.length} de {d.riscos.length}{rows.length > 400 ? " (mostrando 400)" : ""} · RISCOS + ASSESSMENTS {amb === "beta" ? "(beta)" : "ao vivo"} · filtros pelo valor vigente</div>
         </div>
         {r && !modo && <DetalheRisco r={r} d={d} gravacao={gravacao} onClose={() => setSel(null)} onEdit={() => setModo("editar")}
           onReav={() => setModo("reavaliar")} onCtrl={() => setModo("controle")} />}
@@ -629,9 +629,9 @@ function PlanosPropostos({ toast }) {
       <StatusBar st={st} onReload={reload} toast={toast} />
       {amb === "prd" && gs.data && !gs.data.gravacao_planos && <div className="alert" style={{ marginBottom: 14, fontSize: 12.5, background: "var(--surface)", border: "1px solid var(--border)" }}>
         <strong>Decidir pela ferramenta fica travado em Produção até o ajuste do fluxo de cadastro de plano de ação no Power Automate.</strong> Hoje esse fluxo ainda manda a aprovação pelo Teams.
-        Se o app também decidir, uma resposta tardia no Teams regrava o cadastro e o plano sai duplicado. Para testar a fila, use a Simulação.</div>}
-      {amb === "sim" && <div className="alert" style={{ marginBottom: 14, fontSize: 12.5, background: "var(--surface)", border: "1px solid var(--border)" }}>
-        Na Simulação a decisão grava só no teste. Em Produção, depois do ajuste, é o fluxo de cadastro de plano que cria o plano e manda o e-mail ao solicitante quando o status vira Aprovado ou Reprovado.</div>}
+        Se o app também decidir, uma resposta tardia no Teams regrava o cadastro e o plano sai duplicado. Para testar a fila, use o SharePoint beta.</div>}
+      {amb === "beta" && <div className="alert" style={{ marginBottom: 14, fontSize: 12.5, background: "var(--surface)", border: "1px solid var(--border)" }}>
+        No SharePoint beta a decisão grava só no site de teste. Em Produção, depois do ajuste, é o fluxo de cadastro de plano que cria o plano e manda o e-mail ao solicitante quando o status vira Aprovado ou Reprovado.</div>}
       {st.err && <div className="alert alert-warn">{st.err}</div>}
       <div className="kpi-grid">
         <Kpi label="Em análise" val={conta("Em análise")} cls="c-amber" onClick={() => setF({ ...f, status: "Em análise", alerta: "" })} active={f.status === "Em análise" && !f.alerta} />

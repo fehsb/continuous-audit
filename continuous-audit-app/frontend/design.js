@@ -152,7 +152,7 @@
       tests.forEach(t => out.push({ t: t.test_name, sub: t.description, k: "Teste", g: "T", go: () => openTest(t.test_name) }));
     } catch (e) { /* sem testes na busca */ }
     try {
-      const p = await (await fetch("/api/grc/painel?amb=" + (localStorage.getItem("grc_amb") === "sim" ? "sim" : "prd"))).json();
+      const p = await (await fetch("/api/grc/painel?amb=" + (localStorage.getItem("grc_amb") === "beta" ? "beta" : "prd"))).json();
       (p.apontamentos || []).forEach(a => out.push({ t: `${a.id} · ${a.titulo}`, k: "Apontamento", g: "A", go: () => { window.GrcIr && window.GrcIr("apontamentos"); } }));
     } catch (e) { /* sem apontamentos na busca */ }
     return out;

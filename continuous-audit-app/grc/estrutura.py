@@ -58,7 +58,7 @@ def _titulo(s) -> str:
 
 
 def tem_coluna(lista: str) -> bool:
-    hit = sp._cache.get(("__ativa__", lista))
+    hit = sp._cache.get(("__ativa__", sp.site_path(), lista))
     if hit and time.time() - hit[0] < 300:
         return hit[1]
     try:
@@ -66,7 +66,7 @@ def tem_coluna(lista: str) -> bool:
         ok = any(c.get("name") == COL for c in r)
     except sp.GraphError:
         ok = False
-    sp._cache[("__ativa__", lista)] = (time.time(), ok)
+    sp._cache[("__ativa__", sp.site_path(), lista)] = (time.time(), ok)
     return ok
 
 
@@ -80,7 +80,7 @@ def marcas() -> dict:
         import db
         t = f"{os.getenv('CA_CATALOG', 'compliance')}.{os.getenv('CA_SCHEMA', 'continuous_audit')}.tb_grc_audit_log"
         rows = db.query(f"SELECT item_id, depois FROM {t} WHERE lista = :l AND site = :s ORDER BY ts",
-                        {"l": MARCA, "s": sp.SITE_PATH})
+                        {"l": MARCA, "s": sp.site_path()})
         out = {}
         for r in rows:
             out[str(r["item_id"])] = (json.loads(r["depois"] or "{}") or {}).get("marca")
@@ -196,7 +196,7 @@ def visao() -> dict:
     pessoas = sorted(({"login": p["login"], "nome": _titulo(p["nome"]), "cargo": _titulo(p.get("cargo")),
                        "gestor": _titulo(p.get("gestor")), "email": (p.get("email") or "").lower()}
                       for p in hr["lista"] if p["login"]), key=lambda p: p["nome"])
-    return {"site": sp.SITE_PATH, "hr_ok": hr["ok"], "hr_erro": hr["erro"],
+    return {"site": sp.site_path(), "hr_ok": hr["ok"], "hr_erro": hr["erro"],
             "coluna_ativa": {"areas": tem_coluna(S.L_AREAS), "diretorias": tem_coluna(S.L_DIRET)},
             "areas": sorted(areas, key=lambda a: (a["nome"] or "").lower()), "diretorias": diretorias, "pessoas": pessoas,
             "resumo": {k: contagem.get(k, 0) for k in ("dono", "processo", "nada", "ok", "desativada")}}
@@ -287,6 +287,6 @@ def marcar(item_id: str, b: dict) -> dict:
     if marca not in ("sem_processo", "revisada"):
         raise Invalido(["Marca inválida"])
     motivo = _motivo(b)
-    aviso = "Simulação: a marca não foi gravada (ela fica só no log de auditoria de Produção)." if sp.MODO.get() == "sim" else None
+    aviso = "Beta: a marca não foi gravada (ela fica só no log de auditoria de Produção)." if sp.MODO.get() == "beta" else None
     return {"item_id": item_id, "id": atual.get("Area"), "aviso": aviso,
             "gravacoes": [(MARCA, item_id, {}, {"marca": marca, "motivo": motivo, "area": atual.get("Area")})]}

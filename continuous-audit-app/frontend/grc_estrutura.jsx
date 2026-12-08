@@ -48,7 +48,7 @@ function TrocarDono({ tipo, it, d, onClose, onSaved, toast, gravacao }) {
     setBusy(true);
     try {
       const r = await grcPost(`estrutura/${tipo}/${it.item_id}/dono`, { etag: it.etag, login, motivo });
-      toast && toast(`Responsável de ${it.nome} trocado${K.getAmb() === "sim" ? " (simulação)" : ""}${r.aviso ? " · " + r.aviso : ""}`);
+      toast && toast(`Responsável de ${it.nome} trocado${K.getAmb() === "beta" ? " (beta)" : ""}${r.aviso ? " · " + r.aviso : ""}`);
       onSaved();
     } catch (e) { erro(toast, e); setBusy(false); }
   };
@@ -95,7 +95,7 @@ function Revisar({ tipo, it, d, onClose, onSaved, toast, gravacao }) {
       const r = ativar
         ? await grcPost(`estrutura/${tipo}/${it.item_id}/ativa`, { etag: it.etag, ativa: acao === "reativar", motivo, sucessora: suc, confirmar_vigentes: conf })
         : await grcPost(`estrutura/areas/${it.item_id}/marca`, { marca: acao, motivo });
-      toast && toast(`${it.nome}: registrado${K.getAmb() === "sim" ? " (simulação)" : ""}${r.aviso ? " · " + r.aviso : ""}`);
+      toast && toast(`${it.nome}: registrado${K.getAmb() === "beta" ? " (beta)" : ""}${r.aviso ? " · " + r.aviso : ""}`);
       onSaved();
     } catch (e) { erro(toast, e); setBusy(false); }
   };

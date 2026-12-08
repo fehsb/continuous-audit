@@ -33,9 +33,9 @@ if (!document.getElementById("grc-css")) {
   document.head.appendChild(css);
 }
 
-// Ambiente: "prd" = Produção (leitura ao vivo) · "sim" = Simulação (lê o PRD e grava numa
-// camada própria no Databricks, sem tocar no SharePoint). A escolha fica salva no navegador.
-let AMB = (localStorage.getItem("grc_amb") === "sim") ? "sim" : "prd";
+// Ambiente: "prd" = Produção (leitura ao vivo) · "beta" = SharePoint beta (lê e grava direto no site
+// BETAFerramentaGRC, cópia do PRD sem fluxos de notificação). A escolha fica salva no navegador.
+let AMB = (["beta", "sim"].includes(localStorage.getItem("grc_amb"))) ? "beta" : "prd";
 function setAmb(a) { AMB = a; localStorage.setItem("grc_amb", a); window.dispatchEvent(new Event("grc-amb")); }
 function useAmb() {
   const [a, setA] = useState(AMB);
@@ -112,21 +112,16 @@ function StatusBar({ st, onReload, toast }) {
   const amb = useAmb();
   const s = gs.data, c = st && st.data && st.data._cache;
   const busy = st && (st.refreshing || st.loading);
-  const zerar = async () => {
-    if (!confirm("Apagar todas as gravações da simulação? O SharePoint não é afetado.")) return;
-    try { const r = await grcPost("simulacao/zerar", {}); toast && toast(`Simulação zerada (${r.apagadas} gravações)`); reloadGs(); onReload && onReload(); }
-    catch (e) { toast ? toast(e.message, "error") : alert(e.message); }
-  };
   return (
     <>
-      <div className="alert" style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: amb === "sim" ? 0 : 14, flexWrap: "wrap",
+      <div className="alert" style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: amb === "beta" ? 0 : 14, flexWrap: "wrap",
         background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text-muted)", fontSize: 12.5,
-        borderRadius: amb === "sim" ? "10px 10px 0 0" : undefined }}>
+        borderRadius: amb === "beta" ? "10px 10px 0 0" : undefined }}>
         <div style={{ display: "flex", gap: 3, background: "var(--surface-alt)", padding: 3, borderRadius: 8 }}>
-          {[["prd", "Produção"], ["sim", "Simulação"]].map(([k, l]) =>
-            <button key={k} className={`btn btn-sm ${amb === k ? (k === "sim" ? "btn-warning" : "btn-primary") : "btn-ghost"}`}
-              style={{ border: "none", ...(amb === k && k === "sim" ? { background: "var(--warning)", color: "#fff" } : {}) }}
-              onClick={() => setAmb(k)} title={k === "sim" ? "Lê o PRD e grava numa camada de teste no Databricks" : "SharePoint GovernancaCERC ao vivo"}>{l}</button>)}
+          {[["prd", "Produção"], ["beta", "SharePoint beta"]].map(([k, l]) =>
+            <button key={k} className={`btn btn-sm ${amb === k ? (k === "beta" ? "btn-warning" : "btn-primary") : "btn-ghost"}`}
+              style={{ border: "none", ...(amb === k && k === "beta" ? { background: "var(--warning)", color: "#fff" } : {}) }}
+              onClick={() => setAmb(k)} title={k === "beta" ? "Site de teste BETAFerramentaGRC: lê e grava direto nele, sem notificações" : "SharePoint GovernancaCERC ao vivo"}>{l}</button>)}
         </div>
         <span style={{ width: 9, height: 9, borderRadius: "50%", background: s ? (s.ok ? "var(--success)" : "var(--danger)") : "var(--border-strong)" }} />
         <span>{s ? (s.ok ? `site ${s.site}` : (s.error || "indisponível")) : "verificando…"}</span>
@@ -137,15 +132,12 @@ function StatusBar({ st, onReload, toast }) {
         {busy && <span className="grc-pulse" style={{ color: "var(--primary)" }}>● atualizando</span>}
         {onReload && <button className="btn btn-ghost btn-sm" onClick={onReload} disabled={busy}>Recarregar</button>}
       </div>
-      {amb === "sim" && <div style={{ display: "flex", gap: 10, alignItems: "center", padding: "7px 13px", marginBottom: 14, fontSize: 12.5,
+      {amb === "beta" && <div style={{ display: "flex", gap: 10, alignItems: "center", padding: "7px 13px", marginBottom: 14, fontSize: 12.5,
         background: "var(--warning-soft)", border: "1px solid var(--warning-b)", borderTop: "none", borderRadius: "0 0 10px 10px", color: "var(--text)" }}>
-        <strong style={{ color: "var(--warning)" }}>SIMULAÇÃO</strong>
-        <span>Os dados vêm do PRD; o que você gravar fica só no teste e não chega ao SharePoint nem dispara fluxo.</span>
+        <strong style={{ color: "var(--warning)" }}>SHAREPOINT BETA</strong>
+        <span>Dados do site BETAFerramentaGRC (cópia do PRD). O que você gravar fica só nele; o PRD não é afetado e não há fluxo de notificação.</span>
         <span style={{ flex: 1 }} />
-        {s?.simulacao && (s.simulacao.erro ? <span style={{ color: "var(--danger)" }}>{s.simulacao.erro}</span>
-          : <span>{s.simulacao.gravacoes} gravações</span>)}
-        <button className="btn btn-ghost btn-sm" onClick={zerar}>Zerar simulação</button>
-      </div>}
+</div>}
     </>
   );
 }
@@ -862,7 +854,7 @@ function FormApontamento({ ap, rf: ref, gravacao, onClose, onSaved, toast }) {
     setSaving(true);
     try {
       const r = await grcPost(edicao ? `apontamentos/${ap.item_id}` : "apontamentos", { ...f, etag: edicao ? ap.etag : null });
-      toast && toast(`${r.id} ${edicao ? "atualizado" : "criado"}${AMB === "sim" ? " na simulação" : ""}${r.aviso ? " · " + r.aviso : ""}`);
+      toast && toast(`${r.id} ${edicao ? "atualizado" : "criado"}${AMB === "beta" ? " no beta" : ""}${r.aviso ? " · " + r.aviso : ""}`);
       onSaved(r);
     } catch (e) { toast ? toast(e.message, "error") : alert(e.message); }
     finally { setSaving(false); }
@@ -875,9 +867,9 @@ function FormApontamento({ ap, rf: ref, gravacao, onClose, onSaved, toast }) {
   const sel = (k, opts, ph) => <select className="sel-filter" style={{ width: "100%" }} value={f[k]} disabled={!gravacao} onChange={e => set(k)(e.target.value)}>
     <option value="">{ph || "Selecione"}</option>{opts.map(o => typeof o === "string" ? <option key={o} value={o}>{o}</option> : <option key={o.id} value={o.id}>{o.nome}</option>)}</select>;
   return (
-    <Modal title={edicao ? `Editar ${ap.id}` : "Novo apontamento"} sub={edicao ? `${ap.origem} · aberto em ${fmtD(ap.abertura)}` : (AMB === "sim" ? "Simulação: grava só no teste" : "Produção")} onClose={onClose}
+    <Modal title={edicao ? `Editar ${ap.id}` : "Novo apontamento"} sub={edicao ? `${ap.origem} · aberto em ${fmtD(ap.abertura)}` : (AMB === "beta" ? "SharePoint beta: grava só no site de teste" : "Produção")} onClose={onClose}
       foot={<>
-        {!gravacao ? <span style={{ fontSize: 12, color: "var(--text-muted)", marginRight: "auto" }}>Produção está em modo leitura. Troque para Simulação para testar a gravação.</span>
+        {!gravacao ? <span style={{ fontSize: 12, color: "var(--text-muted)", marginRight: "auto" }}>Produção está em modo leitura. Troque para SharePoint beta para testar a gravação.</span>
           : erros.length > 0 && mudou ? <span style={{ fontSize: 12, color: "var(--danger)", marginRight: "auto" }}>{erros[0]}{erros.length > 1 ? ` (+${erros.length - 1})` : ""}</span>
           : <span style={{ marginRight: "auto" }} />}
         <button className="btn btn-ghost" onClick={onClose}>Cancelar</button>
@@ -932,7 +924,7 @@ function ApontamentosPlanos({ toast }) {
           <Sel label="Área" value={f.area} onChange={set("area")} options={uniq(A.map(a => a.area))} />
           <Sel label="Fechamento" value={f.fech} onChange={set("fech")} options={["Em aberto", "Fechado"]} />
           <span style={{ flex: 1 }} />
-          <button className="btn btn-primary btn-sm" disabled={!gravacao || !ref} title={!gs.data?.gravacao ? "Produção em modo leitura: use Simulação" : ""}
+          <button className="btn btn-primary btn-sm" disabled={!gravacao || !ref} title={!gs.data?.gravacao ? "Produção em modo leitura: use o SharePoint beta" : ""}
             onClick={() => setForm("novo")}>+ Novo apontamento</button>
         </div>
         {st.loading && !st.data ? <div className="loading" style={{ padding: 30 }}><div className="spinner" /></div> : (
@@ -953,7 +945,7 @@ function ApontamentosPlanos({ toast }) {
             </table>
           </div>)}
         <div style={{ padding: "8px 13px", fontSize: 11, color: "var(--text-muted)", borderTop: "1px solid var(--border)" }}>
-          {rows.length} de {A.length} · lista de apontamentos {amb === "sim" ? "(produção + simulação)" : "ao vivo"} · mesmas regras do Power App de cadastro</div>
+          {rows.length} de {A.length} · lista de apontamentos {amb === "beta" ? "(beta)" : "ao vivo"} · mesmas regras do Power App de cadastro</div>
       </div>
       {atual && !form && <Modal title={`${atual.id} · ${atual.titulo}`} sub={`${atual.origem} · ${atual.criticidade} · ${atual.area} · ${atual.diretoria}`} onClose={() => setDet(null)}
         foot={<><span style={{ marginRight: "auto", fontSize: 12, color: "var(--text-muted)" }}>Para criar, cancelar ou concluir planos, use "Dar baixa".</span>

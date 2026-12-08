@@ -158,7 +158,7 @@ def painel() -> dict:
             "planos": [{k: _d(v) for k, v in p.items()} for p in pls],
         })
     out.sort(key=lambda x: (int(re.sub(r"\D", "", x["id"] or "") or 0), int(x["item_id"])), reverse=True)
-    return {"hoje": h.isoformat(), "site": sp.SITE_PATH, "apontamentos": out, "categorias": rules.CATEGORIAS}
+    return {"hoje": h.isoformat(), "site": sp.site_path(), "apontamentos": out, "categorias": rules.CATEGORIAS}
 
 
 # ── Fila de pedidos de prazo (3.6) ──────────────────────────────────────────
@@ -207,7 +207,7 @@ def fila_extensoes(user_email: str) -> dict:
             "pode_decidir": rules.pode_decidir(user_email, origem, resp_aud, resp_ris) if user_email else False,
         })
     out.sort(key=lambda x: x["criado"] or "", reverse=True)
-    return {"hoje": h.isoformat(), "site": sp.SITE_PATH, "pedidos": out, "status": rules.STATUS_PEDIDO,
+    return {"hoje": h.isoformat(), "site": sp.site_path(), "pedidos": out, "status": rules.STATUS_PEDIDO,
             "resp_auditoria": resp_aud, "resp_riscos": resp_ris}
 
 
@@ -285,6 +285,6 @@ def matriz() -> dict:
              "riscos_medio": sum(1 for x in out if x["grau_inerente"] == "Médio"),
              "riscos_baixo": sum(1 for x in out if x["grau_inerente"] == "Baixo"),
              "controles": len(controles), "ap_concluidos": fechados, "ap_em_curso": len(aponts) - fechados, "ap_total": len(aponts)}
-    return {"site": sp.SITE_PATH, "riscos": out, "probs": rules.PROBS, "impactos": rules.IMPACTOS,
+    return {"site": sp.site_path(), "riscos": out, "probs": rules.PROBS, "impactos": rules.IMPACTOS,
             "totais": {"processos": len(processos), "riscos": len(out), "controles": len(controles)},
             "processos": list(proc.values()), "evolucao": EVOLUCAO_HIST + [hoje_], "status_hist": STATUS_HIST}

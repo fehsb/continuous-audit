@@ -135,7 +135,7 @@ def visao() -> dict:
     ordena = lambda d: sorted(({"id": k, "nome": v} for k, v in d.items() if v), key=lambda x: x["nome"])  # noqa: E731
     ch = sp.choices
     return {
-        "site": sp.SITE_PATH, "riscos": out_r, "controles": out_c, "processos": out_p, "apontamentos": out_a, "planos": out_pl,
+        "site": sp.site_path(), "riscos": out_r, "controles": out_c, "processos": out_p, "apontamentos": out_a, "planos": out_pl,
         "ref": {
             "areas": ordena({k: v["nome"] for k, v in ref["areas"].items()}),
             "diretorias": ordena({k: v["nome"] for k, v in ref["diretorias"].items()}),
@@ -427,7 +427,7 @@ def fila_planos() -> dict:
     out.sort(key=lambda x: (x["status"] != "Em análise", x["criado"] or ""), reverse=False)
     em = [x for x in out if x["status"] == "Em análise"]
     resto = sorted((x for x in out if x["status"] != "Em análise"), key=lambda x: x["criado"] or "", reverse=True)
-    return {"site": sp.SITE_PATH, "cadastros": em + resto}
+    return {"site": sp.site_path(), "cadastros": em + resto}
 
 
 def _user_lookup(email: str) -> Optional[int]:

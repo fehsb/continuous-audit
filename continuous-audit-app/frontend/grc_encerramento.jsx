@@ -153,7 +153,7 @@ function Baixa({ id, cad, cadReload, gravacao, toast, onBack, onDone }) {
     try {
       const r = await grcPost(`encerramento/${id}`, { decisao, mudancas, novos: novos.map(({ area_nome, ...n }) => n),
         evidencias: evid.map(({ nome, conteudo }) => ({ nome, conteudo })), etags: Object.fromEntries(det.planos.map(p => [p.item_id, p.etag])) });
-      toast && toast(`${r.id} gravado${K.getAmb() === "sim" ? " (simulação)" : ""}${r.aviso ? " · " + r.aviso : ""}`);
+      toast && toast(`${r.id} gravado${K.getAmb() === "beta" ? " (beta)" : ""}${r.aviso ? " · " + r.aviso : ""}`);
       setRes(r); cadReload(); onDone();
     } catch (e) { toastErr(toast, e); }
     finally { setSaving(false); }
@@ -262,7 +262,7 @@ function Baixa({ id, cad, cadReload, gravacao, toast, onBack, onDone }) {
           <strong>Para salvar, falta:</strong>{[...new Set(erros)].map(e => <div key={e}>• {e}</div>)}</div>}
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           {erros.length === 0 && gravacao && <span style={{ fontSize: 12.5, color: "var(--success)" }}><Icon name="check" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>Tudo pronto para salvar.</span>}
-          {!gravacao && <span style={{ fontSize: 12, color: "var(--text-muted)" }}>Produção está em modo leitura. Troque para Simulação para testar a gravação.</span>}
+          {!gravacao && <span style={{ fontSize: 12, color: "var(--text-muted)" }}>Produção está em modo leitura. Troque para SharePoint beta para testar a gravação.</span>}
           <span style={{ flex: 1 }} />
           <button className="btn btn-primary" disabled={!gravacao || saving || erros.length > 0} onClick={salvar}>{saving ? "Salvando…" : "Salvar baixa"}</button>
         </div>
