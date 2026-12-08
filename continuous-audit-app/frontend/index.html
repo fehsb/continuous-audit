@@ -443,10 +443,6 @@ const api = {
   cloneTest:     (id)        => req("POST", `/tests/${id}/clone`),
   getTest:       (id)        => req("GET",  `/tests/${id}`),
   getOrchHealth: ()          => req("GET",  "/orchestrator-health"),
-  reparoEstado:  ()          => req("GET",  "/reparo"),
-  reparoLimpar:  ()          => req("POST", "/reparo/limpar"),
-  reparoRodar:   (testes)    => req("POST", "/reparo/rodar", {testes}),
-  reparoRun:     (id)        => req("GET",  `/reparo/run/${id}`),
   getIncidents:  (id, p)     => req("GET",  `/tests/${id}/incidents?` + new URLSearchParams(Object.fromEntries(Object.entries(p||{}).filter(([,v])=>v))).toString()),
   createTest:    (d,s)       => req("POST", `/tests?submit=${!!s}`, d),
   editTest:      (id,d,s)    => req("PUT",  `/tests/${id}?submit=${!!s}`, d),
@@ -4409,91 +4405,6 @@ function MobileNav({NAV, GRC_NAV, page, setPage, isDark, applyTheme, user}) {
   );
 }
 
-// Reparo único das rodadas quebradas de 05–06/12/2026 — remover depois de usado.
-function ReparoPanel({ toast, onDone }) {
-  const [st, setSt]       = useState(null);
-  const [busy, setBusy]   = useState(false);
-  const [sel, setSel]     = useState({});
-  const [run, setRun]     = useState(() => { try { return JSON.parse(localStorage.getItem("ca.reparo.run2")||"null"); } catch { return null; } });
-  const [runSt, setRunSt] = useState(null);
-  const [fechado, setFechado] = useState(false);
-
-  const carregar = () => api.reparoEstado().then(d => {
-    setSt(d);
-    setSel(p => Object.keys(p).length ? p : Object.fromEntries(d.testes.map(t => [t.nome, !t.usa_kn1 || d.kn1_ok])));
-  }).catch(e => setSt({erro: e.message}));
-  useEffect(() => { carregar(); }, []);
-
-  useEffect(() => {
-    if (!run) return;
-    let vivo = true, timer;
-    const tick = () => api.reparoRun(run.job_run_id).then(r => {
-      if (!vivo) return;
-      setRunSt(r);
-      if (["PENDING","QUEUED","RUNNING","TERMINATING","BLOCKED","WAITING_FOR_RETRY"].includes(r.estado)) timer = setTimeout(tick, 20000);
-      else { carregar(); onDone && onDone(); }
-    }).catch(() => { if (vivo) timer = setTimeout(tick, 30000); });
-    tick();
-    return () => { vivo = false; clearTimeout(timer); };
-  }, [run && run.job_run_id]);
-
-  if (fechado || !st || st.erro) return null;
-
-  async function limpar() {
-    if (!confirm(`Apagar ${st.linhas_execucoes} linhas "não executado" (e ${st.linhas_eventos} eventos) das rodadas quebradas de 05/12 16:48 e 06/12 06:01? Os resultados reais não são tocados.`)) return;
-    setBusy(true);
-    try { const r = await api.reparoLimpar(); toast(r.msg || `Limpo: ${r.apagadas_execucoes} execuções e ${r.apagadas_eventos} eventos`); await carregar(); onDone && onDone(); }
-    catch(e) { toast("Limpeza: " + e.message, "error"); }
-    finally { setBusy(false); }
-  }
-  async function rodar() {
-    const testes = Object.entries(sel).filter(([,v]) => v).map(([k]) => k);
-    if (!testes.length) return toast("Escolha ao menos um teste", "error");
-    if (!confirm(`Rodar agora (data de hoje) com o motor do job:\n\n${testes.join("\n")}\n\nOs achados notificam Slack e Planner como numa rodada normal.`)) return;
-    setBusy(true);
-    try { const r = await api.reparoRodar(testes); localStorage.setItem("ca.reparo.run2", JSON.stringify(r)); setRunSt(null); setRun(r); toast("Rodada de reparo disparada"); }
-    catch(e) { toast("Rodar: " + e.message, "error"); }
-    finally { setBusy(false); }
-  }
-
-  const sujo = st.linhas_execucoes > 0 || st.linhas_eventos > 0;
-  const rodando = runSt && ["PENDING","QUEUED","RUNNING","TERMINATING","BLOCKED"].includes(runSt.estado);
-  return (
-    <div className="alert" style={{marginBottom:14,background:"var(--surface)",border:"1px dashed var(--warning)",color:"var(--text)",display:"block"}}>
-      <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}>
-        <strong>🔧 Reparo único — rodadas quebradas de 05/12 e 06/12</strong>
-        <span style={{flex:1}}/>
-        <button className="btn btn-ghost btn-sm" onClick={()=>setFechado(true)}>Ocultar</button>
-      </div>
-      <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",marginBottom:10}}>
-        <span>1. Linhas falsas de "não executado": <strong>{st.linhas_execucoes}</strong> execuções · <strong>{st.linhas_eventos}</strong> eventos {sujo ? `(esperado ${st.esperado})` : "✅ limpo"}</span>
-        {sujo && <button className="btn btn-sm" disabled={busy} onClick={limpar}>Limpar</button>}
-      </div>
-      <div style={{marginBottom:6}}>2. Rodar os mensais que faltaram:</div>
-      {st.testes.map(t => {
-        const bloq = t.usa_kn1 && !st.kn1_ok;
-        return (
-          <label key={t.nome} style={{display:"flex",alignItems:"center",gap:8,margin:"3px 0 3px 14px",opacity:bloq?.55:1}}>
-            <input type="checkbox" disabled={bloq||busy||rodando} checked={!!sel[t.nome] && !bloq} onChange={e=>setSel(p=>({...p,[t.nome]:e.target.checked}))}/>
-            <code>{t.nome}</code>
-            {t.ultima && <span style={{color:"var(--text-muted)",fontSize:12}}>última: {t.ultima.resultado} em {fmt(t.ultima.em)}</span>}
-            {bloq && <span style={{color:"var(--warning)",fontSize:12}}>aguardando a KN1 com datas (hoje: {Object.values(st.kn1_tipos||{}).join(", ")||"?"})</span>}
-          </label>
-        );
-      })}
-      <div style={{display:"flex",alignItems:"center",gap:10,marginTop:8,flexWrap:"wrap"}}>
-        <button className="btn btn-primary btn-sm" disabled={busy||rodando} onClick={rodar}>Rodar agora</button>
-        {runSt && <span style={{fontSize:12}}>
-          rodada {run.rodada}: <strong>{runSt.resultado || runSt.estado}</strong>
-          {runSt.url && <> · <a href={runSt.url} target="_blank" rel="noreferrer">abrir no Databricks</a></>}
-          {runSt.saida && <> · {runSt.saida.testes.map(x => `${x.test}: ${x.status}${x.motivo?` (${x.motivo})`:""}`).join(" · ")}{runSt.saida.slack_ok ? " · Slack enviado" : ""}</>}
-          {runSt.erro && <span style={{color:"var(--danger)"}}> · {runSt.erro}</span>}
-        </span>}
-      </div>
-    </div>
-  );
-}
-
 function App() {
   const [user, setUser]       = useState(null);
   const [tests, setTests]     = useState([]);
@@ -4723,7 +4634,6 @@ function App() {
                 Warehouse iniciando — tentando novamente automaticamente (tentativa {coldTry} de 3)…
               </div>
             )}
-            {page==="tests"&&user?.can_self_review&&<ReparoPanel toast={toast} onDone={loadAll}/>}
             {page==="tests"&&(
               <>
                 {(()=>{
