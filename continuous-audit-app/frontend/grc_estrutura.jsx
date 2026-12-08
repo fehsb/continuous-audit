@@ -191,7 +191,7 @@ function Estrutura({ toast }) {
 }
 
 const novo = { ...window.GrcPages };
-novo.estrutura = { label: "Estrutura", titulo: "Estrutura: donos de áreas e diretorias", icon: "route", grupo: "Cadastros", ordem: 9, C: K.wrap(Estrutura),
+novo.estrutura = { label: "Estrutura", titulo: "Estrutura: donos de áreas e diretorias", icon: "users", grupo: "Cadastros", ordem: 9, C: K.wrap(Estrutura),
   pend: { path: "estrutura", conta: d => (d.areas || []).filter(a => a.situacao === "dono").length + (d.diretorias || []).filter(a => a.situacao === "dono").length } };
 window.GrcPages = novo;
 })();
