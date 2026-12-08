@@ -13,7 +13,7 @@ from fastapi import APIRouter, Body, Header, HTTPException
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from . import apontamentos, cache, cadastros, diligencia, encerramento, rules, service, sim, sharepoint as sp
+from . import apontamentos, cache, cadastros, diligencia, encerramento, estrutura, rules, service, sim, sharepoint as sp
 
 router = APIRouter(prefix="/api/grc")
 WRITE_ENABLED = os.getenv("GRC_WRITE_ENABLED", "0") == "1"
@@ -80,7 +80,7 @@ def _fila():
 
 cache.warm({"prd:painel": service.painel, "prd:matriz": service.matriz, "prd:extensoes": _fila,
             "prd:cadastros": lambda: cadastros.visao(), "prd:planos": lambda: cadastros.fila_planos(),
-            "prd:diligencia": diligencia.base})
+            "prd:diligencia": diligencia.base, "prd:estrutura": estrutura.visao})
 
 
 def _fresh_sp():
@@ -289,7 +289,7 @@ async def grc_decisao(item_id: str, body: DecisaoIn, amb: Optional[str] = None, 
 
 
 # ── Riscos, Controles, Processos (3.3–3.5) e Planos propostos (3.7) ─────────
-TODAS = ("painel", "extensoes", "matriz", "apref", "cadastros", "planos", "diligencia", "encerramento")
+TODAS = ("painel", "extensoes", "matriz", "apref", "cadastros", "planos", "diligencia", "encerramento", "estrutura")
 
 
 @router.get("/cadastros")
@@ -388,6 +388,32 @@ async def grc_plano_decidir(item_id: str, body: dict = Body(...), amb: Optional[
         raise HTTPException(400, "eTag obrigatório")
     u = _email(x_forwarded_email)
     return await _post(amb, x_forwarded_email, lambda: cadastros.decidir_plano(item_id, body, u), planos=True)
+
+
+# ── Estrutura: donos de áreas e diretorias, coluna Ativa ────────────────────
+@router.get("/estrutura")
+async def grc_estrutura(fresh: bool = False, amb: Optional[str] = None):
+    amb = _amb(amb)
+    return await _ler(amb, "estrutura", estrutura.visao, fresh)
+
+
+@router.post("/estrutura/{tipo}/{item_id}/dono")
+async def grc_estr_dono(tipo: str, item_id: str, body: dict = Body(...), amb: Optional[str] = None, x_forwarded_email: Optional[str] = Header(None)):
+    if not body.get("etag"):
+        raise HTTPException(400, "eTag obrigatório")
+    return await _post(amb, x_forwarded_email, lambda: estrutura.trocar_dono(tipo, item_id, body))
+
+
+@router.post("/estrutura/{tipo}/{item_id}/ativa")
+async def grc_estr_ativa(tipo: str, item_id: str, body: dict = Body(...), amb: Optional[str] = None, x_forwarded_email: Optional[str] = Header(None)):
+    if not body.get("etag"):
+        raise HTTPException(400, "eTag obrigatório")
+    return await _post(amb, x_forwarded_email, lambda: estrutura.alterar_ativa(tipo, item_id, body))
+
+
+@router.post("/estrutura/areas/{item_id}/marca")
+async def grc_estr_marca(item_id: str, body: dict = Body(...), amb: Optional[str] = None, x_forwarded_email: Optional[str] = Header(None)):
+    return await _post(amb, x_forwarded_email, lambda: estrutura.marcar(item_id, body))
 
 
 # ── Baixa de apontamentos (app de encerramento) ─────────────────────────────

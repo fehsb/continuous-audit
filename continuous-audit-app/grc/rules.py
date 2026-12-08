@@ -615,3 +615,31 @@ def prazo_limite_plano(criticidade: Optional[str], abertura_ap: Optional[date], 
 
 def id_plano(item_id) -> str:
     return f"GRCPL-{int(item_id)}"
+
+
+# ── Estrutura: donos de áreas e diretorias ──────────────────────────────────
+def chave_pessoa(email) -> str:
+    """Parte do e-mail antes do @: .com e .inf.br valem igual (o campo do SharePoint é uma pessoa do diretório)."""
+    return (email or "").split("@")[0].strip().lower()
+
+
+def situacao_estrutura(*, ativa: bool, achou: bool, hr_ok: bool, proc: int, outros: int, marca: Optional[str] = None) -> str:
+    """Situação de uma área, em ordem de prioridade.
+    proc = processos; outros = controles + apontamentos vigentes + planos vigentes.
+    Dono ausente só vale se há algo vigente (histórico fechado não conta); sem a tabela de funcionários não há veredito."""
+    vig = proc + outros
+    if not ativa:
+        return "desativada"
+    if hr_ok and not achou and vig > 0:
+        return "dono"
+    if proc == 0 and outros > 0 and marca != "sem_processo":
+        return "processo"
+    if vig == 0 and marca != "revisada":
+        return "nada"
+    return "ok"
+
+
+def situacao_diretoria(*, ativa: bool, achou: bool, hr_ok: bool) -> str:
+    if not ativa:
+        return "desativada"
+    return "dono" if hr_ok and not achou else "ok"

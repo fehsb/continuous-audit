@@ -276,3 +276,47 @@ def test_prazo_limite_plano():
     assert R.prazo_limite_plano("Crítica", ab, None) == date(2026, 3, 11)
     assert R.prazo_limite_plano("Externo", ab, None) == date(2026, 12, 31)
     assert R.prazo_limite_plano("Alta", ab, date(2026, 8, 1)) == date(2026, 8, 1)
+
+
+# ── Estrutura: donos de áreas e diretorias ──────────────────────────────────
+def test_chave_pessoa_ignora_dominio():
+    assert R.chave_pessoa("Felipe.Trucolo@cerc.inf.br") == "felipe.trucolo"
+    assert R.chave_pessoa("felipe.trucolo@cerc.com") == R.chave_pessoa("felipe.trucolo@cerc.inf.br")
+    assert R.chave_pessoa(None) == "" and R.chave_pessoa("") == ""
+
+
+def _sit(**k):
+    base = dict(ativa=True, achou=True, hr_ok=True, proc=5, outros=5, marca=None)
+    return R.situacao_estrutura(**{**base, **k})
+
+
+def test_situacao_estrutura_prioridade():
+    assert _sit() == "ok"
+    assert _sit(ativa=False, achou=False) == "desativada"                       # desativada vence tudo
+    assert _sit(achou=False) == "dono"                                          # dono ausente com item vigente
+    assert _sit(achou=False, proc=0, outros=3) == "dono"                        # dono vence "sem processo"
+    assert _sit(proc=0, outros=3) == "processo"
+    assert _sit(proc=0, outros=0) == "nada"
+
+
+def test_dono_ausente_so_com_algo_vigente():
+    assert _sit(achou=False, proc=0, outros=0) == "nada"                        # só histórico: sem alerta
+    assert _sit(achou=False, proc=1, outros=0) == "dono"                        # processo conta como vigente
+
+
+def test_sem_tabela_de_funcionarios_nao_ha_veredito():
+    assert _sit(achou=False, hr_ok=False) == "ok"
+
+
+def test_marcas_tiram_da_fila():
+    assert _sit(proc=0, outros=3, marca="sem_processo") == "ok"
+    assert _sit(proc=0, outros=0, marca="revisada") == "ok"
+    assert _sit(proc=0, outros=0, marca="sem_processo") == "nada"
+    assert _sit(achou=False, marca="revisada") == "dono"                        # marca não esconde dono ausente
+
+
+def test_situacao_diretoria():
+    assert R.situacao_diretoria(ativa=True, achou=True, hr_ok=True) == "ok"
+    assert R.situacao_diretoria(ativa=True, achou=False, hr_ok=True) == "dono"
+    assert R.situacao_diretoria(ativa=True, achou=False, hr_ok=False) == "ok"
+    assert R.situacao_diretoria(ativa=False, achou=False, hr_ok=True) == "desativada"

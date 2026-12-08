@@ -2425,6 +2425,12 @@ def grc_enc_jsx():
     return FileResponse(FRONTEND_GRC.replace("grc.jsx", "grc_encerramento.jsx"), media_type="text/babel",
                         headers={"Cache-Control": "no-cache"})
 
+
+@app.get("/grc_estrutura.jsx", include_in_schema=False)
+def grc_estr_jsx():
+    return FileResponse(FRONTEND_GRC.replace("grc.jsx", "grc_estrutura.jsx"), media_type="text/babel",
+                        headers={"Cache-Control": "no-cache"})
+
 FRONTEND_DIR = os.path.dirname(FRONTEND_INDEX)
 
 
