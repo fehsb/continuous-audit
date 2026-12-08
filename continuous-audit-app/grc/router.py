@@ -73,9 +73,23 @@ def _fila():
     return service.fila_extensoes("")
 
 
-cache.warm({"prd:painel": service.painel, "prd:matriz": service.matriz, "prd:extensoes": _fila,
-            "prd:cadastros": lambda: cadastros.visao(), "prd:planos": lambda: cadastros.fila_planos(),
-            "prd:diligencia": diligencia.base, "prd:estrutura": estrutura.visao})
+_AQUECER = {"painel": service.painel, "matriz": service.matriz, "extensoes": _fila,
+            "cadastros": lambda: cadastros.visao(), "planos": lambda: cadastros.fila_planos(),
+            "diligencia": diligencia.base, "estrutura": estrutura.visao}
+
+
+def _no_amb(amb, fn):
+    def rodar():
+        t = sp.MODO.set(amb)
+        try:
+            return fn()
+        finally:
+            sp.MODO.reset(t)
+    return rodar
+
+
+# Aquece o beta primeiro (é a tela padrão) e depois a Produção.
+cache.warm({f"{a}:{k}": _no_amb(a, fn) for a in ("beta", "prd") for k, fn in _AQUECER.items()})
 
 
 def _fresh_sp():

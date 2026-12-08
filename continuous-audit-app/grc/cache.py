@@ -59,7 +59,7 @@ def get(key: str, fn, fresh: bool = False) -> dict:
     elif time.time() - e["ts"] > TTL and not e["refreshing"]:
         with _lock:
             e["refreshing"] = True
-        ctx = contextvars.copy_context()   # leva o ambiente (PRD/Simulação) para a thread
+        ctx = contextvars.copy_context()   # leva o ambiente (Produção/beta) para a thread
         threading.Thread(target=ctx.run, args=(_bg, key, fn), daemon=True).start()
     return {**e["data"], "_cache": _meta(e)}
 
