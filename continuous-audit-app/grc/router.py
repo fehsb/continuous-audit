@@ -61,7 +61,7 @@ def _wrap(amb, user, fn, *a):
 @router.get("/status")
 async def grc_status(amb: Optional[str] = None):
     amb = _amb(amb)
-    st = await run_in_threadpool(sp.status)
+    st = await run_in_threadpool(_wrap, amb, "", sp.status)
     st["gravacao"] = WRITE_ENABLED or amb == "beta"
     st["gravacao_prd"] = WRITE_ENABLED
     st["gravacao_planos"] = (WRITE_ENABLED and PLANOS_PRD) or amb == "beta"
