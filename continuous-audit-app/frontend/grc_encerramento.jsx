@@ -270,7 +270,7 @@ function Baixa({ id, cad, cadReload, gravacao, toast, onBack, onDone }) {
 
       {janela === "plano" && <NovoPlano det={det} d={d} decisao={decisao} hoje={hoje} onClose={() => setJanela(null)}
         onOk={n => { setNovos(ns => ns.concat(n)); setJanela(null); }} />}
-      {janela && "ctrl" in janela && <K.FormControle c={janela.ctrl || undefined} d={d} riscoIni={det.risco_ids} gravacao={gravacao} toast={toast}
+      {janela && typeof janela === "object" && "ctrl" in janela && <K.FormControle c={janela.ctrl || undefined} d={d} riscoIni={det.risco_ids} gravacao={gravacao} toast={toast}
         onClose={() => setJanela(null)} onSaved={() => { setJanela(null); cadReload(); }} />}
     </>
   );
