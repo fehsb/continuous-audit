@@ -1,0 +1,17 @@
+- [Git workflow: commit direct to main](git-workflow-main-direct.md) — só o APP (fehsb/continuous-audit): sem branch/PR
+- [Deploy do app após push](app-deploy-apos-push.md) — sempre: pull na Git folder do sandbox + apps deploy, sem perguntar
+- [Rito spec→aprovação→implementar](workflow-spec-approve-implement.md) — specs numeradas, entregas visuais, validação py_compile+esbuild, backlog adiado X7/X8/U2/D3
+- [Sessão concorrente no mesmo repo](concurrent-session-same-repo.md) — outra sessão Claude commita em paralelo; reler arquivos e inspecionar diff antes de commitar
+- [Divisão app × job](deploy-repo-job-databricks.md) — app no GitHub pessoal; job agora em cerccom/data-platform src/risk_and_audit_management (ADO aposentado)
+- [Regras do cerccom/data-platform](cerccom-data-platform-regras.md) — branch+PR, @ci, squash→prd, uv ruff, sem commit sem ok, CLI perfil sandbox
+- [Status do Slack consolidado](slack-consolidado-status.md) — ciclo de notificações ENCERRADO; tudo mergeado, cards do Planner completos
+- [Achados abertos da revisão geral](revisao-geral-achados-abertos.md) — 17 achados de 31/07/2026, 5 críticos, nenhum corrigido ainda
+- [Ferramenta única de GRC](ferramenta-unica-grc.md) — CA vira app de GRC (GRC+Auditoria) via Graph; sem mexer em colunas; Defender-app sem Mail.Send; spec v2 em Propostas/ aguardando P1–P7
+- [Responder em português](responder-em-portugues.md) — toda saída ao usuário em pt-BR, nunca inglês
+- [Foco em telas no Databricks App](grc-foco-telas-databricks.md) — GRC = abas funcionando no CA, não fluxos do Power Automate
+- [Airflow: só testes necessários](airflow-testes-so-necessarios.md) — no data-platform, nada de testes/@ci extras que só gastam tempo
+- [Sem siglas, linguagem simples](sem-siglas-linguagem-simples.md) — não usar F1/P2/E28/FX1 com o usuário; descrever pelo nome
+- [Pré-compilar telas do app](app-frontend-build.md) — rodar frontend_build.py e commitar dist/ ao mexer no JSX
+- [Áreas e diretorias: dados e regras](areas-diretorias-dados-e-regras.md) — achados 08/12/2026; casar pessoa sem o domínio do e-mail; nunca renomear área
+- [Card mensal de triagem no Planner](planner-card-mensal-triagem.md) — PR #2443 mergeado e testado em prd (09/12)
+- [Mensagens pelo Slack](comunicacao-pelo-slack.md) — nunca Teams; rascunho no tom do Fernando

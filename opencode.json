@@ -1,0 +1,24 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": ["CONTEXT.md", "memoria/*.md"],
+  "mcp": {
+    "grc-planner": {
+      "type": "local",
+      "command": ["/usr/bin/python3", "/Users/fernandobaptista/.grc-planner-mcp/server.py"],
+      "enabled": true
+    }
+  },
+  "provider": {
+    "gateway": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Gateway corporativo",
+      "options": {
+        "baseURL": "https://PREENCHER-ENDERECO-DO-GATEWAY/v1",
+        "apiKey": "{env:GATEWAY_API_KEY}"
+      },
+      "models": {
+        "PREENCHER-NOME-DO-MODELO": { "name": "Modelo do gateway" }
+      }
+    }
+  }
+}
