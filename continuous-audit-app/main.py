@@ -2431,6 +2431,11 @@ def grc_estr_jsx():
     return FileResponse(FRONTEND_GRC.replace("grc.jsx", "grc_estrutura.jsx"), media_type="text/babel",
                         headers={"Cache-Control": "no-cache"})
 
+@app.get("/grc_saude.jsx", include_in_schema=False)
+def grc_saude_jsx():
+    return FileResponse(FRONTEND_GRC.replace("grc.jsx", "grc_saude.jsx"), media_type="text/babel",
+                        headers={"Cache-Control": "no-cache"})
+
 FRONTEND_DIR = os.path.dirname(FRONTEND_INDEX)
 
 

@@ -1,11 +1,12 @@
 {
-  "assinatura": "2214af0ca1166d652e89483699d47d6b19ff70468fda20bb119c917b923a63b7",
+  "assinatura": "1404da5e03f8572aec91d9c710be07edcf8b10b43d6589ac00c6719f9273a858",
   "arquivos": [
     "grc.js",
     "grc_cadastros.js",
     "grc_diligencia.js",
     "grc_encerramento.js",
     "grc_estrutura.js",
+    "grc_saude.js",
     "app.js"
   ]
 }

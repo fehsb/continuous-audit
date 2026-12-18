@@ -13,7 +13,7 @@ from fastapi import APIRouter, Body, Header, HTTPException
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from . import apontamentos, cache, cadastros, diligencia, encerramento, estrutura, rules, service, sharepoint as sp
+from . import apontamentos, cache, cadastros, diligencia, encerramento, estrutura, rules, saude, service, sharepoint as sp
 
 router = APIRouter(prefix="/api/grc")
 WRITE_ENABLED = os.getenv("GRC_WRITE_ENABLED", "0") == "1"
@@ -75,7 +75,8 @@ def _fila():
 
 _AQUECER = {"painel": service.painel, "matriz": service.matriz, "extensoes": _fila,
             "cadastros": lambda: cadastros.visao(), "planos": lambda: cadastros.fila_planos(),
-            "diligencia": diligencia.base, "estrutura": estrutura.visao}
+            "diligencia": diligencia.base, "estrutura": estrutura.visao,
+            "saude": lambda: _saude(sp.MODO.get())}
 
 
 def _no_amb(amb, fn):
@@ -341,13 +342,24 @@ async def grc_decisao(item_id: str, body: DecisaoIn, amb: Optional[str] = None, 
 
 
 # ── Riscos, Controles, Processos (3.3–3.5) e Planos propostos (3.7) ─────────
-TODAS = ("painel", "extensoes", "matriz", "apref", "cadastros", "planos", "diligencia", "encerramento", "estrutura")
+TODAS = ("painel", "extensoes", "matriz", "apref", "cadastros", "planos", "diligencia", "encerramento", "estrutura", "saude")
 
 
 @router.get("/cadastros")
 async def grc_cadastros(fresh: bool = False, amb: Optional[str] = None):
     amb = _amb(amb)
     return await _ler(amb, "cadastros", cadastros.visao, fresh)
+
+
+def _saude(amb, fresh=False):
+    """Saúde do cadastro: calculada a partir das mesmas visões (cadastros e Painel) que as telas usam."""
+    return saude.calcular(_cached(amb, "cadastros", cadastros.visao, fresh), _cached(amb, "painel", service.painel, fresh))
+
+
+@router.get("/saude")
+async def grc_saude(fresh: bool = False, amb: Optional[str] = None):
+    amb = _amb(amb)
+    return await _ler(amb, "saude", lambda: _saude(amb, fresh), fresh)
 
 
 @router.get("/planos-propostos")

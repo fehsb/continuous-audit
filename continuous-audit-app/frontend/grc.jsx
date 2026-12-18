@@ -768,12 +768,146 @@ function RelacaoMatriz({ riscos, titulo, cad, aba, setAba }) {
   );
 }
 
+// ── Ficha do risco: a cadeia inteira de um risco, só leitura ─────────────────
+// Processo → risco → controles → apontamentos em aberto → planos, com as situações oficiais
+// (as mesmas do Painel). Responde "por que este risco continua neste grau e o que está sendo feito".
+const NIVEL_G = { "Baixo": 1, "Médio": 2, "Alto": 3, "Crítico": 4 };
+const ehNeutro = p => /neutro/i.test(p?.codigo || "") || /sem processo/i.test(p?.processo || "");
+const COR_ST_PL = { "Em atraso": "var(--danger)", "Prazo replanejado": "var(--c-err)", "Concluído": "var(--success)", "Em andamento": "var(--c-trt)" };
+function FichaRisco({ itemId, cad, painel, onClose }) {
+  const ref = React.useRef(null);
+  useEffect(() => {
+    const volta = document.activeElement;
+    ref.current?.focus();
+    const f = e => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
+    window.addEventListener("keydown", f);
+    return () => { window.removeEventListener("keydown", f); volta?.focus?.(); };
+  }, []);
+  const r = (cad?.riscos || []).find(x => x.item_id === String(itemId));
+  const corpo = () => {
+    if (!cad || !painel) return <div className="ag-skel" role="status" aria-label="Carregando">{[90, 70, 80, 60].map((w, i) => <i key={i} style={{ width: w + "%" }} />)}</div>;
+    if (!r) return <div className="nota">Risco não encontrado no cadastro.</div>;
+    const P = (cad.processos || []).filter(p => (r.processo_ids || []).includes(p.item_id));
+    const procs = P.filter(p => !ehNeutro(p));
+    const C = (cad.controles || []).filter(c => (r.controle_ids || []).includes(c.item_id));
+    const A = (painel.apontamentos || []).filter(a => (a.risco_ids || []).includes(r.item_id) && a.status !== "Concluído");
+    const pls = A.flatMap(a => (a.planos || []).filter(p => p.status !== "Cancelado"));
+    const andamento = pls.filter(p => p.status !== "Concluído"), conc = pls.length - andamento.length;
+    const atraso = andamento.filter(p => p.status === "Em atraso" && !p.assumido).length;
+    const fracos = C.filter(c => ["Parcialmente efetivo", "Inefetivo", "Inexistente"].includes(c.efetividade));
+    const gi = r.grau_inerente, gr = r.grau_residual, h0 = (r.historico || [])[0];
+    const frase = [
+      NIVEL_G[gr] < NIVEL_G[gi] ? `Residual ${gr}, abaixo do inerente (${gi})` : gi === "Baixo" ? `Residual ${gr}; o inerente já era Baixo` : `Residual ${gr || "—"}, igual ao inerente`,
+      C.length ? `${C.length} controle${C.length > 1 ? "s" : ""}${fracos.length ? ` (${fracos.map(c => c.efetividade.toLowerCase()).join(", ")})` : ""}` : "nenhum controle ligado",
+      A.length ? `${A.length} apontamento${A.length > 1 ? "s" : ""} em aberto${andamento.length ? `, ${andamento.length} plano${andamento.length > 1 ? "s" : ""} em andamento` : ""}${atraso ? `, ${atraso} em atraso` : ""}${conc ? `, ${conc} concluído${conc > 1 ? "s" : ""}` : ""}` : "nenhum apontamento em aberto",
+    ].join(" · ");
+    const G = g => <b style={{ color: GRAU_COR[g] || "inherit" }}>{g || "—"}</b>;
+    const Sec = ({ t, n, children }) => <section className="fr-sec"><h3>{t}{n != null && <span>{n}</span>}</h3>{children}</section>;
+    return <>
+      <p className="fr-frase">{frase}.</p>
+      <Sec t="Processos" n={procs.length}>
+        {procs.length ? procs.map(p => <div key={p.item_id} className="fr-lin"><code>{p.codigo}</code><span>{p.processo}</span><em>{p.area}</em></div>)
+          : <div className="fr-vazio">Sem processo associado.</div>}
+      </Sec>
+      <Sec t="Controles" n={C.length}>
+        {C.length ? C.map(c => <div key={c.item_id} className="fr-lin"><code>{c.codigo}</code><span>{c.titulo}{c.chave && <i className="fr-tag">chave</i>}</span>
+          <em style={{ color: c.efetividade === "Efetivo" ? "var(--success)" : c.efetividade ? "var(--c-err)" : undefined }}>{c.efetividade || "sem efetividade"}</em></div>)
+          : <div className="fr-vazio">Nenhum controle ligado: o residual fica igual ao inerente.</div>}
+      </Sec>
+      <Sec t="Apontamentos em aberto" n={A.length}>
+        {A.length ? A.map(a => <div key={a.item_id} className="fr-ap">
+          <div className="fr-lin"><a href="#" onClick={e => { e.preventDefault(); onClose(); window.GrcIr && window.GrcIr("apontamentos", { item_id: String(a.item_id) }); }}><code>{a.id}</code></a>
+            <span>{a.titulo}</span><em style={{ color: a.status === "Em atraso" ? "var(--danger)" : undefined }}>{a.criticidade} · {a.status}</em></div>
+          {(a.planos || []).filter(p => p.status !== "Cancelado").map(p => <div key={p.id} className="fr-pl"><code>{p.id}</code>
+            {p.assumido ? <span>Risco assumido · renovar até {fmtD(p.prazo_vigente)}</span>
+              : <span><b style={{ color: COR_ST_PL[p.status] }}>{p.status}</b> · prazo {fmtD(p.prazo_vigente)}{p.repactuacoes ? ` · ${p.repactuacoes} prorrogaç${p.repactuacoes > 1 ? "ões" : "ão"}` : ""}</span>}</div>)}
+          {!(a.planos || []).some(p => p.status !== "Cancelado") && <div className="fr-pl"><span>{a.categoria === "Pendente de Plano de Ação" ? "Dentro do prazo para cadastrar o plano" : "Sem plano de ação"}</span></div>}
+        </div>) : <div className="fr-vazio">Nenhum apontamento em aberto.</div>}
+      </Sec>
+    </>;
+  };
+  return ReactDOM.createPortal(
+    <div className="overlay sheet-ov" onMouseDown={e => e.target === e.currentTarget && onClose()}>
+      <div className="sheet fr" role="dialog" aria-modal="true" aria-label={r ? `${r.codigo} · ${r.titulo}` : "Ficha do risco"} tabIndex={-1} ref={ref}>
+        <div className="sh-head">
+          <div className="sh-top"><div className="sh-eyebrow">{r ? [r.r0, r.r1].filter(Boolean).join(" · ") : "Ficha do risco"}</div>
+            <button className="sh-x" onClick={onClose} aria-label="Fechar">✕</button></div>
+          {r && <><div className="sh-title" style={{ fontSize: 20 }}>{r.codigo} · {r.titulo}</div>
+            <div className="fr-graus">Inerente <b style={{ color: GRAU_COR[r.grau_inerente] }}>{r.grau_inerente || "—"}</b><span>→</span>Residual <b style={{ color: GRAU_COR[r.grau_residual] }}>{r.grau_residual || "—"}</b>
+              <em>{r.data_assessment ? `reavaliado em ${fmtD(r.data_assessment)}${(r.historico || [])[0]?.responsavel ? " por " + r.historico[0].responsavel.split("@")[0] : ""}` : "nunca reavaliado"}</em></div></>}
+        </div>
+        <div className="sh-body">{corpo()}
+          {r && <div style={{ marginTop: 18 }}><button className="btn btn-ghost btn-sm" onClick={() => { onClose(); window.GrcIr && window.GrcIr("riscos", { item_id: r.item_id }); }}>Abrir no cadastro de riscos</button></div>}
+        </div>
+      </div>
+    </div>, document.body);
+}
+
+// ── Mapa dos R1: lista que expande até os riscos ─────────────────────────────
+// Sem nota inventada: ordem pelo pior grau (Crítico, Alto, Médio) e pelos atrasos.
+function MapaR1({ riscos, painel, onRisco }) {
+  const [tipo, setTipo] = useState("residual");
+  const [aberto, setAberto] = useState(null);
+  const [q, setQ] = useState("");
+  const atrasoPorRisco = useMemo(() => {
+    const m = {};
+    (painel?.apontamentos || []).forEach(a => { if (a.status === "Em atraso") (a.risco_ids || []).forEach(r => m[r] = (m[r] || 0) + 1); });
+    return m;
+  }, [painel]);
+  const ORD = ["Crítico", "Alto", "Médio", "Baixo"];
+  const linhas = useMemo(() => {
+    const by = {};
+    riscos.forEach(r => {
+      const k = r.subcategoria || "(sem R1)";
+      const x = by[k] || (by[k] = { r1: k, r0: new Set(), g: {}, aps: 0, atraso: 0, itens: [] });
+      const g = r["grau_" + tipo] || "—";
+      x.r0.add(r.categoria); x.g[g] = (x.g[g] || 0) + 1; x.aps += r.apontamentos_abertos || 0; x.atraso += atrasoPorRisco[r.item_id] || 0; x.itens.push(r);
+    });
+    const peso = x => ORD.map(g => x.g[g] || 0);
+    return Object.values(by).map(x => ({ ...x, r0: [...x.r0].filter(Boolean).join(" / "), n: x.itens.length,
+      itens: x.itens.sort((a, b) => (NIVEL_G[b["grau_" + tipo]] || 0) - (NIVEL_G[a["grau_" + tipo]] || 0) || (b.apontamentos_abertos || 0) - (a.apontamentos_abertos || 0)) }))
+      .sort((a, b) => { const pa = peso(a), pb = peso(b); for (let i = 0; i < 3; i++) if (pb[i] !== pa[i]) return pb[i] - pa[i]; return b.atraso - a.atraso || b.aps - a.aps || b.n - a.n; });
+  }, [riscos, tipo, atrasoPorRisco]);
+  const vis = linhas.filter(x => !q || norm(x.r1 + " " + x.r0 + " " + x.itens.map(r => r.id + " " + r.titulo).join(" ")).includes(norm(q)));
+  return (
+    <div className="table-card r1m">
+      <div className="r1m-top">
+        <input className="filter-input" placeholder="Buscar R1 ou risco" value={q} onChange={e => setQ(e.target.value)} />
+        <div className="r1m-seg" role="group" aria-label="Grau">{["residual", "inerente"].map(t => <button key={t} className={tipo === t ? "on" : ""} aria-pressed={tipo === t} onClick={() => setTipo(t)}>{t === "residual" ? "Residual" : "Inerente"}</button>)}</div>
+        <span className="r1m-leg">{ORD.map(g => <span key={g}><i style={{ background: GRAU_COR[g] }} />{g}</span>)}</span>
+      </div>
+      {vis.map(x => {
+        const on = aberto === x.r1;
+        return <div key={x.r1} className={`r1m-row${on ? " on" : ""}`}>
+          <button className="r1m-head" aria-expanded={on} onClick={() => setAberto(on ? null : x.r1)}>
+            <span className="r1m-chev" aria-hidden="true">›</span>
+            <span className="r1m-nome"><b>{x.r1.replace(/^\((Top-\d+)\)\s*/, "")}</b>{/^\(Top-\d+\)/.test(x.r1) && <em>{x.r1.match(/^\((Top-\d+)\)/)[1]}</em>}<small>{x.r0}</small></span>
+            <span className="r1m-bar" aria-label={ORD.filter(g => x.g[g]).map(g => `${x.g[g]} ${g}`).join(", ")}>{ORD.map(g => x.g[g] ? <i key={g} style={{ flex: x.g[g], background: GRAU_COR[g] }} /> : null)}</span>
+            <span className="r1m-num">{x.n} risco{x.n > 1 ? "s" : ""}</span>
+            <span className="r1m-sig">{x.aps > 0 && <span>{x.aps} apont.</span>}{x.atraso > 0 && <span className="r">{x.atraso} em atraso</span>}</span>
+          </button>
+          {on && <div className="r1m-itens">{x.itens.map(r => <button key={r.item_id} className="r1m-it" onClick={() => onRisco(r.item_id)}>
+            <code>{r.id}</code><span className="t">{r.titulo}</span>
+            <span className="g"><b style={{ color: GRAU_COR[r.grau_inerente] }}>{r.grau_inerente || "—"}</b> → <b style={{ color: GRAU_COR[r.grau_residual] }}>{r.grau_residual || "—"}</b></span>
+            <span className="m">{r.controles} ctrl{r.apontamentos_abertos ? ` · ${r.apontamentos_abertos} apont.` : ""}{atrasoPorRisco[r.item_id] ? <b className="r"> · {atrasoPorRisco[r.item_id]} em atraso</b> : ""}</span>
+          </button>)}</div>}
+        </div>;
+      })}
+      {!vis.length && <div className="fr-vazio" style={{ padding: 20 }}>Nada encontrado.</div>}
+    </div>);
+}
+
 function MatrizRiscos({ toast }) {
   const [st, reload] = useGrc("matriz");
   const VZ = { cat: "", gi: "", gr: "", fonte: "", ctrl: "", aps: "", sub: "" };
   const [f, setF] = useState(VZ);
   const [xf, setXf] = useState({ dire: "", area: "", semproc: "", top5: "" });
   const [cad] = useGrc("cadastros");          // para as tabelas completas (processos e controles relacionados)
+  const [pn] = useGrc("painel");              // situações oficiais de apontamentos e planos (ficha e mapa dos R1)
+  const [vis, setVis] = useState("matriz");
+  const [camada, setCamada] = useState(() => localStorage.getItem("grc_matriz_camada") === "1");   // desligada por padrão
+  const [ficha, setFicha] = useState(null);
+  const ligarCamada = v => { setCamada(v); localStorage.setItem("grc_matriz_camada", v ? "1" : "0"); };
   const [aba, setAba] = useState("riscos");
   const [ano, setAno] = useState(String(new Date().getFullYear() - 1));
   const [cel, setCel] = useState(null);
@@ -825,11 +959,12 @@ function MatrizRiscos({ toast }) {
           <React.Fragment key={p}>
             <div style={{ fontSize: 12, display: "flex", alignItems: "center", color: "var(--text-muted)" }}>{p}</div>
             {imps.map((i, ix) => {
-              const n = conta(t, p, i).length, g = (MATRIZ[p] || [])[ix];
+              const its = conta(t, p, i), n = its.length, g = (MATRIZ[p] || [])[ix];
+              const na = camada ? its.reduce((s, r) => s + (r.apontamentos_abertos || 0), 0) : 0;
               const on = cel && cel[0] === t && cel[1] === p && cel[2] === i;
               return <button key={i} className={`ag-heat${n ? "" : " zero"}${on ? " on" : ""}`} title={`${titulo} · ${p} × ${i}: ${n} riscos · clique para listar`} onClick={() => { setCel(on ? null : [t, p, i]); setLista(null); }}
                 style={{ "--h": GRAU_COR[g] || "var(--c-neutral)" }}>
-                <b>{n}</b><span>{g}</span></button>;
+                <b>{n}</b><span>{g}</span>{na > 0 && <em className="ag-heat-ap" aria-label={`${na} apontamentos abertos`}>{na}</em>}</button>;
             })}
           </React.Fragment>))}
         <div />
@@ -861,6 +996,14 @@ function MatrizRiscos({ toast }) {
       </div>
       <Chips f={f} labels={{ cat: "Categoria", gi: "Grau inerente", gr: "Grau residual", fonte: "Fonte", ctrl: "Controles", aps: "Apontamentos", sub: "Subcategoria" }}
         onClear={k => pick(k)("")} onClearAll={() => { setF(VZ); setCel(null); setLista(null); }} />
+      <div className="mz-vis">
+        <div className="r1m-seg" role="tablist" aria-label="Visão">{[["matriz", "Matriz"], ["r1", "Mapa dos R1"]].map(([k, l]) =>
+          <button key={k} role="tab" aria-selected={vis === k} className={vis === k ? "on" : ""} onClick={() => setVis(k)}>{l}</button>)}</div>
+        {vis === "matriz" && <label className="mz-tog"><input type="checkbox" checked={camada} onChange={e => ligarCamada(e.target.checked)} /><i aria-hidden="true" />Apontamentos abertos na matriz</label>}
+      </div>
+      {vis === "r1" && st.data && <MapaR1 riscos={R} painel={pn.data} onRisco={setFicha} />}
+      {ficha && <FichaRisco itemId={ficha} cad={cad.data} painel={pn.data} onClose={() => setFicha(null)} />}
+      {vis === "matriz" && <>
       {st.data && <div className="grc-charts">
         <BarList title="Categoria (R0)" data={contar(by("cat"), DIMS.cat)} sel={f.cat} onPick={pick("cat")} />
         <BarList title="Grau inerente" data={contar(by("gi"), DIMS.gi, ["Crítico", "Alto", "Médio", "Baixo"])} sel={f.gi} onPick={pick("gi")}
@@ -887,10 +1030,10 @@ function MatrizRiscos({ toast }) {
           </div>
         </div>
         <div className="table-card">
-          <div style={{ padding: "10px 13px", fontWeight: 600, borderBottom: "1px solid var(--border)" }}>{sel ? `${sel.titulo} · ${sel.itens.length}` : "Clique numa célula ou num indicador"}</div>
+          <div style={{ padding: "10px 13px", fontWeight: 600, borderBottom: "1px solid var(--border)" }}>{sel ? `${sel.titulo} · ${sel.itens.length} · clique num risco para ver a ficha` : "Clique numa célula ou num indicador"}</div>
           <div style={{ overflow: "auto", maxHeight: "60vh" }}>
             {sel && <table className="grc-t"><thead><tr><th>Risco</th><th>Título</th><th>Inerente → Residual</th><th>Ctrl</th><th>Apont.</th></tr></thead>
-              <tbody>{sel.itens.map(r => <tr key={r.id}><td className="cell-mono">{r.id}</td>
+              <tbody>{sel.itens.map(r => <tr key={r.id} onClick={() => setFicha(r.item_id)} style={{ cursor: "pointer" }} title="Abrir a ficha do risco"><td className="cell-mono">{r.id}</td>
                 <td className="w">{r.titulo}<div className="cell-sub">{r.categoria}{r.data_assessment ? ` · avaliado em ${fmtD(r.data_assessment)}` : " · cadastro"}</div></td>
                 <td style={{ whiteSpace: "nowrap" }}><span style={{ color: GRAU_COR[r.grau_inerente] || "inherit", fontWeight: 600 }}>{r.grau_inerente || "—"}</span>
                   {" → "}<span style={{ color: GRAU_COR[r.grau_residual] || "inherit", fontWeight: 600 }}>{r.grau_residual || "—"}</span></td>
@@ -899,7 +1042,8 @@ function MatrizRiscos({ toast }) {
         </div>
       </div>
       <RelacaoMatriz riscos={sel ? sel.itens : R} titulo={sel ? sel.titulo : null} cad={cad.data} aba={aba} setAba={setAba} />
-      {D.processos && <>
+      </>}
+      {vis === "matriz" && D.processos && <>
         <div style={{ display: "flex", gap: 10, alignItems: "flex-end", margin: "18px 0 10px", flexWrap: "wrap" }}>
           <div style={{ fontWeight: 600, fontSize: 13, marginRight: 8 }}>Processos avaliados</div>
           <Sel label="Ciclo" value={ano} onChange={setAno} options={anos} all="—" />

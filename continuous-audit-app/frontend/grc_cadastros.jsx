@@ -389,7 +389,9 @@ function Riscos({ toast }) {
   const [gravacao] = useGravacao(st);
   const amb = useAmb();
   const [f, setF] = useState({ q: "", r0: "", r1: "", gi: "", gr: "", ctrl: "", proc: "" });
-  const [sel, setSel] = useState(null);
+  const [sel, setSel] = useState(() => (K.lerParam("riscos") || {}).item_id || null);   // aberto por outra tela
+  React.useEffect(() => { const f = () => { const p = K.lerParam("riscos"); if (p && p.item_id && K.livre()) { setSel(String(p.item_id)); setModo(null); } };
+    window.addEventListener("grc-param", f); return () => window.removeEventListener("grc-param", f); }, []);
   const [modo, setModo] = useState(null);     // "novo" | "editar" | "reavaliar" | "controle"
   const d = st.data;
   const set = k => v => setF(p => ({ ...p, [k]: v }));
@@ -454,7 +456,9 @@ function Controles({ toast }) {
   const [st, reload] = useCad();
   const [gravacao] = useGravacao(st);
   const [f, setF] = useState({ q: "", ef: "", area: "", freq: "", tip: "", op: "" });
-  const [sel, setSel] = useState(null);
+  const [sel, setSel] = useState(() => (K.lerParam("controles") || {}).item_id || null);   // aberto por outra tela
+  React.useEffect(() => { const f = () => { const p = K.lerParam("controles"); if (p && p.item_id && K.livre()) { setSel(String(p.item_id)); setModo(null); } };
+    window.addEventListener("grc-param", f); return () => window.removeEventListener("grc-param", f); }, []);
   const [modo, setModo] = useState(null);
   const d = st.data;
   const set = k => v => setF(p => ({ ...p, [k]: v }));
@@ -596,7 +600,9 @@ function Processos({ toast }) {
   const [st, reload] = useCad();
   const [gravacao] = useGravacao(st);
   const [f, setF] = useState({ q: "", dire: "", area: "", macro: "" });
-  const [sel, setSel] = useState(null);
+  const [sel, setSel] = useState(() => (K.lerParam("processos") || {}).item_id || null);   // aberto por outra tela
+  React.useEffect(() => { const f = () => { const p = K.lerParam("processos"); if (p && p.item_id && K.livre()) { setSel(String(p.item_id)); setModo(null); } };
+    window.addEventListener("grc-param", f); return () => window.removeEventListener("grc-param", f); }, []);
   const [modo, setModo] = useState(null);
   const [alinhar, setAlinhar] = useState(null);        // corpo do formulário à espera do assistente
   const [alinharVolta, setAlinharVolta] = useState(null); // o que foi digitado, para voltar ao formulário

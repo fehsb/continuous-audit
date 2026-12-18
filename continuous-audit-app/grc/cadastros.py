@@ -130,6 +130,7 @@ def visao() -> dict:
         out_pl.append({"item_id": str(p["_id"]), "codigo": p.get("PLANO_DE_ACAO_ID"), "ap_id": S._lk(p, "Apontamento_ID"),
                        "descricao": (p.get("DESCRICAO_PLANO_DE_ACAO") or "")[:300], "aberto": not fech and not cancel,
                        "situacao": "Cancelado" if cancel else (S._d(fech) if fech else "Em aberto"),          # R2.2
+                       "assumido": p.get("Status_excecoes") == rules.ASSUM,
                        "prazo_vigente": S._d(np_plano.get(str(p["_id"])) or rules.to_date(p.get("PRAZO_IMPLEMENTACAO"))),  # R2.1
                        "area_id": S._lk(p, "AREA_PLANO_DE_ACAO"), "area": area(S._lk(p, "AREA_PLANO_DE_ACAO")),
                        "dire_id": S._lk(p, "DIRETORIA_PLANO_DE_ACAO"), "diretoria": dire(S._lk(p, "DIRETORIA_PLANO_DE_ACAO"))})
