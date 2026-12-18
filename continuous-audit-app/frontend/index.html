@@ -4362,7 +4362,7 @@ function MobileNav({NAV, GRC_NAV, page, setPage, isDark, applyTheme, user}) {
   const has = id => all.some(n=>n.id===id);
   const FIX = ["tests","review"].concat(has("grc:painel")?["grc:painel"]:[]);
   const soma = l => l.reduce((a,n)=>a+(n.badge||0),0);
-  const go = id => { setSheet(null); setPage(id); document.querySelector(".content")?.scrollTo({top:0}); };
+  const go = id => { if (window.GrcLivre && !window.GrcLivre()) { setSheet(null); return; } setSheet(null); setPage(id); document.querySelector(".content")?.scrollTo({top:0}); };
   const inFilas = filas.some(n=>n.id===page);
   const inMais = !FIX.includes(page) && !inFilas;
   const Btn = ({icon,label,on,badge,onClick}) => (

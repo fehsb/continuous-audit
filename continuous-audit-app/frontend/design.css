@@ -711,6 +711,8 @@ button.ov-tile{font:inherit;color:inherit;text-align:left;cursor:pointer;width:1
 .ag-op.erro .ag-op-bar i{width:100%;background:var(--c-new);animation:none}
 .ag-op.parcial .ag-op-ic{color:var(--c-err);background:color-mix(in srgb,var(--c-err) 14%,transparent)}.ag-op.parcial .ag-op-bar i{background:var(--c-err)}
 @keyframes ag-op-in{from{opacity:0;transform:translateY(-10px) scale(.95)}}
+/* celular: o cartão fica embaixo, acima da barra de menu, sem cobrir o topo da janela */
+@media (max-width:767px){.ag-ops{top:auto;bottom:calc(84px + env(safe-area-inset-bottom));right:12px;left:12px;width:auto;flex-direction:column-reverse}}
 @keyframes ag-op-pulse{40%{transform:scale(1.035)}}
 @keyframes ag-spin{to{transform:rotate(360deg)}}
 @keyframes ag-draw{to{stroke-dashoffset:0}}
