@@ -419,12 +419,12 @@ function Riscos({ toast }) {
           <div style={{ display: "flex", gap: 10, alignItems: "flex-end", padding: 12 }}>
             <input className="filter-input" style={{ minWidth: 260 }} placeholder="Buscar ID ou título" value={f.q} onChange={e => set("q")(e.target.value)} />
             <span style={{ flex: 1 }} />
-            <button className="btn btn-primary btn-sm" disabled={!gravacao} onClick={() => { setSel(null); setModo("novo"); }}>+ Novo risco</button>
+            <button className="btn btn-primary btn-sm" disabled={!gravacao} onClick={() => { if (!K.livre()) return; setSel(null); setModo("novo"); }}>+ Novo risco</button>
           </div>
           <div style={{ overflow: "auto", maxHeight: "60vh" }}>
             <table className="grc-t">
               <thead className="sticky"><tr><th>Risco</th><th>Título</th><th>R0</th><th>R1</th><th>Inerente</th><th>Residual</th><th>Vigente</th><th>Proc.</th><th>Ctrl.</th><th>Apont.</th></tr></thead>
-              <tbody>{rows.slice(0, 400).map(x => tr(() => { setSel(x.item_id); setModo(null); }, x.sim, <>
+              <tbody>{rows.slice(0, 400).map(x => tr(() => { if (!K.livre()) return; setSel(x.item_id); setModo(null); }, x.sim, <>
                 <td className="cell-mono">{x.codigo}{simBadge(x.sim)}</td><td className="w"><div className="clip" title={x.titulo}>{x.titulo}</div></td>
                 <td>{x.r0}</td><td><div className="clip" style={{ maxWidth: 180 }} title={x.r1}>{x.r1}</div></td>
                 <td><Grau g={x.grau_inerente} /></td><td><Grau g={x.grau_residual} /></td>
@@ -480,12 +480,12 @@ function Controles({ toast }) {
           <div style={{ display: "flex", gap: 10, alignItems: "flex-end", padding: 12 }}>
             <input className="filter-input" style={{ minWidth: 260 }} placeholder="Buscar ID ou título" value={f.q} onChange={e => set("q")(e.target.value)} />
             <span style={{ flex: 1 }} />
-            <button className="btn btn-primary btn-sm" disabled={!gravacao} onClick={() => { setSel(null); setModo("novo"); }}>+ Novo controle</button>
+            <button className="btn btn-primary btn-sm" disabled={!gravacao} onClick={() => { if (!K.livre()) return; setSel(null); setModo("novo"); }}>+ Novo controle</button>
           </div>
           <div style={{ overflow: "auto", maxHeight: "60vh" }}>
             <table className="grc-t">
               <thead className="sticky"><tr><th>Controle</th><th>Título</th><th>Área</th><th>Efetividade</th><th>Frequência</th><th>Tipologia</th><th>Operacion.</th><th>Chave</th><th>Riscos</th></tr></thead>
-              <tbody>{rows.slice(0, 400).map(x => tr(() => { setSel(x.item_id); setModo(null); }, x.sim, <>
+              <tbody>{rows.slice(0, 400).map(x => tr(() => { if (!K.livre()) return; setSel(x.item_id); setModo(null); }, x.sim, <>
                 <td className="cell-mono">{x.codigo}{simBadge(x.sim)}</td><td className="w"><div className="clip" title={x.titulo}>{x.titulo}</div></td>
                 <td>{x.area}</td><td><Ef e={x.efetividade} /></td><td>{x.frequencia}</td><td>{x.tipologia}</td><td>{x.operacionalizacao}</td>
                 <td>{x.chave ? "Sim" : ""}</td><td className="cell-mono" style={{ fontSize: 11.5 }}>{x.risco_ids.map(i => (rk[i] || {}).codigo).filter(Boolean).slice(0, 4).join(", ")}{x.risco_ids.length > 4 ? "…" : ""}</td></>, x.item_id))}
@@ -642,12 +642,12 @@ function Processos({ toast }) {
           <div style={{ display: "flex", gap: 10, alignItems: "flex-end", padding: 12 }}>
             <input className="filter-input" style={{ minWidth: 260 }} placeholder="Buscar ID, macroprocesso ou processo" value={f.q} onChange={e => set("q")(e.target.value)} />
             <span style={{ flex: 1 }} />
-            <button className="btn btn-primary btn-sm" disabled={!gravacao} onClick={() => { setSel(null); setModo("novo"); }}>+ Novo processo</button>
+            <button className="btn btn-primary btn-sm" disabled={!gravacao} onClick={() => { if (!K.livre()) return; setSel(null); setModo("novo"); }}>+ Novo processo</button>
           </div>
           <div style={{ overflow: "auto", maxHeight: "60vh" }}>
             <table className="grc-t">
               <thead className="sticky"><tr><th>Processo</th><th>Macroprocesso</th><th>Nome</th><th>Área</th><th>Diretoria</th><th>Riscos</th></tr></thead>
-              <tbody>{rows.slice(0, 400).map(x => tr(() => { setSel(x.item_id); setModo(null); }, x.sim, <>
+              <tbody>{rows.slice(0, 400).map(x => tr(() => { if (!K.livre()) return; setSel(x.item_id); setModo(null); }, x.sim, <>
                 <td className="cell-mono">{x.codigo}{simBadge(x.sim)}</td><td><div className="clip" style={{ maxWidth: 220 }} title={x.macro}>{x.macro}</div></td>
                 <td className="w"><div className="clip" title={x.processo}>{x.processo}</div></td><td>{x.area}</td><td>{x.diretoria}</td>
                 <td className="cell-mono">{x.risco_ids.length}</td></>, x.item_id))}
@@ -731,7 +731,7 @@ function PlanosPropostos({ toast }) {
           <div style={{ overflow: "auto", maxHeight: "60vh" }}>
             <table className="grc-t">
               <thead className="sticky"><tr><th>Status</th><th>Apontamento</th><th>Plano proposto</th><th>Área</th><th>Prazo</th><th>Solicitante</th><th>Enviado</th><th>Conferência</th></tr></thead>
-              <tbody>{rows.map(x => tr(() => { setSel(x.item_id); setCom(""); }, x.sim, <>
+              <tbody>{rows.map(x => tr(() => { if (!K.livre()) return; setSel(x.item_id); setCom(""); setErro(null); }, x.sim, <>
                 <td><span className="badge" style={{ color: COR_ST[x.status], border: `1px solid ${COR_ST[x.status]}`, background: "transparent" }}>{x.status}</span></td>
                 <td className="cell-mono">{x.apontamento}</td><td className="w"><div className="clip" title={x.descricao}>{x.descricao}</div></td>
                 <td>{x.area}</td><td className="cell-mono">{fmtD(x.prazo)}</td><td style={{ fontSize: 11.5 }}>{x.solicitante || "—"}</td>

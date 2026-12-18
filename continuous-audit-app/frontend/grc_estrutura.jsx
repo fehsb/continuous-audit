@@ -166,9 +166,10 @@ function Op({ title, sub, tipo, titulo, linhas, children, onClose, onDone, toast
     try {
       const r = await grcPost("estrutura/aplicar", { tipo, titulo: titulo || title, motivo,
         linhas: sel.map(({ tipo, item_id, campo, de, para, rotulo, nome, de_txt, para_txt, dono }) => ({ tipo, item_id, campo, de, para, rotulo, nome, de_txt, para_txt, dono })) });
-      toast && toast(`${title}: ${r.alterados} alteração(ões) gravada(s)${K.getAmb() === "beta" ? " no beta" : ""}${r.aviso ? " · " + r.aviso : ""}`, r.falhas ? "error" : undefined);
+      // O cartão no canto mostra o progresso; aqui só o aviso de itens que não gravaram.
+      if (r.falhas && toast) toast(`${title}: ${r.alterados} alteração(ões) gravada(s), parte não gravou${r.aviso ? " · " + r.aviso : ""}`, "error");
       onDone();
-    } catch (e) { erro(toast, e); setBusy(false); }
+    } catch (e) { setBusy(false); }
   };
   return <Modal fixo title={title} sub={sub} onClose={onClose}
     foot={<><Nota style={{ marginRight: "auto" }}>{gravacao ? `${sel.length} alteração(ões) marcadas` : "Gravação desligada neste ambiente (use o SharePoint beta)"}</Nota>
@@ -333,8 +334,8 @@ function OpDesfazer({ m, onClose, onDone, toast, gravacao }) {
   const ir = async () => {
     setBusy(true);
     try { const r = await grcPost(`estrutura/mudancas/${m.id}/desfazer`, { motivo });
-      toast && toast(`Desfeita: ${r.alterados} alteração(ões)${r.aviso ? " · " + r.aviso : ""}`, r.falhas ? "error" : undefined); onDone(); }
-    catch (e) { erro(toast, e); setBusy(false); }
+      if (r.falhas && toast) toast(`Desfeita em parte: ${r.alterados} alteração(ões)${r.aviso ? " · " + r.aviso : ""}`, "error"); onDone(); }
+    catch (e) { setBusy(false); }
   };
   return <Modal title={`Desfazer · ${m.titulo}`} onClose={onClose} foot={<><button className="btn btn-ghost" onClick={onClose}>Cancelar</button>
     <button className="btn btn-primary" disabled={!gravacao || busy || motivo.trim().length < 3} onClick={ir}>{busy ? "Gravando…" : "Desfazer"}</button></>}>

@@ -4342,7 +4342,7 @@ function Dashboard({tests, areas, toast=()=>{}}) {
 function NavBtn({n, active, collapsed, onClick}) {
   const tip = n.badge ? `${n.label} · ${n.badge} pendente${n.badge>1?"s":""}` : n.label;
   return (
-    <button className={`nav-item${active?" active":""}`} onClick={onClick} title={collapsed||n.badge?tip:""} aria-label={tip}>
+    <button className={`nav-item${active?" active":""}`} onClick={e => { if (window.GrcLivre && !window.GrcLivre()) return; onClick(e); }} title={collapsed||n.badge?tip:""} aria-label={tip}>
       <span className="nav-icon" style={{display:"flex",alignItems:"center",justifyContent:"center"}}>
         <Icon name={n.icon} size={15}/>
         {n.badge ? <span className="nav-pip" aria-hidden="true">{n.badge>99?"99+":n.badge}</span> : null}
@@ -4583,7 +4583,7 @@ function App() {
   const GRC_NAV = Object.entries(GRC).map(([id, p]) => ({id:"grc:"+id, icon:p.icon, label:p.label, grupo:p.grupo||"Cadastros", ordem:p.ordem||9, badge:grcPend[id]||null}))
     .sort((a,b)=>GRUPOS.indexOf(a.grupo)-GRUPOS.indexOf(b.grupo)||a.ordem-b.ordem);
   // Ir de uma aba do GRC para outra já com um item escolhido (ex.: do apontamento para a baixa dele).
-  window.GrcIr = (id, param) => { window.GrcParam = param ? { aba: id, ...param } : null; setPage("grc:"+id);
+  window.GrcIr = (id, param) => { if (window.GrcLivre && !window.GrcLivre()) return; window.GrcParam = param ? { aba: id, ...param } : null; setPage("grc:"+id);
     setTimeout(() => window.dispatchEvent(new Event("grc-param")), 0); };   // aba já aberta: abre o item pedido
   const grcPage = page.startsWith("grc:") ? GRC[page.slice(4)] : null;
 

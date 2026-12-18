@@ -79,13 +79,15 @@ async function comProgresso(metodo, path, body, enviar, desc) {
   const d = desc ? { partes: [], tipo: "editar", alvo: null, ...desc } : descreverOp(metodo, path, body);
   const ja = OPS.lista.find(o => o.chave === d.chave && o.fase === "enviando");
   if (ja) { ja.pulso = Date.now(); opsMudou(); throw new Error("Esta gravação já está em andamento: aguarde o cartão no canto da tela terminar."); }
-  const op = { id: Math.random().toString(36).slice(2), ...d, fase: "enviando", inicio: Date.now(), amb: AMB };
+  const op = { id: Math.random().toString(36).slice(2), ...d, fase: "enviando", inicio: Date.now(), amb: d.destino === "app" ? null : AMB, form: OCULTOS.size > 0 };
   OPS.lista = [...OPS.lista, op]; opsMudou();
   try {
     const r = await enviar();
-    Object.assign(op, { fase: "ok", fim: Date.now(), resultado: r && r.id ? String(r.id) : null, aviso: r && r.aviso });
+    const falhas = r && (Array.isArray(r.falhas) ? r.falhas.length : r.falhas);
+    Object.assign(op, { fase: "ok", fim: Date.now(), resultado: r && r.id ? String(r.id) : null,
+      aviso: [r && r.aviso, falhas ? "Parte dos itens não gravou: veja o aviso na tela." : null].filter(Boolean).join(" ") || null, parcial: !!falhas });
     opsMudou();
-    setTimeout(() => { op.sai = true; opsMudou(); setTimeout(() => { OPS.lista = OPS.lista.filter(o => o !== op); opsMudou(); }, 320); }, r && r.aviso ? 9000 : 4200);
+    setTimeout(() => { op.sai = true; opsMudou(); setTimeout(() => { OPS.lista = OPS.lista.filter(o => o !== op); opsMudou(); }, 320); }, op.aviso ? 9000 : 4200);
     return r;
   } catch (e) {
     Object.assign(op, { fase: "erro", fim: Date.now(), erro: e.message || String(e) });
@@ -94,7 +96,19 @@ async function comProgresso(metodo, path, body, enviar, desc) {
   }
 }
 // As telas de testes (index.html) usam o mesmo cartão: AgProgresso({ titulo, chave, partes, alvo }, () => promessa).
-window.AgProgresso = (desc, enviar) => comProgresso("POST", desc.chave || desc.titulo, null, enviar, desc);
+window.AgProgresso = (desc, enviar) => comProgresso("POST", desc.chave || desc.titulo, null, enviar, { destino: "app", ...desc });
+
+// Formulários escondidos enquanto gravam. Enquanto houver um, abrir outro item ou trocar de tela
+// espera a gravação terminar (rolar, filtrar e buscar continuam livres). Sem isso, o fim da gravação
+// fechava ou trocava o que o usuário abriu depois, e um erro perdia o que foi digitado.
+const OCULTOS = new Set();
+function livre() {
+  if (!OCULTOS.size) return true;
+  OPS.lista.forEach(o => { if (o.fase === "enviando") { o.pulso = Date.now(); o.espera = true; } });
+  opsMudou();
+  return false;
+}
+window.GrcLivre = livre;
 
 function useOps() {
   const [l, setL] = useState(OPS.lista);
@@ -111,21 +125,21 @@ function CartaoOp({ op }) {
   const seg = Math.max(0, Math.round(((op.fim || Date.now()) - op.inicio) / 1000));
   const fechar = () => { OPS.lista = OPS.lista.filter(o => o !== op); opsMudou(); };
   const pulsa = op.pulso && Date.now() - op.pulso < 600;
-  const sub = op.fase === "enviando" ? (seg < 6 ? "Enviando ao SharePoint…" : seg < 20 ? "Gravando no SharePoint… pode seguir usando a tela." : "Ainda gravando: o SharePoint está lento, não precisa repetir.")
+  const sub = op.fase === "enviando" ? (op.espera ? "Termina em instantes; depois você abre o próximo item." : seg < 6 ? (op.destino === "app" ? "Enviando…" : "Enviando ao SharePoint…") : seg < 20 ? (op.destino === "app" ? "Gravando… pode seguir usando a tela." : "Gravando no SharePoint… pode seguir usando a tela.") : `Ainda gravando: ${op.destino === "app" ? "está demorando" : "o SharePoint está lento"}, não precisa repetir.`)
     : op.fase === "ok" ? `${op.resultado ? op.resultado + " · " : ""}${op.tipo === "excluir" ? "excluído" : "gravado"}${op.amb === "beta" ? " no beta" : ""}. A lista atualiza em seguida.${op.aviso ? " " + op.aviso : ""}`
     : op.erro;
   return (
-    <div className={`ag-op ${op.fase}${op.sai ? " sai" : ""}${pulsa ? " pulsa" : ""}`} role="status" aria-live="polite">
+    <div className={`ag-op ${op.fase}${op.parcial ? " parcial" : ""}${op.sai ? " sai" : ""}${pulsa ? " pulsa" : ""}`} role={op.fase === "erro" ? "alert" : "status"} aria-live={op.fase === "erro" ? "assertive" : "polite"}>
       <div className="ag-op-top">
         <span className="ag-op-ic" aria-hidden="true">{op.fase === "enviando" ? null : IC_OP[op.fase]}</span>
         <div style={{ minWidth: 0, flex: 1 }}>
           <div className="ag-op-tt">{op.fase === "erro" ? "Não gravou: " + op.titulo.toLowerCase() : op.fase === "ok" ? (op.feito || "Gravado") : op.titulo}</div>
           <div className="ag-op-sub" style={op.fase === "erro" ? { color: "var(--danger)" } : null}>{sub}</div>
           {op.partes.length > 0 && <div className="ag-op-partes">{op.partes.map(x => <span key={x}>{x}</span>)}</div>}
-          {op.fase === "erro" && <div className="ag-op-acoes"><span style={{ fontSize: 11.5, color: "var(--text-muted)", marginRight: "auto", alignSelf: "center" }}>O que foi digitado continua no formulário.</span>
+          {op.fase === "erro" && <div className="ag-op-acoes">{op.form && <span style={{ fontSize: 11.5, color: "var(--text-muted)", marginRight: "auto", alignSelf: "center" }}>O formulário voltou com o que foi digitado.</span>}
             <button className="btn btn-ghost btn-sm" onClick={fechar}>Fechar</button></div>}
         </div>
-        <span className="ag-op-t">{seg} s</span>
+        <span className="ag-op-t" aria-hidden="true">{seg} s</span>
       </div>
       <div className="ag-op-bar"><i /></div>
     </div>);
@@ -300,6 +314,7 @@ function Modal({ title, sub, onClose, children, foot, fixo, oculto }) {
   }, []);
   // oculto = gravando em segundo plano: a janela some (a tela fica livre) mas o formulário continua
   // montado; se a gravação falhar, ele volta com o que foi digitado.
+  useEffect(() => { if (!oculto) return; const eu = {}; OCULTOS.add(eu); return () => { OCULTOS.delete(eu); }; }, [oculto]);
   if (oculto) return null;
   // Sempre no <body>: aberta de dentro de outra janela ou de um cartão com efeito de vidro, ficava presa e cortada.
   return ReactDOM.createPortal(
@@ -576,6 +591,7 @@ function FilaExtensoes({ toast }) {
   const [f, setF] = useState(VAZIO);
   const [sel, setSel] = useState(null);
   const [form, setForm] = useState({});
+  const [erroExt, setErroExt] = useState(null);   // resposta do SharePoint quando a decisão não grava
   const [saving, setSaving] = useState(false);
   const P = st.data?.pedidos || [];
   const set = k => v => setF(p => ({ ...p, [k]: v }));
@@ -591,11 +607,11 @@ function FilaExtensoes({ toast }) {
   // Gravar só com gravação ligada e com o dado já atualizado (nunca durante a atualização em segundo plano).
   const gravacao = !!gst.data?.gravacao && !st.refreshing && !st.loading;
   async function salvar(body) {
-    setSaving(true);
+    setSaving(true); setErroExt(null);
     try {
       await grcPost(`extensoes/${sel.item_id}/decisao`, { etag: sel.etag, ...body });   // o cartão no canto mostra o progresso
       setSel(null); reload("salvo");
-    } catch (e) { /* erro aparece no cartão; a janela volta */ }
+    } catch (e) { setErroExt(e.message || String(e)); }
     finally { setSaving(false); }
   }
   const avaliacaoAberta = sel && !sel.viabilidade && !sel.recomendacao && !["CORI", "COAUD", "Auto Aprovado"].includes(sel.aprovador);
@@ -639,7 +655,7 @@ function FilaExtensoes({ toast }) {
               <thead className="sticky"><tr><th>Pedido</th><th>Apontamento</th><th>Plano</th><th>Origem</th><th>Crit.</th><th>Prazo atual</th>
                 <th>Prazo desejado</th><th>Repact.</th><th>RAS</th><th>Aprovador</th><th>Status</th></tr></thead>
               <tbody>{rows.map(p => (
-                <tr key={p.item_id} onClick={() => { setSel(p); setForm({}); }} style={{ cursor: "pointer" }}>
+                <tr key={p.item_id} onClick={() => { if (!livre()) return; setSel(p); setForm({}); setErroExt(null); }} style={{ cursor: "pointer" }}>
                   <td className="cell-mono">{p.extensao_id}</td>
                   <td className="w"><div className="cell-mono">{p.apontamento}</div><div className="cell-sub clip" title={p.titulo}>{p.titulo}</div></td>
                   <td className="cell-mono">{p.plano}</td><td>{p.origem}</td><td>{p.criticidade}</td>
@@ -683,6 +699,7 @@ function FilaExtensoes({ toast }) {
             <button className="btn btn-danger btn-sm" disabled={!gravacao || !sel.pode_decidir || saving} onClick={() => salvar({ decisao: "Solicitação Recusada", comentario: form.comentario })}>Recusar</button>
           </div>
         </div>}
+        {erroExt && <div className="alert alert-warn" style={{ marginTop: 12, fontSize: 12.5 }}><strong>Não gravou:</strong> {erroExt}</div>}
       </Modal>}
     </>
   );
@@ -1092,7 +1109,7 @@ function ApontamentosPlanos({ toast }) {
   const [det, setDet] = useState(() => (lerParam("apontamentos") || {}).item_id || null);
   const [form, setForm] = useState(null);   // null | "novo" | apontamento
   // Busca rápida / atalho de outra aba com a aba já aberta: abre o item pedido.
-  useEffect(() => { const f = () => { const p = lerParam("apontamentos"); if (p && p.item_id) { setForm(null); setDet(String(p.item_id)); } };
+  useEffect(() => { const f = () => { const p = lerParam("apontamentos"); if (p && p.item_id && livre()) { setForm(null); setDet(String(p.item_id)); } };
     window.addEventListener("grc-param", f); return () => window.removeEventListener("grc-param", f); }, []);
   const A = st.data?.apontamentos || [];
   const ref = rs.data;
@@ -1117,14 +1134,14 @@ function ApontamentosPlanos({ toast }) {
           <Sel label="Fechamento" value={f.fech} onChange={set("fech")} options={["Em aberto", "Fechado"]} />
           <span style={{ flex: 1 }} />
           <button className="btn btn-primary btn-sm" disabled={!gravacao || !ref} title={!gs.data?.gravacao ? "Produção em modo leitura: use o SharePoint beta" : ""}
-            onClick={() => setForm("novo")}>+ Novo apontamento</button>
+            onClick={() => livre() && setForm("novo")}>+ Novo apontamento</button>
         </div>
         {st.loading && !st.data ? <div className="loading" style={{ padding: 30 }}><div className="spinner" /></div> : (
           <div style={{ overflow: "auto", maxHeight: "66vh" }}>
             <table className="grc-t">
               <thead className="sticky"><tr><th>ID</th><th>Título</th><th>Origem</th><th>Crit.</th><th>Área</th><th>Abertura</th><th>Fechamento</th><th>Riscos</th><th>Planos</th></tr></thead>
               <tbody>{rows.map(a => (
-                <tr key={a.item_id} onClick={() => setDet(a.item_id)} style={{ cursor: "pointer", background: a.sim ? "var(--warning-soft)" : undefined }}>
+                <tr key={a.item_id} onClick={() => livre() && setDet(a.item_id)} style={{ cursor: "pointer", background: a.sim ? "var(--warning-soft)" : undefined }}>
                   <td className="cell-mono">{a.id || "—"}{a.sim && <span className="badge" style={{ marginLeft: 6, fontSize: 10 }}>sim</span>}</td>
                   <td className="w"><div className="cell-name clip" title={a.titulo}>{a.titulo}</div></td>
                   <td>{a.origem}</td><td>{a.criticidade}</td><td>{a.area}</td>
@@ -1161,7 +1178,7 @@ function ApontamentosPlanos({ toast }) {
             {!atual.planos.length && <tr><td colSpan={6} style={{ color: "var(--text-muted)" }}>Sem plano de ação</td></tr>}</tbody></table>
         <HistoricoAp id={atual.item_id} chave={atual.etag} rf={ref} />
       </Modal>}
-      {form && ref && <FormApontamento ap={form === "novo" ? null : form} rf={ref} gravacao={gravacao} toast={toast}
+      {form && ref && <FormApontamento key={form === "novo" ? "novo" : form.item_id} ap={form === "novo" ? null : form} rf={ref} gravacao={gravacao} toast={toast}
         onClose={() => setForm(null)} onSaved={r => { setForm(null); setDet(r.excluido ? null : r.item_id); reload("salvo"); }} />}
     </>
   );
@@ -1172,7 +1189,7 @@ const wrap = C => props => <GrcBoundary><C {...props} /></GrcBoundary>;
 const irPara = (aba, p) => window.GrcIr && window.GrcIr(aba, p);
 const lerParam = aba => { const p = window.GrcParam; if (p && p.aba === aba) { window.GrcParam = null; return p; } return null; };
 // Peças compartilhadas com as abas de frontend/grc_cadastros.jsx (Riscos, Controles, Processos, Planos propostos).
-window.GrcKit = { MsgLeitura, useGravando, BotaoEditar, useGrc, useAmb, getAmb: () => AMB, grcGet, grcPost, StatusBar, Sel, Kpi, Modal, KV, Campo, BarList, Colunas, Chips,
+window.GrcKit = { MsgLeitura, useGravando, BotaoEditar, livre, useGrc, useAmb, getAmb: () => AMB, grcGet, grcPost, StatusBar, Sel, Kpi, Modal, KV, Campo, BarList, Colunas, Chips,
   cross, contar, fmtD, uniq, norm, wrap, irPara, lerParam, GRAU_COR, MATRIZ, PESO, hojeISO, Empilhada, empilhar, Legenda, CRIT_ORDEM, CRIT_COR, StBadge, ST_COR };
 window.GrcPages = {
   painel: { label: "Painel de Apontamentos", titulo: "Painel de Apontamentos", icon: "pie", grupo: "Acompanhar", ordem: 1, C: wrap(PainelApontamentos) },

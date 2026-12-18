@@ -709,6 +709,7 @@ button.ov-tile{font:inherit;color:inherit;text-align:left;cursor:pointer;width:1
 .ag-op-bar i{position:absolute;inset:0;width:40%;border-radius:3px;background:linear-gradient(90deg,transparent,var(--primary),var(--accent),transparent);animation:ag-indet 1.25s var(--ease) infinite}
 .ag-op.ok .ag-op-bar i{width:100%;left:0;background:var(--c-ok);animation:ag-fill .5s var(--ease) both}
 .ag-op.erro .ag-op-bar i{width:100%;background:var(--c-new);animation:none}
+.ag-op.parcial .ag-op-ic{color:var(--c-err);background:color-mix(in srgb,var(--c-err) 14%,transparent)}.ag-op.parcial .ag-op-bar i{background:var(--c-err)}
 @keyframes ag-op-in{from{opacity:0;transform:translateY(-10px) scale(.95)}}
 @keyframes ag-op-pulse{40%{transform:scale(1.035)}}
 @keyframes ag-spin{to{transform:rotate(360deg)}}
@@ -723,5 +724,5 @@ button.ov-tile{font:inherit;color:inherit;text-align:left;cursor:pointer;width:1
 .ag-faixa i{position:absolute;inset:0;width:35%;background:linear-gradient(90deg,transparent,var(--primary),transparent);animation:ag-indet 1.3s var(--ease) infinite}
 @media (prefers-reduced-motion:reduce){
   .ag-op,.ag-op.pulsa{animation:none}.ag-op-ic::before{animation:none}.ag-op-ic svg path{animation:none;stroke-dashoffset:0}
-  .ag-op-bar i,.ag-faixa i{animation:none;width:100%;opacity:.5}.ag-skel i{animation:none}
+  .ag-op-bar i,.ag-faixa i,.ag-op.ok .ag-op-bar i{animation:none;width:100%;opacity:.5}.ag-skel i{animation:none}.ag-op,.ag-op.sai{transition:none}
 }
