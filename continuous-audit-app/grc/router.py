@@ -186,7 +186,14 @@ def _salvar_ap(item_id, body: ApontamentoIn, user, amb):
     antes, depois = r.pop("antes"), r.pop("depois")
     # Histórico do apontamento (quem, quando, antes → depois, motivo) nos dois ambientes; a coluna
     # site separa o beta da Produção.
-    aviso = _audit(user, service.L_APONT, r["item_id"], antes, depois)
+    if amb == "prd":
+        aviso = _audit(user, service.L_APONT, r["item_id"], antes, depois)
+    else:   # no beta o registro vai em segundo plano: não atrasa a gravação nem mostra falha do banco
+        import contextvars
+        import threading
+        ctx = contextvars.copy_context()
+        threading.Thread(target=ctx.run, args=(_audit, user, service.L_APONT, r["item_id"], antes, depois), daemon=True).start()
+        aviso = None
     cache.invalidate(f"{amb}:painel", f"{amb}:extensoes", f"{amb}:matriz", f"{amb}:diligencia")
     return {**r, "aviso": aviso}
 

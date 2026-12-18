@@ -154,7 +154,8 @@ function FormControle({ c, d, riscoIni, gravacao, onClose, onSaved, toast }) {
   const [saving, setSaving] = useState(false);
   const set = k => v => setF(p => ({ ...p, [k]: v }));
   const erros = [...obrig(f, OBRIG_CTRL.concat(edicao ? [] : ATRIB)), ...(f.riscos.length ? [] : ["Relacione ao menos um risco"])];
-  const mudou = JSON.stringify({ ...f, riscos: [...f.riscos].sort() }) !== JSON.stringify({ ...ini, riscos: [...ini.riscos].sort() });
+  const leve = x => ({ ...x, riscos: [...x.riscos].sort(), anexos: (x.anexos || []).map(a => a.nome + a.tam) });   // sem o conteúdo dos arquivos
+  const mudou = useMemo(() => JSON.stringify(leve(f)) !== JSON.stringify(leve(ini)), [f]);
   return (
     <Modal fixo title={edicao ? `Editar ${c.codigo}` : "Novo controle"} sub={edicao ? c.area : "O ID (C + ID do item + 1000) é gravado na criação"} onClose={onClose}
       foot={<Rodape gravacao={gravacao} erros={erros} mudou={mudou} saving={saving} onClose={onClose} rotulo={edicao ? "Salvar alterações" : "Criar controle"}
@@ -194,7 +195,8 @@ function FormRisco({ r, d, procIni, gravacao, onClose, onSaved, toast }) {
   }
   const nv = v => Array.isArray(v) ? [...v].sort() : String(v ?? "").trim();
   const diff = edicao ? Object.keys(ini).filter(k => JSON.stringify(nv(f[k])) !== JSON.stringify(nv(ini[k]))) : [];
-  const mudou = edicao ? diff.length > 0 : JSON.stringify(f) !== JSON.stringify(ini);
+  const semArq = x => ({ ...x, controle_novo: x.controle_novo && { ...x.controle_novo, anexos: (x.controle_novo.anexos || []).map(a => a.nome + a.tam) } });
+  const mudou = edicao ? diff.length > 0 : JSON.stringify(semArq(f)) !== JSON.stringify(semArq(ini));
   const salvar = () => gravar(edicao ? `riscos/${r.item_id}` : "riscos", { ...ff, etag: edicao ? r.etag : null }, toast, setSaving, onSaved);
   // Mudar a categoria R0 muda a baixa dos apontamentos abertos em que este é o 1º risco:
   // com Conformidade, "Assumir o risco" não aparece.
@@ -726,7 +728,7 @@ function PlanosPropostos({ toast }) {
         <div style={{ padding: "8px 13px", fontSize: 11, color: "var(--text-muted)", borderTop: "1px solid var(--border)" }}>
           {rows.length} de {C.length} · CADASTRO_PLANOS_DE_ACAO · "Conferência" compara cada aprovado com os planos do apontamento (mesma descrição)</div>
       </div>
-      {c && <Modal title={`Plano proposto para ${c.apontamento}`} sub={`${c.status} · enviado em ${fmtD(c.criado)} por ${c.solicitante || "—"}`} onClose={() => setSel(null)}
+      {c && <Modal fixo title={`Plano proposto para ${c.apontamento}`} sub={`${c.status} · enviado em ${fmtD(c.criado)} por ${c.solicitante || "—"}`} onClose={() => setSel(null)}
         foot={c.status !== "Em análise" ? <button className="btn btn-ghost" onClick={() => setSel(null)}>Fechar</button> : <>
           {!pode ? <span style={{ marginRight: "auto", fontSize: 12, color: "var(--text-muted)" }}>{amb === "prd" ? "Travado em Produção até o ajuste do fluxo de cadastro de plano." : "Aguarde a atualização terminar."}</span>
             : <span style={{ marginRight: "auto", fontSize: 12, color: "var(--text-muted)" }}>Reprovar exige justificativa.</span>}

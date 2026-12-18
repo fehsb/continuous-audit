@@ -92,7 +92,8 @@ class GrcBoundary extends React.Component {
 // hora ao voltar para a aba. O servidor também responde do cache dele e, se o dado estiver
 // velho, recalcula em segundo plano ("atualizando"): a tela pergunta de novo a cada 5 s e
 // troca o dado inteiro de uma vez quando o novo fica pronto. Enquanto atualiza, gravar fica
-// travado (refreshing) para ninguém decidir em cima de dado velho.
+// travado só enquanto a primeira resposta não chega; a conferência de fundo não trava (cada gravação
+// confere a versão do item no SharePoint, então dado velho dá aviso de conflito, nunca sobrescreve).
 const MEM = {};
 function useGrc(path0) {
   const amb = useAmb(), path = path0, key = amb + ":" + path0;
@@ -201,7 +202,8 @@ function Modal({ title, sub, onClose, children, foot, fixo }) {
     window.addEventListener("keydown", f);
     return () => { window.removeEventListener("keydown", f); PILHA.splice(PILHA.indexOf(eu), 1); };
   }, []);
-  return (
+  // Sempre no <body>: aberta de dentro de outra janela ou de um cartão com efeito de vidro, ficava presa e cortada.
+  return ReactDOM.createPortal(
     <div className="overlay" onMouseDown={e => !fixo && e.target === e.currentTarget && onClose()}>
       <div className="modal modal-lg">
         <div className="modal-head"><div><div className="modal-title">{title}</div>{sub && <div className="modal-sub">{sub}</div>}</div>
@@ -209,7 +211,7 @@ function Modal({ title, sub, onClose, children, foot, fixo }) {
         <div className="modal-body">{children}</div>
         {foot && <div className="modal-foot">{foot}</div>}
       </div>
-    </div>
+    </div>, document.body
   );
 }
 
@@ -555,7 +557,7 @@ function FilaExtensoes({ toast }) {
         <div style={{ padding: "8px 13px", fontSize: 11, color: "var(--text-muted)", borderTop: "1px solid var(--border)" }}>
           {rows.length} de {P.length} pedidos · REQUISICAO_DE_PRAZOS ao vivo</div>
       </div>
-      {sel && <Modal title={`${sel.extensao_id} · ${sel.apontamento} · ${sel.plano}`} sub={`${sel.status} · ${sel.origem} · ${sel.criticidade} · ${sel.area}`}
+      {sel && <Modal fixo title={`${sel.extensao_id} · ${sel.apontamento} · ${sel.plano}`} sub={`${sel.status} · ${sel.origem} · ${sel.criticidade} · ${sel.area}`}
         onClose={() => setSel(null)}
         foot={<>
           {!gst.data?.gravacao ? <span style={{ fontSize: 12, color: "var(--text-muted)", marginRight: "auto" }}>Modo leitura: a decisão continua no Power App de gestão de prazos até a troca para este app.</span>
@@ -882,14 +884,14 @@ function FormApontamento({ ap, rf: ref, gravacao, onClose, onSaved, toast }) {
   const set = k => v => setF(p => ({ ...p, [k]: v }));
   const { erros, grave } = validarAp(f, ref, edicao, edicao && (ap.risco_ids || []).length > 0,
     edicao ? { ...ini, fechado: !!ap.fechamento } : null);
-  const mudou = JSON.stringify({ ...f, riscos: [...f.riscos].sort() }) !== JSON.stringify({ ...ini, riscos: [...ini.riscos].sort() });
+  const mudou = JSON.stringify({ ...f, motivo: "", riscos: [...f.riscos].sort() }) !== JSON.stringify({ ...ini, motivo: "", riscos: [...ini.riscos].sort() });
   const mudouCrit = edicao && (ini.criticidade || "") !== (f.criticidade || "");
   const sugerida = GRAU_CRIT[grave];
   const prazo = f.data_abertura ? new Date(new Date(f.data_abertura + "T12:00:00").getTime() + 30 * 864e5).toISOString().slice(0, 10) : null;
   async function salvar() {
     setSaving(true);
     try {
-      const r = await grcPost(edicao ? `apontamentos/${ap.item_id}` : "apontamentos", { ...f, etag: edicao ? ap.etag : null });
+      const r = await grcPost(edicao ? `apontamentos/${ap.item_id}` : "apontamentos", { ...f, motivo: mudouCrit ? f.motivo : "", etag: edicao ? ap.etag : null });
       toast && toast(`${r.id} ${edicao ? "atualizado" : "criado"}${AMB === "beta" ? " no beta" : ""}${r.aviso ? " · " + r.aviso : ""}`);
       onSaved(r);
     } catch (e) { toast ? toast(e.message, "error") : alert(e.message); }
@@ -951,12 +953,19 @@ function FormApontamento({ ap, rf: ref, gravacao, onClose, onSaved, toast }) {
 const ROT_AP = { Titulo_Apontamento: "Título", Descricao_Apontamento: "Descrição", Criticidade: "Criticidade", OrigemLookupId: "Origem",
   Diretoria_responsavel_pelo_apontLookupId: "Diretoria", Area_apontamentoLookupId: "Área", TOP_5_RISK: "Top 5", RISCOS_RELACIONADOSLookupId: "Riscos",
   Data_Fechamento: "Fechamento", Status_excecoes: "Status" };
-function HistoricoAp({ id, chave }) {
+function HistoricoAp({ id, chave, rf }) {
   const [h, setH] = useState(null);
   useEffect(() => { let vivo = true; setH(null);
     grcGet(`apontamentos/${id}/historico`).then(d => vivo && setH(d.historico || [])).catch(e => vivo && setH({ erro: e.message }));
     return () => { vivo = false; }; }, [id, chave]);
-  const curto = v => { const t = Array.isArray(v) ? v.join(", ") : String(v ?? "—"); return t.length > 80 ? t.slice(0, 80) + "…" : t; };
+  // Códigos de cadastro viram nomes (área, origem, diretoria, risco).
+  const nomes = { OrigemLookupId: rf?.origens, Diretoria_responsavel_pelo_apontLookupId: rf?.diretorias, Area_apontamentoLookupId: rf?.areas };
+  const nome = (k, v) => {
+    if (v == null || v === "") return "—";
+    if (k === "RISCOS_RELACIONADOSLookupId") return [].concat(v).map(x => ((rf?.riscos || []).find(r => String(r.id) === String(x)) || {}).codigo || "#" + x).join(", ") || "—";
+    const l = nomes[k]; return l ? ((l.find(o => String(o.id) === String(v)) || {}).nome || v) : v;
+  };
+  const curto = (k, v) => { const t = String(Array.isArray(v) && k !== "RISCOS_RELACIONADOSLookupId" ? v.join(", ") : nome(k, v)); return t.length > 80 ? t.slice(0, 80) + "…" : t; };
   return <>
     <div style={{ margin: "14px 0 6px", fontWeight: 600 }}>Histórico de alterações pela ferramenta</div>
     {h === null ? <div style={{ fontSize: 12, color: "var(--text-muted)" }}>Carregando…</div>
@@ -964,7 +973,7 @@ function HistoricoAp({ id, chave }) {
       : !h.length ? <div style={{ fontSize: 12, color: "var(--text-muted)" }}>Nenhuma alteração registrada.</div>
       : <table className="grc-t"><thead><tr><th>Quando</th><th>Quem</th><th>O que mudou</th><th>Motivo</th></tr></thead>
         <tbody>{h.map((x, i) => <tr key={i}><td className="cell-mono" style={{ whiteSpace: "nowrap" }}>{fmtD(x.ts)} {x.ts.slice(11, 16)}</td><td style={{ fontSize: 11.5 }}>{x.por}</td>
-          <td style={{ fontSize: 12 }}>{Object.keys(x.depois).map(k => <div key={k}><strong>{ROT_AP[k] || k}</strong>: {curto(x.antes[k])} → {curto(x.depois[k])}</div>)}</td>
+          <td style={{ fontSize: 12 }}>{Object.keys(x.depois).filter(k => !k.includes("@odata")).map(k => <div key={k}><strong>{ROT_AP[k] || k}</strong>: {k in x.antes ? curto(k, x.antes[k]) : "—"} → {curto(k, x.depois[k])}</div>)}</td>
           <td style={{ fontSize: 12 }}>{x.motivo || "—"}</td></tr>)}</tbody></table>}
   </>;
 }
@@ -1045,7 +1054,7 @@ function ApontamentosPlanos({ toast }) {
           <tbody>{atual.planos.map(p => <tr key={p.id}><td className="cell-mono">{p.id}</td><td className="w"><div className="clip" title={p.descricao}>{p.descricao}</div></td>
             <td>{p.area}</td><td className="cell-mono">{fmtD(p.novo_prazo || p.prazo)}</td><td>{sitPlano(p)}</td><td className="cell-mono">{p.repactuacoes}</td></tr>)}
             {!atual.planos.length && <tr><td colSpan={6} style={{ color: "var(--text-muted)" }}>Sem plano de ação</td></tr>}</tbody></table>
-        <HistoricoAp id={atual.item_id} chave={atual.etag} />
+        <HistoricoAp id={atual.item_id} chave={atual.etag} rf={ref} />
       </Modal>}
       {form && ref && <FormApontamento ap={form === "novo" ? null : form} rf={ref} gravacao={gravacao} toast={toast}
         onClose={() => setForm(null)} onSaved={r => { setForm(null); setDet(r.excluido ? null : r.item_id); reload("salvo"); }} />}

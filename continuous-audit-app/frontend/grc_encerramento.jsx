@@ -89,7 +89,7 @@ function NovoPlano({ det, d, decisao, hoje, onClose, onOk }) {
   const prazoAuto = decisao === DEC_ASSUMIR ? "Hoje + 1 ano (prazo para reavaliar o risco e renovar a deliberação)"
     : decisao === DEC_TOTAL ? "O maior prazo entre os planos e as extensões do apontamento (sem nenhum, a data de abertura)" : null;
   return (
-    <Modal title="Criar plano de ação" sub={`${ap.id} · ${decisao}`} onClose={onClose}
+    <Modal fixo title="Criar plano de ação" sub={`${ap.id} · ${decisao}`} onClose={onClose}
       foot={<>
         {erros.length > 0 && <span style={{ fontSize: 12, color: "var(--danger)", marginRight: "auto" }}>{erros[0]}</span>}
         <button className="btn btn-ghost" onClick={onClose}>Cancelar</button>

@@ -170,7 +170,7 @@ function Op({ title, sub, tipo, titulo, linhas, children, onClose, onDone, toast
       onDone();
     } catch (e) { erro(toast, e); setBusy(false); }
   };
-  return <Modal title={title} sub={sub} onClose={onClose}
+  return <Modal fixo title={title} sub={sub} onClose={onClose}
     foot={<><Nota style={{ marginRight: "auto" }}>{gravacao ? `${sel.length} alteração(ões) marcadas` : "Gravação desligada neste ambiente (use o SharePoint beta)"}</Nota>
       <button className="btn btn-ghost" onClick={onClose}>Cancelar</button>
       <button className="btn btn-primary" disabled={!ok} onClick={aplicar}>{busy ? "Gravando…" : (rotulo || "Aplicar")}</button></>}>
