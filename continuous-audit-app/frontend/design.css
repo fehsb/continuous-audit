@@ -681,3 +681,48 @@ button.ov-tile{font:inherit;color:inherit;text-align:left;cursor:pointer;width:1
   .content div[style*="flex-wrap: wrap"][style*="align-items: flex-end"]>*{flex:1 1 calc(50% - 10px)!important;min-width:0!important}
   .content div[style*="flex-wrap: wrap"][style*="align-items: flex-end"] :is(input,select){width:100%!important;min-width:0!important}
 }
+
+/* ── Gravações em andamento (painel de progresso) ──────────────────────────
+   Cada gravação vira um cartão: o que está sendo salvo, tempo decorrido, barra em
+   movimento enquanto o SharePoint responde e um check desenhado (ou o erro) no fim. */
+.ag-ops{position:fixed;top:74px;right:20px;z-index:1001;display:flex;flex-direction:column;gap:10px;width:min(360px,calc(100vw - 40px));pointer-events:none}
+.ag-op{pointer-events:auto;position:relative;overflow:hidden;border-radius:16px;padding:12px 14px 14px;border:1px solid var(--border);
+  background:linear-gradient(165deg,color-mix(in srgb,var(--surface-solid) 94%,transparent),color-mix(in srgb,var(--surface-solid) 86%,transparent));
+  -webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);box-shadow:inset 0 1px 0 var(--glass-hi),var(--sh-lg);
+  animation:ag-op-in .55s var(--spring);transition:transform .35s var(--spring),opacity .3s var(--ease)}
+.ag-op.sai{opacity:0;transform:translateX(24px) scale(.96)}
+.ag-op.pulsa{animation:ag-op-pulse .5s var(--spring)}
+.ag-op-top{display:flex;gap:11px;align-items:flex-start}
+.ag-op-ic{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;position:relative;color:var(--primary);background:var(--primary-soft)}
+.ag-op-ic::before{content:"";position:absolute;inset:-3px;border-radius:50%;background:conic-gradient(var(--primary) 0 28%,transparent 28% 100%);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));animation:ag-spin .9s linear infinite}
+.ag-op.ok .ag-op-ic{color:var(--c-ok);background:color-mix(in srgb,var(--c-ok) 14%,transparent)}
+.ag-op.erro .ag-op-ic{color:var(--c-new);background:color-mix(in srgb,var(--c-new) 14%,transparent)}
+.ag-op.ok .ag-op-ic::before,.ag-op.erro .ag-op-ic::before{display:none}
+.ag-op-ic svg path{stroke-dasharray:24;stroke-dashoffset:24;animation:ag-draw .45s .05s var(--ease) forwards}
+.ag-op-tt{font-size:13px;font-weight:620;color:var(--text);line-height:1.3}
+.ag-op-sub{font-size:11.5px;color:var(--text-muted);margin-top:2px;line-height:1.35}
+.ag-op-partes{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.ag-op-partes span{font-size:10.5px;font-family:var(--mono);padding:2px 7px;border-radius:999px;border:1px solid var(--border);color:var(--text-muted);background:var(--surface-alt)}
+.ag-op-t{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--text-subtle);white-space:nowrap;padding-top:2px}
+.ag-op-acoes{display:flex;gap:6px;justify-content:flex-end;margin-top:9px}
+.ag-op-bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:color-mix(in srgb,var(--primary) 12%,transparent);overflow:hidden}
+.ag-op-bar i{position:absolute;inset:0;width:40%;border-radius:3px;background:linear-gradient(90deg,transparent,var(--primary),var(--accent),transparent);animation:ag-indet 1.25s var(--ease) infinite}
+.ag-op.ok .ag-op-bar i{width:100%;left:0;background:var(--c-ok);animation:ag-fill .5s var(--ease) both}
+.ag-op.erro .ag-op-bar i{width:100%;background:var(--c-new);animation:none}
+@keyframes ag-op-in{from{opacity:0;transform:translateY(-10px) scale(.95)}}
+@keyframes ag-op-pulse{40%{transform:scale(1.035)}}
+@keyframes ag-spin{to{transform:rotate(360deg)}}
+@keyframes ag-draw{to{stroke-dashoffset:0}}
+@keyframes ag-indet{from{transform:translateX(-110%)}to{transform:translateX(260%)}}
+@keyframes ag-fill{from{transform:scaleX(.35);transform-origin:left}}
+/* Carregando: linhas-esqueleto com brilho e faixa de progresso na barra de status */
+.ag-skel{display:flex;flex-direction:column;gap:10px;padding:18px}
+.ag-skel i{display:block;height:14px;border-radius:7px;background:linear-gradient(90deg,var(--surface-alt) 0%,color-mix(in srgb,var(--primary) 10%,var(--surface-alt)) 40%,var(--surface-alt) 80%);background-size:250% 100%;animation:ag-shine 1.4s var(--ease) infinite}
+@keyframes ag-shine{from{background-position:120% 0}to{background-position:-120% 0}}
+.ag-faixa{position:absolute;left:0;right:0;bottom:0;height:2px;overflow:hidden;border-radius:0 0 10px 10px}
+.ag-faixa i{position:absolute;inset:0;width:35%;background:linear-gradient(90deg,transparent,var(--primary),transparent);animation:ag-indet 1.3s var(--ease) infinite}
+@media (prefers-reduced-motion:reduce){
+  .ag-op,.ag-op.pulsa{animation:none}.ag-op-ic::before{animation:none}.ag-op-ic svg path{animation:none;stroke-dashoffset:0}
+  .ag-op-bar i,.ag-faixa i{animation:none;width:100%;opacity:.5}.ag-skel i{animation:none}
+}

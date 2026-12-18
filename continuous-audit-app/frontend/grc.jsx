@@ -44,6 +44,97 @@ function useAmb() {
 }
 const comAmb = path => path + (path.includes("?") ? "&" : "?") + "amb=" + AMB;
 
+// ── Gravações em andamento ───────────────────────────────────────────────────
+// Toda gravação (POST/DELETE) vira um cartão no canto: o que está sendo salvo, tempo decorrido,
+// barra em movimento e o resultado. A mesma gravação não pode ser enviada de novo enquanto a
+// primeira não termina (chave = caminho; na criação, caminho + conteúdo).
+const OPS = { lista: [], ouvintes: new Set() };
+const opsMudou = () => OPS.ouvintes.forEach(f => f(OPS.lista.slice()));
+const nItens = (x, um, varios) => `${x} ${x === 1 ? um : varios}`;
+function descreverOp(metodo, path, body) {
+  const b = body || {}, p = path.split("?")[0], seg = p.split("/");
+  const anexos = (b.anexos || []).length + ((b.controle_novo || {}).anexos || []).length;
+  const novo = seg.length === 1;
+  const A = { riscos: "risco", controles: "controle", processos: "processo", apontamentos: "apontamento" }[seg[0]];
+  let titulo = "Gravando", partes = [], tipo = novo ? "criar" : "editar";
+  if (metodo === "DELETE") { titulo = `Excluindo ${A || "item"}`; tipo = "excluir"; }
+  else if (seg[2] === "reavaliar") { titulo = "Registrando a reavaliação"; partes = ["assessment novo"]; tipo = "reavaliar"; }
+  else if (seg[2] === "alinhar") { titulo = "Alinhando a área dos vinculados"; }
+  else if (seg[2] === "decisao") { titulo = seg[0] === "extensoes" ? "Gravando a decisão do pedido de prazo" : "Gravando a decisão do plano proposto"; tipo = "decidir"; }
+  else if (seg[0] === "encerramento") { titulo = "Registrando a baixa"; tipo = "baixa";
+    const nm = Object.keys(b.mudancas || {}).length, nn = (b.novos || []).length, ne = (b.evidencias || []).length;
+    if (nm) partes.push(nItens(nm, "plano alterado", "planos alterados")); if (nn) partes.push(nItens(nn, "plano novo", "planos novos")); if (ne) partes.push(nItens(ne, "evidência", "evidências")); }
+  else if (seg[0] === "estrutura") { titulo = seg[1] === "mudancas" ? "Desfazendo a mudança na estrutura" : "Aplicando a mudança na estrutura"; }
+  else if (A) { titulo = `${novo ? "Criando" : "Salvando"} ${A}`;
+    if (seg[0] === "riscos" && novo && b.mitigacao === "novo") partes.push("controle novo");
+    if (seg[0] === "riscos" && novo && b.mitigacao === "existente") partes.push(nItens((b.controles || []).length, "controle ligado", "controles ligados"));
+    if (b.alinhar) { const t = ["controles", "apontamentos", "planos"].reduce((s, k) => s + (b.alinhar[k] || []).length, 0); partes.push(nItens(t, "vinculado alinhado", "vinculados alinhados")); }
+    if (seg[0] === "apontamentos" && b.motivo) partes.push("com justificativa"); }
+  if (anexos) partes.push(nItens(anexos, "anexo", "anexos"));
+  const chave = metodo + " " + p + (novo && metodo === "POST" ? " " + JSON.stringify(b).length + ":" + (b.titulo || b.descricao || "").slice(0, 40) : "");
+  return { titulo, partes, tipo, chave, alvo: seg.slice(0, 2).join("/") };
+}
+async function comProgresso(metodo, path, body, enviar, desc) {
+  const d = desc ? { partes: [], tipo: "editar", alvo: null, ...desc } : descreverOp(metodo, path, body);
+  const ja = OPS.lista.find(o => o.chave === d.chave && o.fase === "enviando");
+  if (ja) { ja.pulso = Date.now(); opsMudou(); throw new Error("Esta gravação já está em andamento: aguarde o cartão no canto da tela terminar."); }
+  const op = { id: Math.random().toString(36).slice(2), ...d, fase: "enviando", inicio: Date.now(), amb: AMB };
+  OPS.lista = [...OPS.lista, op]; opsMudou();
+  try {
+    const r = await enviar();
+    Object.assign(op, { fase: "ok", fim: Date.now(), resultado: r && r.id ? String(r.id) : null, aviso: r && r.aviso });
+    opsMudou();
+    setTimeout(() => { op.sai = true; opsMudou(); setTimeout(() => { OPS.lista = OPS.lista.filter(o => o !== op); opsMudou(); }, 320); }, r && r.aviso ? 9000 : 4200);
+    return r;
+  } catch (e) {
+    Object.assign(op, { fase: "erro", fim: Date.now(), erro: e.message || String(e) });
+    opsMudou();
+    throw e;
+  }
+}
+// As telas de testes (index.html) usam o mesmo cartão: AgProgresso({ titulo, chave, partes, alvo }, () => promessa).
+window.AgProgresso = (desc, enviar) => comProgresso("POST", desc.chave || desc.titulo, null, enviar, desc);
+
+function useOps() {
+  const [l, setL] = useState(OPS.lista);
+  useEffect(() => { OPS.ouvintes.add(setL); return () => OPS.ouvintes.delete(setL); }, []);
+  return l;
+}
+// true enquanto houver gravação em andamento para o item (ex.: "riscos/12"): trava o "Editar" dele.
+function useGravando(alvo) { return useOps().some(o => o.fase === "enviando" && alvo && o.alvo === alvo); }
+const IC_OP = { ok: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>,
+  erro: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 7v6M12 17h.01"/></svg> };
+function CartaoOp({ op }) {
+  const [, tic] = useState(0);
+  useEffect(() => { if (op.fase !== "enviando") return; const iv = setInterval(() => tic(x => x + 1), 1000); return () => clearInterval(iv); }, [op.fase]);
+  const seg = Math.max(0, Math.round(((op.fim || Date.now()) - op.inicio) / 1000));
+  const fechar = () => { OPS.lista = OPS.lista.filter(o => o !== op); opsMudou(); };
+  const pulsa = op.pulso && Date.now() - op.pulso < 600;
+  const sub = op.fase === "enviando" ? (seg < 6 ? "Enviando ao SharePoint…" : seg < 20 ? "Gravando no SharePoint… pode seguir usando a tela." : "Ainda gravando: o SharePoint está lento, não precisa repetir.")
+    : op.fase === "ok" ? `${op.resultado ? op.resultado + " · " : ""}gravado${op.amb === "beta" ? " no beta" : ""}. A lista atualiza em seguida.${op.aviso ? " " + op.aviso : ""}`
+    : op.erro;
+  return (
+    <div className={`ag-op ${op.fase}${op.sai ? " sai" : ""}${pulsa ? " pulsa" : ""}`} role="status" aria-live="polite">
+      <div className="ag-op-top">
+        <span className="ag-op-ic" aria-hidden="true">{op.fase === "enviando" ? null : IC_OP[op.fase]}</span>
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div className="ag-op-tt">{op.fase === "erro" ? "Não gravou: " + op.titulo.toLowerCase() : op.fase === "ok" ? op.titulo.replace(/^(Criando|Salvando|Excluindo|Registrando|Gravando|Aplicando|Desfazendo|Alinhando)/, m => ({ Criando: "Criado:", Salvando: "Salvo:", Excluindo: "Excluído:", Registrando: "Registrado:", Gravando: "Gravado:", Aplicando: "Aplicado:", Desfazendo: "Desfeito:", Alinhando: "Alinhado:" }[m])) : op.titulo}</div>
+          <div className="ag-op-sub" style={op.fase === "erro" ? { color: "var(--danger)" } : null}>{sub}</div>
+          {op.partes.length > 0 && <div className="ag-op-partes">{op.partes.map(x => <span key={x}>{x}</span>)}</div>}
+          {op.fase === "erro" && <div className="ag-op-acoes"><span style={{ fontSize: 11.5, color: "var(--text-muted)", marginRight: "auto", alignSelf: "center" }}>O que foi digitado continua no formulário.</span>
+            <button className="btn btn-ghost btn-sm" onClick={fechar}>Fechar</button></div>}
+        </div>
+        <span className="ag-op-t">{seg} s</span>
+      </div>
+      <div className="ag-op-bar"><i /></div>
+    </div>);
+}
+function PainelOps() {
+  const l = useOps();
+  return <div className="ag-ops" aria-label="Gravações em andamento">{l.map(op => <CartaoOp key={op.id} op={op} />)}</div>;
+}
+(() => { const el = document.createElement("div"); document.body.appendChild(el); ReactDOM.createRoot(el).render(<PainelOps />); })();
+
 async function grcGet(path) {
   const r = await fetch("/api/grc/" + comAmb(path), { credentials: "same-origin" });
   const t = await r.text();
@@ -51,7 +142,8 @@ async function grcGet(path) {
   if (!r.ok) throw new Error(j.detail || ("HTTP " + r.status));
   return j;
 }
-async function grcDelete(path) {
+async function grcDelete(path) { return comProgresso("DELETE", path, null, () => grcDelete0(path)); }
+async function grcDelete0(path) {
   const r = await fetch("/api/grc/" + comAmb(path), { method: "DELETE", credentials: "same-origin" });
   const t = await r.text();
   let j; try { j = JSON.parse(t); } catch { j = { detail: t }; }
@@ -59,7 +151,8 @@ async function grcDelete(path) {
   return j;
 }
 
-async function grcPost(path, body) {
+async function grcPost(path, body) { return comProgresso("POST", path, body, () => grcPost0(path, body)); }
+async function grcPost0(path, body) {
   const r = await fetch("/api/grc/" + comAmb(path), { method: "POST", credentials: "same-origin",
     headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const t = await r.text();
@@ -134,7 +227,7 @@ function StatusBar({ st, onReload, toast }) {
   const busy = st && (st.refreshing || st.loading || !!(c && c.atualizando));
   return (
     <>
-      <div className="alert" style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: amb === "beta" ? 0 : 14, flexWrap: "wrap",
+      <div className="alert" style={{ position: "relative", display: "flex", alignItems: "center", gap: 10, marginBottom: amb === "beta" ? 0 : 14, flexWrap: "wrap",
         background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text-muted)", fontSize: 12.5,
         borderRadius: amb === "beta" ? "10px 10px 0 0" : undefined }}>
         <div style={{ display: "flex", gap: 3, background: "var(--surface-alt)", padding: 3, borderRadius: 8 }}>
@@ -150,6 +243,7 @@ function StatusBar({ st, onReload, toast }) {
         <span style={{ flex: 1 }} />
         {c && <span title={c.erro_atualizacao || ""}>dados de {hhmm(c.gerado_em)}{c.erro_atualizacao ? " · última atualização falhou" : ""}</span>}
         {busy && <span className="grc-pulse" style={{ color: "var(--primary)" }}>● atualizando</span>}
+        {busy && <span className="ag-faixa" aria-hidden="true"><i /></span>}
         {onReload && <button className="btn btn-ghost btn-sm" onClick={() => onReload()} disabled={st && (st.refreshing || st.loading)}>Recarregar</button>}
       </div>
       {amb === "beta" && <div style={{ display: "flex", gap: 10, alignItems: "center", padding: "7px 13px", marginBottom: 14, fontSize: 12.5,
@@ -194,7 +288,7 @@ function StBadge({ s }) {
 // Pilha de janelas: Esc fecha só a de cima (antes fechava todas as abertas de uma vez).
 // fixo = formulário: não fecha com clique fora nem com Esc (um clique errado perdia o que foi digitado).
 const PILHA = [];
-function Modal({ title, sub, onClose, children, foot, fixo }) {
+function Modal({ title, sub, onClose, children, foot, fixo, oculto }) {
   const cb = React.useRef(onClose); cb.current = onClose;
   useEffect(() => {
     const eu = {}; PILHA.push(eu);
@@ -202,6 +296,9 @@ function Modal({ title, sub, onClose, children, foot, fixo }) {
     window.addEventListener("keydown", f);
     return () => { window.removeEventListener("keydown", f); PILHA.splice(PILHA.indexOf(eu), 1); };
   }, []);
+  // oculto = gravando em segundo plano: a janela some (a tela fica livre) mas o formulário continua
+  // montado; se a gravação falhar, ele volta com o que foi digitado.
+  if (oculto) return null;
   // Sempre no <body>: aberta de dentro de outra janela ou de um cartão com efeito de vidro, ficava presa e cortada.
   return ReactDOM.createPortal(
     <div className="overlay" onMouseDown={e => !fixo && e.target === e.currentTarget && onClose()}>
@@ -494,10 +591,9 @@ function FilaExtensoes({ toast }) {
   async function salvar(body) {
     setSaving(true);
     try {
-      const r = await grcPost(`extensoes/${sel.item_id}/decisao`, { etag: sel.etag, ...body });
-      toast && toast(r.aviso ? `Gravado · ${r.aviso}` : "Gravado");
-      setSel(null); reload();
-    } catch (e) { toast ? toast(e.message, "error") : alert(e.message); }
+      await grcPost(`extensoes/${sel.item_id}/decisao`, { etag: sel.etag, ...body });   // o cartão no canto mostra o progresso
+      setSel(null); reload("salvo");
+    } catch (e) { /* erro aparece no cartão; a janela volta */ }
     finally { setSaving(false); }
   }
   const avaliacaoAberta = sel && !sel.viabilidade && !sel.recomendacao && !["CORI", "COAUD", "Auto Aprovado"].includes(sel.aprovador);
@@ -557,7 +653,7 @@ function FilaExtensoes({ toast }) {
         <div style={{ padding: "8px 13px", fontSize: 11, color: "var(--text-muted)", borderTop: "1px solid var(--border)" }}>
           {rows.length} de {P.length} pedidos · REQUISICAO_DE_PRAZOS ao vivo</div>
       </div>
-      {sel && <Modal fixo title={`${sel.extensao_id} · ${sel.apontamento} · ${sel.plano}`} sub={`${sel.status} · ${sel.origem} · ${sel.criticidade} · ${sel.area}`}
+      {sel && <Modal fixo oculto={saving} title={`${sel.extensao_id} · ${sel.apontamento} · ${sel.plano}`} sub={`${sel.status} · ${sel.origem} · ${sel.criticidade} · ${sel.area}`}
         onClose={() => setSel(null)}
         foot={<>
           {!gst.data?.gravacao ? <span style={{ fontSize: 12, color: "var(--text-muted)", marginRight: "auto" }}>Modo leitura: a decisão continua no Power App de gestão de prazos até a troca para este app.</span>
@@ -881,7 +977,8 @@ function FormApontamento({ ap, rf: ref, gravacao, onClose, onSaved, toast }) {
     : { titulo: "", descricao: "", origem: "", criticidade: "", diretoria: "", area: "", top5: "", riscos: [], data_abertura: hojeISO(), motivo: "" };
   const [f, setF] = useState(ini);
   const [saving, setSaving] = useState(false);
-  const set = k => v => setF(p => ({ ...p, [k]: v }));
+  const [erroSrv, setErroSrv] = useState(null);
+  const set = k => v => { setErroSrv(null); setF(p => ({ ...p, [k]: v })); };
   const { erros, grave } = validarAp(f, ref, edicao, edicao && (ap.risco_ids || []).length > 0,
     edicao ? { ...ini, fechado: !!ap.fechamento } : null);
   const mudou = JSON.stringify({ ...f, motivo: "", riscos: [...f.riscos].sort() }) !== JSON.stringify({ ...ini, motivo: "", riscos: [...ini.riscos].sort() });
@@ -892,16 +989,15 @@ function FormApontamento({ ap, rf: ref, gravacao, onClose, onSaved, toast }) {
     setSaving(true);
     try {
       const r = await grcPost(edicao ? `apontamentos/${ap.item_id}` : "apontamentos", { ...f, motivo: mudouCrit ? f.motivo : "", etag: edicao ? ap.etag : null });
-      toast && toast(`${r.id} ${edicao ? "atualizado" : "criado"}${AMB === "beta" ? " no beta" : ""}${r.aviso ? " · " + r.aviso : ""}`);
-      onSaved(r);
-    } catch (e) { toast ? toast(e.message, "error") : alert(e.message); }
+      onSaved(r);   // o cartão no canto mostra o progresso e o resultado
+    } catch (e) { setErroSrv(e.message); }
     finally { setSaving(false); }
   };
   async function excluir() {
     if (!confirm(`Excluir ${ap.id} do SharePoint beta? Isso não pode ser desfeito.`)) return;
     setSaving(true);
-    try { await grcDelete(`apontamentos/${ap.item_id}`); toast && toast(`${ap.id} excluído do beta`); onSaved({ id: ap.id, excluido: true }); }
-    catch (e) { toast ? toast(e.message, "error") : alert(e.message); }
+    try { await grcDelete(`apontamentos/${ap.item_id}`); onSaved({ id: ap.id, excluido: true }); }
+    catch (e) { setErroSrv(e.message); }
     finally { setSaving(false); }
   }
   // Como no Power App (cadastro): ao escolher o risco, o Top 5 sugerido é a subcategoria dele sem o "(Top-5) ".
@@ -918,7 +1014,7 @@ function FormApontamento({ ap, rf: ref, gravacao, onClose, onSaved, toast }) {
   const sel = (k, opts, ph) => <select className="sel-filter" style={{ width: "100%" }} value={f[k]} disabled={!gravacao} onChange={e => set(k)(e.target.value)}>
     <option value="">{ph || "Selecione"}</option>{opts.map(o => typeof o === "string" ? <option key={o} value={o}>{o}</option> : <option key={o.id} value={o.id}>{o.nome}</option>)}</select>;
   return (
-    <Modal fixo title={edicao ? `Editar ${ap.id}` : "Novo apontamento"} sub={edicao ? `${ap.origem} · aberto em ${fmtD(ap.abertura)}` : (AMB === "beta" ? "SharePoint beta: grava só no site de teste" : "Produção")} onClose={onClose}
+    <Modal fixo oculto={saving} title={edicao ? `Editar ${ap.id}` : "Novo apontamento"} sub={edicao ? `${ap.origem} · aberto em ${fmtD(ap.abertura)}` : (AMB === "beta" ? "SharePoint beta: grava só no site de teste" : "Produção")} onClose={onClose}
       foot={<>
         {!gravacao ? <MsgLeitura />
           : erros.length > 0 && mudou ? <span style={{ fontSize: 12, color: "var(--danger)", marginRight: "auto" }}>{erros[0]}{erros.length > 1 ? ` (+${erros.length - 1})` : ""}</span>
@@ -945,6 +1041,7 @@ function FormApontamento({ ap, rf: ref, gravacao, onClose, onSaved, toast }) {
         <Campo label="Top 5 risk">{sel("top5", ref.top5, "—")}</Campo>
       </div>
       {mudou && erros.length > 0 && <div className="alert alert-warn" style={{ marginTop: 12, fontSize: 12.5 }}>{erros.map(e => <div key={e}>• {e}</div>)}</div>}
+      {erroSrv && <div className="alert alert-warn" style={{ marginTop: 12, fontSize: 12.5 }}><strong>Não gravou:</strong> {erroSrv}</div>}
     </Modal>
   );
 }
@@ -976,6 +1073,12 @@ function HistoricoAp({ id, chave, rf }) {
           <td style={{ fontSize: 12 }}>{Object.keys(x.depois).filter(k => !k.includes("@odata")).map(k => <div key={k}><strong>{ROT_AP[k] || k}</strong>: {k in x.antes ? curto(k, x.antes[k]) : "—"} → {curto(k, x.depois[k])}</div>)}</td>
           <td style={{ fontSize: 12 }}>{x.motivo || "—"}</td></tr>)}</tbody></table>}
   </>;
+}
+
+// "Editar" que trava (e diz por quê) enquanto o mesmo item está sendo gravado.
+function BotaoEditar({ alvo, disabled, onClick, cls = "btn btn-primary", rotulo = "Editar" }) {
+  const gravando = useGravando(alvo);
+  return <button className={cls} disabled={disabled || gravando} onClick={onClick} title={gravando ? "Aguarde: este item está sendo gravado" : undefined}>{gravando ? "Gravando…" : rotulo}</button>;
 }
 
 function ApontamentosPlanos({ toast }) {
@@ -1038,7 +1141,7 @@ function ApontamentosPlanos({ toast }) {
         foot={<><span style={{ marginRight: "auto", fontSize: 12, color: "var(--text-muted)" }}>Para criar, cancelar ou concluir planos, use "Dar baixa".</span>
           <button className="btn btn-ghost" onClick={() => setDet(null)}>Fechar</button>
           {atual.fechamento ? <span className="badge" title="Apontamento encerrado não pode ser editado">Encerrado · somente leitura</span>
-            : <button className="btn btn-ghost" disabled={!gravacao || !ref} onClick={() => setForm(atual)}>Editar</button>}
+            : <BotaoEditar alvo={`apontamentos/${atual.item_id}`} disabled={!gravacao || !ref} onClick={() => setForm(atual)} cls="btn btn-ghost" />}
           {!atual.fechamento && <button className="btn btn-primary" onClick={() => irPara("encerramento", { item_id: atual.item_id })}>Dar baixa</button>}</>}>
         <KV items={[["Abertura", fmtD(atual.abertura)], ["Prazo", fmtD(atual.prazo)], ["Ciclo", atual.ciclo], ["Fechamento", atual.fechamento ? fmtD(atual.fechamento) : "Em aberto"],
           ["Top 5 risk", atual.top5], ["Responsável", atual.responsavel], ["Status (PBI)", <StBadge s={atual.status} />], ["RAS", atual.ras]]} />
@@ -1067,7 +1170,7 @@ const wrap = C => props => <GrcBoundary><C {...props} /></GrcBoundary>;
 const irPara = (aba, p) => window.GrcIr && window.GrcIr(aba, p);
 const lerParam = aba => { const p = window.GrcParam; if (p && p.aba === aba) { window.GrcParam = null; return p; } return null; };
 // Peças compartilhadas com as abas de frontend/grc_cadastros.jsx (Riscos, Controles, Processos, Planos propostos).
-window.GrcKit = { MsgLeitura, useGrc, useAmb, getAmb: () => AMB, grcGet, grcPost, StatusBar, Sel, Kpi, Modal, KV, Campo, BarList, Colunas, Chips,
+window.GrcKit = { MsgLeitura, useGravando, BotaoEditar, useGrc, useAmb, getAmb: () => AMB, grcGet, grcPost, StatusBar, Sel, Kpi, Modal, KV, Campo, BarList, Colunas, Chips,
   cross, contar, fmtD, uniq, norm, wrap, irPara, lerParam, GRAU_COR, MATRIZ, PESO, hojeISO, Empilhada, empilhar, Legenda, CRIT_ORDEM, CRIT_COR, StBadge, ST_COR };
 window.GrcPages = {
   painel: { label: "Painel de Apontamentos", titulo: "Painel de Apontamentos", icon: "pie", grupo: "Acompanhar", ordem: 1, C: wrap(PainelApontamentos) },

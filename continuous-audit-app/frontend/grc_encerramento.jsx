@@ -153,9 +153,8 @@ function Baixa({ id, cad, cadReload, gravacao, toast, onBack, onDone }) {
     try {
       const r = await grcPost(`encerramento/${id}`, { decisao, mudancas, novos: novos.map(({ area_nome, ...n }) => n),
         evidencias: evid.map(({ nome, conteudo }) => ({ nome, conteudo })), etags: Object.fromEntries(det.planos.map(p => [p.item_id, p.etag])) });
-      toast && toast(`${r.id} gravado${K.getAmb() === "beta" ? " (beta)" : ""}${r.aviso ? " · " + r.aviso : ""}`);
-      setRes(r); cadReload(); onDone();
-    } catch (e) { toastErr(toast, e); }
+      setRes(r); cadReload(); onDone();          // progresso e resultado no cartão do canto
+    } catch (e) { /* o erro fica no cartão do canto; a tela continua com tudo preenchido */ }
     finally { setSaving(false); }
   };
 
