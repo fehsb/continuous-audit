@@ -687,8 +687,7 @@ button.ov-tile{font:inherit;color:inherit;text-align:left;cursor:pointer;width:1
    movimento enquanto o SharePoint responde e um check desenhado (ou o erro) no fim. */
 .ag-ops{position:fixed;top:74px;right:20px;z-index:1001;display:flex;flex-direction:column;gap:10px;width:min(360px,calc(100vw - 40px));pointer-events:none}
 .ag-op{pointer-events:auto;position:relative;overflow:hidden;border-radius:16px;padding:12px 14px 14px;border:1px solid var(--border);
-  background:linear-gradient(165deg,color-mix(in srgb,var(--surface-solid) 94%,transparent),color-mix(in srgb,var(--surface-solid) 86%,transparent));
-  -webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);box-shadow:inset 0 1px 0 var(--glass-hi),var(--sh-lg);
+  background:var(--surface-solid);box-shadow:inset 0 1px 0 var(--glass-hi),var(--sh-lg);
   animation:ag-op-in .55s var(--spring);transition:transform .35s var(--spring),opacity .3s var(--ease)}
 .ag-op.sai{opacity:0;transform:translateX(24px) scale(.96)}
 .ag-op.pulsa{animation:ag-op-pulse .5s var(--spring)}
