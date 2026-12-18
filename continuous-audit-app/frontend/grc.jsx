@@ -779,9 +779,10 @@ function FichaRisco({ itemId, cad, painel, onClose }) {
   useEffect(() => {
     const volta = document.activeElement;
     ref.current?.focus();
-    const f = e => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
+    const eu = {}; PILHA.push(eu);                       // Esc fecha só a janela de cima
+    const f = e => { if (e.key === "Escape" && PILHA[PILHA.length - 1] === eu) { e.stopPropagation(); onClose(); } };
     window.addEventListener("keydown", f);
-    return () => { window.removeEventListener("keydown", f); volta?.focus?.(); };
+    return () => { window.removeEventListener("keydown", f); PILHA.splice(PILHA.indexOf(eu), 1); volta?.focus?.(); };
   }, []);
   const r = (cad?.riscos || []).find(x => x.item_id === String(itemId));
   const corpo = () => {
@@ -793,7 +794,7 @@ function FichaRisco({ itemId, cad, painel, onClose }) {
     const A = (painel.apontamentos || []).filter(a => (a.risco_ids || []).includes(r.item_id) && a.status !== "Concluído");
     const pls = A.flatMap(a => (a.planos || []).filter(p => p.status !== "Cancelado"));
     const andamento = pls.filter(p => p.status !== "Concluído"), conc = pls.length - andamento.length;
-    const atraso = andamento.filter(p => p.status === "Em atraso" && !p.assumido).length;
+    const atraso = andamento.filter(p => p.status === "Em atraso").length;
     const fracos = C.filter(c => ["Parcialmente efetivo", "Inefetivo", "Inexistente"].includes(c.efetividade));
     const gi = r.grau_inerente, gr = r.grau_residual, h0 = (r.historico || [])[0];
     const frase = [
@@ -819,7 +820,7 @@ function FichaRisco({ itemId, cad, painel, onClose }) {
           <div className="fr-lin"><a href="#" onClick={e => { e.preventDefault(); onClose(); window.GrcIr && window.GrcIr("apontamentos", { item_id: String(a.item_id) }); }}><code>{a.id}</code></a>
             <span>{a.titulo}</span><em style={{ color: a.status === "Em atraso" ? "var(--danger)" : undefined }}>{a.criticidade} · {a.status}</em></div>
           {(a.planos || []).filter(p => p.status !== "Cancelado").map(p => <div key={p.id} className="fr-pl"><code>{p.id}</code>
-            {p.assumido ? <span>Risco assumido · renovar até {fmtD(p.prazo_vigente)}</span>
+            {p.assumido ? <span>Risco assumido · {p.status === "Em atraso" ? <b style={{ color: "var(--danger)" }}>renovação vencida em {fmtD(p.prazo_vigente)}</b> : <>renovar até {fmtD(p.prazo_vigente)}</>}</span>
               : <span><b style={{ color: COR_ST_PL[p.status] }}>{p.status}</b> · prazo {fmtD(p.prazo_vigente)}{p.repactuacoes ? ` · ${p.repactuacoes} prorrogaç${p.repactuacoes > 1 ? "ões" : "ão"}` : ""}</span>}</div>)}
           {!(a.planos || []).some(p => p.status !== "Cancelado") && <div className="fr-pl"><span>{a.categoria === "Pendente de Plano de Ação" ? "Dentro do prazo para cadastrar o plano" : "Sem plano de ação"}</span></div>}
         </div>) : <div className="fr-vazio">Nenhum apontamento em aberto.</div>}
@@ -884,12 +885,12 @@ function MapaR1({ riscos, painel, onRisco }) {
             <span className="r1m-nome"><b>{x.r1.replace(/^\((Top-\d+)\)\s*/, "")}</b>{/^\(Top-\d+\)/.test(x.r1) && <em>{x.r1.match(/^\((Top-\d+)\)/)[1]}</em>}<small>{x.r0}</small></span>
             <span className="r1m-bar" aria-label={ORD.filter(g => x.g[g]).map(g => `${x.g[g]} ${g}`).join(", ")}>{ORD.map(g => x.g[g] ? <i key={g} style={{ flex: x.g[g], background: GRAU_COR[g] }} /> : null)}</span>
             <span className="r1m-num">{x.n} risco{x.n > 1 ? "s" : ""}</span>
-            <span className="r1m-sig">{x.aps > 0 && <span>{x.aps} apont.</span>}{x.atraso > 0 && <span className="r">{x.atraso} em atraso</span>}</span>
+            <span className="r1m-sig">{x.aps > 0 && <span>{x.aps} apont.</span>}{x.atraso > 0 && <span className="r">{x.atraso} apont. em atraso</span>}</span>
           </button>
           {on && <div className="r1m-itens">{x.itens.map(r => <button key={r.item_id} className="r1m-it" onClick={() => onRisco(r.item_id)}>
             <code>{r.id}</code><span className="t">{r.titulo}</span>
             <span className="g"><b style={{ color: GRAU_COR[r.grau_inerente] }}>{r.grau_inerente || "—"}</b> → <b style={{ color: GRAU_COR[r.grau_residual] }}>{r.grau_residual || "—"}</b></span>
-            <span className="m">{r.controles} ctrl{r.apontamentos_abertos ? ` · ${r.apontamentos_abertos} apont.` : ""}{atrasoPorRisco[r.item_id] ? <b className="r"> · {atrasoPorRisco[r.item_id]} em atraso</b> : ""}</span>
+            <span className="m">{r.controles} ctrl{r.apontamentos_abertos ? ` · ${r.apontamentos_abertos} apont.` : ""}{atrasoPorRisco[r.item_id] ? <b className="r"> · {atrasoPorRisco[r.item_id]} apont. em atraso</b> : ""}</span>
           </button>)}</div>}
         </div>;
       })}
@@ -997,8 +998,8 @@ function MatrizRiscos({ toast }) {
       <Chips f={f} labels={{ cat: "Categoria", gi: "Grau inerente", gr: "Grau residual", fonte: "Fonte", ctrl: "Controles", aps: "Apontamentos", sub: "Subcategoria" }}
         onClear={k => pick(k)("")} onClearAll={() => { setF(VZ); setCel(null); setLista(null); }} />
       <div className="mz-vis">
-        <div className="r1m-seg" role="tablist" aria-label="Visão">{[["matriz", "Matriz"], ["r1", "Mapa dos R1"]].map(([k, l]) =>
-          <button key={k} role="tab" aria-selected={vis === k} className={vis === k ? "on" : ""} onClick={() => setVis(k)}>{l}</button>)}</div>
+        <div className="r1m-seg" role="group" aria-label="Visão">{[["matriz", "Matriz"], ["r1", "Mapa dos R1"]].map(([k, l]) =>
+          <button key={k} aria-pressed={vis === k} className={vis === k ? "on" : ""} onClick={() => setVis(k)}>{l}</button>)}</div>
         {vis === "matriz" && <label className="mz-tog"><input type="checkbox" checked={camada} onChange={e => ligarCamada(e.target.checked)} /><i aria-hidden="true" />Apontamentos abertos na matriz</label>}
       </div>
       {vis === "r1" && st.data && <MapaR1 riscos={R} painel={pn.data} onRisco={setFicha} />}
@@ -1033,7 +1034,7 @@ function MatrizRiscos({ toast }) {
           <div style={{ padding: "10px 13px", fontWeight: 600, borderBottom: "1px solid var(--border)" }}>{sel ? `${sel.titulo} · ${sel.itens.length} · clique num risco para ver a ficha` : "Clique numa célula ou num indicador"}</div>
           <div style={{ overflow: "auto", maxHeight: "60vh" }}>
             {sel && <table className="grc-t"><thead><tr><th>Risco</th><th>Título</th><th>Inerente → Residual</th><th>Ctrl</th><th>Apont.</th></tr></thead>
-              <tbody>{sel.itens.map(r => <tr key={r.id} onClick={() => setFicha(r.item_id)} style={{ cursor: "pointer" }} title="Abrir a ficha do risco"><td className="cell-mono">{r.id}</td>
+              <tbody>{sel.itens.map(r => <tr key={r.id} onClick={() => setFicha(r.item_id)} tabIndex={0} onKeyDown={e => { if (e.key === "Enter") setFicha(r.item_id); }} style={{ cursor: "pointer" }} title="Abrir a ficha do risco"><td className="cell-mono">{r.id}</td>
                 <td className="w">{r.titulo}<div className="cell-sub">{r.categoria}{r.data_assessment ? ` · avaliado em ${fmtD(r.data_assessment)}` : " · cadastro"}</div></td>
                 <td style={{ whiteSpace: "nowrap" }}><span style={{ color: GRAU_COR[r.grau_inerente] || "inherit", fontWeight: 600 }}>{r.grau_inerente || "—"}</span>
                   {" → "}<span style={{ color: GRAU_COR[r.grau_residual] || "inherit", fontWeight: 600 }}>{r.grau_residual || "—"}</span></td>

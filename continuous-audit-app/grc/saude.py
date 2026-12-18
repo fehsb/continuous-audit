@@ -13,8 +13,8 @@ from . import rules
 
 _PES = {"Baixo": 1, "Médio": 2, "Alto": 3, "Crítico": 4}
 _PC = {"Baixa": 1, "Média": 2, "Alta": 3, "Crítica": 4}
-_EF_OK = ("Efetivo", "Parcialmente efetivo")
-_ORIGEM_SEM_RISCO = ("Reguladores", "Auditoria Externa")   # R1.4: só estas dispensam o risco
+_EF_OK = rules.CTRL_BONS
+_ORIGEM_SEM_RISCO = rules.ORIGENS_SEM_RISCO   # R1.4: só estas dispensam o risco
 SEMELHANCA = 0.9
 
 
@@ -82,19 +82,22 @@ def calcular(cad: dict, painel: dict) -> dict:
         gs = [g for g in gs if g]
         return a.get("criticidade") in _PC and gs and _PC[a["criticidade"]] > max(gs)
     add("apontamentos", "atencao", "ap_acima", "Criticidade acima do risco",
-        "O risco foi reavaliado para baixo depois do apontamento. Vale rever a criticidade; a edição não é bloqueada.",
+        "A criticidade está acima do grau residual atual do risco. A trava só vale ao criar ou ao mudar a criticidade ou o risco.",
         [ap(a) for a in abertos if acima(a)])
     add("apontamentos", "atencao", "ap_atraso_sem_plano", "Em atraso sem plano de ação",
         "Mesma categoria do Painel.",
         [ap(a) for a in abertos if (pa.get(a["item_id"]) or {}).get("categoria") == "Em Atraso sem Plano de Ação"])
     assumidos = {p["item_id"] for p in PL if p.get("assumido")}
-    atraso = []
+    atraso, renov = [], []
     for a in painel.get("apontamentos") or []:
         for p in a.get("planos") or []:
-            if p.get("status") == "Em atraso" and not p.get("assumido"):
-                atraso.append({"tipo": "plano", "item_id": None, "codigo": p.get("id"), "ap_item_id": a.get("item_id")})
+            if p.get("status") == "Em atraso":
+                (renov if p.get("assumido") else atraso).append(
+                    {"tipo": "plano", "item_id": None, "codigo": p.get("id"), "ap_item_id": a.get("item_id")})
     add("apontamentos", "atencao", "plano_atraso", "Plano em atraso",
-        "Mesma regra do Painel: prazo com as prorrogações aprovadas. Risco assumido fica de fora.", atraso)
+        "Mesma regra do Painel: prazo com as prorrogações aprovadas.", atraso)
+    add("apontamentos", "atencao", "assumido_vencido", "Risco assumido com renovação vencida",
+        "O prazo de renovação da decisão de assumir o risco passou. No Painel, conta como plano em atraso.", renov)
     add("apontamentos", "organizacao", "ap_falta_encerrar", "Planos concluídos, falta encerrar",
         "Todos os planos foram concluídos, mas o apontamento segue sem data de encerramento.",
         [ap(a) for a in abertos if (pa.get(a["item_id"]) or {}).get("status") == "Concluído"])
@@ -110,8 +113,8 @@ def calcular(cad: dict, painel: dict) -> dict:
     # ── Riscos
     def sem_ctrl_bom(r):
         return not any((cid.get(x) or {}).get("efetividade") in _EF_OK for x in r.get("controle_ids") or [])
-    add("riscos", "regra", "res_sem_ctrl", "Residual abaixo do inerente sem controle efetivo",
-        "Sem controle Efetivo ou Parcialmente efetivo, o residual fica igual ao inerente. Vale olhar com o time: muitos vieram de reavaliações antigas.",
+    add("riscos", "atencao", "res_sem_ctrl", "Residual abaixo do inerente sem controle efetivo",
+        "Na criação, o app trava o residual igual ao inerente sem controle bom. Estes vieram de reavaliações ou de controles que pioraram depois.",
         [risco(r) for r in R if grau(r.get("grau_residual")) and grau(r.get("grau_inerente"))
          and grau(r["grau_residual"]) < grau(r["grau_inerente"]) and sem_ctrl_bom(r)])
     add("riscos", "regra", "res_maior", "Residual acima do inerente",
@@ -130,7 +133,7 @@ def calcular(cad: dict, painel: dict) -> dict:
     add("riscos", "atencao", "risco_sem_ctrl", "Risco sem controle",
         "Nenhum controle ligado; o residual fica igual ao inerente.",
         [risco(r) for r in R if not r.get("controle_ids")])
-    add("riscos", "atencao", "nunca_reavaliado", "Nunca reavaliado",
+    add("riscos", "organizacao", "nunca_reavaliado", "Nunca reavaliado",
         "O grau vem do cadastro, sem nenhuma reavaliação.", [risco(r) for r in R if r.get("fonte") == "cadastro"])
     add("riscos", "organizacao", "titulo_parecido", "Títulos quase iguais",
         "Pares de riscos com título muito parecido: podem ser duplicados ou sobrepostos.",

@@ -195,7 +195,7 @@ def _salvar_ap(item_id, body: ApontamentoIn, user, amb):
         ctx = contextvars.copy_context()
         threading.Thread(target=ctx.run, args=(_audit, user, service.L_APONT, r["item_id"], antes, depois), daemon=True).start()
         aviso = None
-    cache.invalidate(f"{amb}:painel", f"{amb}:extensoes", f"{amb}:matriz", f"{amb}:diligencia")
+    cache.invalidate(f"{amb}:painel", f"{amb}:extensoes", f"{amb}:matriz", f"{amb}:diligencia", f"{amb}:cadastros", f"{amb}:saude")
     return {**r, "aviso": aviso}
 
 
@@ -312,7 +312,7 @@ def _decidir(item_id: str, body: DecisaoIn, user: str) -> dict:
     aviso = None if beta_ else _audit(user, service.L_REQ, item_id, antes, campos)
     if campos.get("AprovacaoGestor") == "Solicitação Aprovada":            # R6.6
         aviso = _criar_extensao(item_id, user) or aviso
-    cache.invalidate(f"{sp.MODO.get()}:painel", f"{sp.MODO.get()}:extensoes", f"{sp.MODO.get()}:diligencia")
+    cache.invalidate(*[f"{sp.MODO.get()}:{k}" for k in ("painel", "extensoes", "diligencia", "saude")])
     return {"ok": True, "aviso": aviso}
 
 
@@ -352,14 +352,17 @@ async def grc_cadastros(fresh: bool = False, amb: Optional[str] = None):
 
 
 def _saude(amb, fresh=False):
-    """Saúde do cadastro: calculada a partir das mesmas visões (cadastros e Painel) que as telas usam."""
-    return saude.calcular(_cached(amb, "cadastros", cadastros.visao, fresh), _cached(amb, "painel", service.painel, fresh))
+    """Saúde do cadastro: calculada a partir das mesmas visões (cadastros e Painel) que as telas usam.
+    Atualizar: esvazia as listas do SharePoint uma vez só e recalcula as duas visões."""
+    if fresh:
+        _fresh_sp()
+    return saude.calcular(cache.get(f"{amb}:cadastros", cadastros.visao, fresh), cache.get(f"{amb}:painel", service.painel, fresh))
 
 
 @router.get("/saude")
 async def grc_saude(fresh: bool = False, amb: Optional[str] = None):
     amb = _amb(amb)
-    return await _ler(amb, "saude", lambda: _saude(amb, fresh), fresh)
+    return await run_in_threadpool(_wrap, amb, "", lambda: cache.get(f"{amb}:saude", lambda: _saude(amb, fresh), fresh))
 
 
 @router.get("/planos-propostos")

@@ -40,7 +40,8 @@ def test_verificacoes():
     assert n["ap_sem_risco"] == 1            # GRCAP-42; o 41 é de Reguladores (dispensado)
     assert n["ap_acima"] == 1                # Alta com risco Médio
     assert n["ap_atraso_sem_plano"] == 1     # categoria oficial do Painel
-    assert n["plano_atraso"] == 0            # risco assumido não conta como atraso
+    assert n["plano_atraso"] == 0            # risco assumido vencido tem linha própria
+    assert n["assumido_vencido"] == 1
     assert n["plano_orfao"] == 1
     assert n["res_sem_ctrl"] == 1            # R1: Alto → Baixo sem controle
     assert n["grau_pxi"] == 0

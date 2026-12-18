@@ -123,7 +123,7 @@ def painel() -> dict:
             st.update({"id": p.get("PLANO_DE_ACAO_ID"), "descricao": (p.get("DESCRICAO_PLANO_DE_ACAO") or "")[:400],
                        "area": ref["areas"].get(_lk(p, "AREA_PLANO_DE_ACAO") or "", {}).get("nome"),
                        "repactuacoes": qtd_ext.get(str(p["_id"]), 0),
-                       "assumido": (p.get("Status_excecoes") or "") == rules.ASSUM})   # só leitura: renovação anual
+                       "assumido": rules._st(p.get("Status_excecoes")) == rules._st(rules.ASSUM)})   # só leitura: renovação anual
             pls.append(st)
         cancelados = {str(p["_id"]) for p in planos_por_ap.get(aid, []) if p.get("Status_excecoes") == "Cancelado"}
         nps = [rules.to_date(e.get("NOVO_PRAZO")) for e in ext_por_ap.get(aid, [])
