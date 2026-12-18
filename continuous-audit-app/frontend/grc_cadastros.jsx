@@ -61,10 +61,11 @@ const obrig = (f, campos) => campos.filter(([k]) => !String(f[k] ?? "").trim() &
 
 function Rodape({ gravacao, erros, mudou, saving, onClose, onSave, rotulo, extra }) {
   return <>
-    {!gravacao ? <span style={{ fontSize: 12, color: "var(--text-muted)", marginRight: "auto" }}>Produção está em modo leitura. Troque para SharePoint beta para testar a gravação.</span>
+    {!gravacao ? <K.MsgLeitura />
       : erros.length > 0 && mudou ? <span style={{ fontSize: 12, color: "var(--danger)", marginRight: "auto" }}>{erros[0]}{erros.length > 1 ? ` (+${erros.length - 1})` : ""}</span>
+      : saving ? <span style={{ fontSize: 12, color: "var(--primary)", marginRight: "auto" }} className="grc-pulse">Gravando no SharePoint… pode levar alguns segundos.</span>
       : <span style={{ marginRight: "auto" }}>{extra}</span>}
-    <button className="btn btn-ghost" onClick={onClose}>Cancelar</button>
+    <button className="btn btn-ghost" onClick={onClose} disabled={saving}>Cancelar</button>
     <button className="btn btn-primary" disabled={!gravacao || saving || !mudou || erros.length > 0} onClick={onSave}>{saving ? "Salvando…" : rotulo}</button>
   </>;
 }
@@ -87,9 +88,39 @@ const optsRisco = d => d.riscos.map(r => ({ id: r.item_id, label: r.codigo || "#
 const optsCtrl = (d, ids) => d.controles.filter(c => !ids || ids.includes(c.item_id))
   .map(c => ({ id: c.item_id, label: c.codigo || "#" + c.item_id, sub: c.titulo, tag: c.efetividade, tagCor: EF_COR[c.efetividade] }));
 
+// Anexos do controle: vão para Documentos Compartilhados/PRD_Evidencia_Controle/<C####> (mesma pasta do Power App).
+const MAX_MB = 45;
+const lerBase64 = file => new Promise((ok, erro) => {
+  const r = new FileReader();
+  r.onload = () => ok(String(r.result).split(",")[1] || "");
+  r.onerror = () => erro(new Error(`Não consegui ler ${file.name}`));
+  r.readAsDataURL(file);
+});
+function Anexos({ value, onChange, dis }) {
+  const [lendo, setLendo] = useState(false);
+  const add = async files => {
+    setLendo(true);
+    const out = [];
+    for (const f of files) {
+      if (f.size > MAX_MB * 1024 * 1024) { alert(`${f.name} passa de ${MAX_MB} MB`); continue; }
+      try { out.push({ nome: f.name, tam: f.size, conteudo: await lerBase64(f) }); } catch (e) { alert(e.message); }
+    }
+    setLendo(false);
+    onChange([...(value || []), ...out]);
+  };
+  return <div>
+    <input type="file" multiple disabled={dis || lendo} onChange={e => { add([...e.target.files]); e.target.value = ""; }} />
+    {lendo && <span style={{ fontSize: 12, marginLeft: 8, color: "var(--text-muted)" }}>lendo…</span>}
+    {(value || []).map((a, i) => <div key={i} style={{ fontSize: 12.5, marginTop: 4 }}>📎 {a.nome} ({(a.tam / 1048576).toFixed(1).replace(".", ",")} MB)
+      {!dis && <button className="btn btn-ghost btn-sm" onClick={() => onChange(value.filter((_, j) => j !== i))}>✕</button>}</div>)}
+  </div>;
+}
+
 // ── Formulário de controle (3.4) ───────────────────────────────────────────
 function CamposControle({ f, set, R, edicao, gravacao, d, comRiscos }) {
   const dis = !gravacao;
+  // "Inexistente" só existe na reavaliação do risco; no cadastro do controle não é opção.
+  const opcoes = k => k === "efetividade" ? (R.efetividade || []).filter(e => e !== "Inexistente") : R[k];
   return (
     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
       <Campo label="Título *" span>{T(f, set, "titulo", dis)}</Campo>
@@ -98,16 +129,18 @@ function CamposControle({ f, set, R, edicao, gravacao, d, comRiscos }) {
       <Campo label="Área *">{S(f, set, "area", R.areas, dis)}</Campo>
       <Campo label="Tags">{S(f, set, "tags", R.tags, dis, "—")}</Campo>
       {[["efetividade", "Efetividade"], ["frequencia", "Frequência"], ["tipologia", "Tipologia"], ["operacionalizacao", "Operacionalização"]].map(([k, l]) =>
-        <Campo key={k} label={`${l} *`} dica={edicao ? "Muda só pela reavaliação do risco" : null}>{S(f, set, k, R[k], dis || edicao)}</Campo>)}
-      <Campo label="REG ID">{<input className="filter-input" disabled={dis} value={f.reg_id || ""} onChange={e => set("reg_id")(e.target.value)} />}</Campo>
+        <Campo key={k} label={`${l} *`} dica={edicao ? "Muda só pela reavaliação do risco" : null}>{S(f, set, k, edicao ? R[k] : opcoes(k), dis || edicao)}</Campo>)}
+      <Campo label="REG ID" dica="Preencher no formato REG_xxx">{<input className="filter-input" disabled={dis} placeholder="REG_xxx" title="Preencher no formato REG_xxx" value={f.reg_id || ""} onChange={e => set("reg_id")(e.target.value)} />}</Campo>
       <Campo label="Controle-chave"><label style={{ fontSize: 13 }}><input type="checkbox" disabled={dis} checked={!!f.chave} onChange={e => set("chave")(e.target.checked)} /> Sim</label></Campo>
-      <Campo label="Evidências (texto)" span dica="Anexos continuam pelo Power App ou pela biblioteca de documentos.">{T(f, set, "evidencias", dis)}</Campo>
+      <Campo label="Evidências (texto)" span>{T(f, set, "evidencias", dis)}</Campo>
+      <Campo label="Anexar evidências" span dica={`Até ${MAX_MB} MB por arquivo. Vão para a pasta do controle em Documentos Compartilhados (${K.getAmb() === "beta" ? "BETA" : "PRD"}_Evidencia_Controle/C####), como no Power App.`}>
+        <Anexos value={f.anexos} onChange={set("anexos")} dis={dis} /></Campo>
       {comRiscos && <Campo label="Riscos relacionados *" span><Pick opts={optsRisco(d)} value={f.riscos} onChange={set("riscos")} disabled={dis} ph="Buscar risco" /></Campo>}
     </div>
   );
 }
 const ctrlVazio = { titulo: "", descricao: "", objetivo: "", area: "", tags: "", efetividade: "", frequencia: "", tipologia: "", operacionalizacao: "",
-  reg_id: "", chave: false, evidencias: "", riscos: [] };
+  reg_id: "", chave: false, evidencias: "", riscos: [], anexos: [] };
 const OBRIG_CTRL = [["area", "Área"], ["titulo", "Título"], ["descricao", "Descrição"], ["objetivo", "Objetivo"]];
 const ATRIB = [["efetividade", "Efetividade"], ["frequencia", "Frequência"], ["tipologia", "Tipologia"], ["operacionalizacao", "Operacionalização"]];
 
@@ -115,7 +148,7 @@ function FormControle({ c, d, riscoIni, gravacao, onClose, onSaved, toast }) {
   const edicao = !!c;
   const ini = edicao ? { titulo: c.titulo || "", descricao: c.descricao || "", objetivo: c.objetivo || "", area: c.area_id || "", tags: c.tags || "",
     efetividade: c.efetividade || "", frequencia: c.frequencia || "", tipologia: c.tipologia || "", operacionalizacao: c.operacionalizacao || "",
-    reg_id: c.reg_id || "", chave: !!c.chave, evidencias: c.evidencias || "", riscos: c.risco_ids || [] }
+    reg_id: c.reg_id || "", chave: !!c.chave, evidencias: c.evidencias || "", riscos: c.risco_ids || [], anexos: [] }
     : { ...ctrlVazio, riscos: Array.isArray(riscoIni) ? [...riscoIni] : riscoIni ? [riscoIni] : [] };
   const [f, setF] = useState(ini);
   const [saving, setSaving] = useState(false);
@@ -123,7 +156,7 @@ function FormControle({ c, d, riscoIni, gravacao, onClose, onSaved, toast }) {
   const erros = [...obrig(f, OBRIG_CTRL.concat(edicao ? [] : ATRIB)), ...(f.riscos.length ? [] : ["Relacione ao menos um risco"])];
   const mudou = JSON.stringify({ ...f, riscos: [...f.riscos].sort() }) !== JSON.stringify({ ...ini, riscos: [...ini.riscos].sort() });
   return (
-    <Modal title={edicao ? `Editar ${c.codigo}` : "Novo controle"} sub={edicao ? c.area : "O ID (C + ID do item + 1000) é gravado na criação"} onClose={onClose}
+    <Modal fixo title={edicao ? `Editar ${c.codigo}` : "Novo controle"} sub={edicao ? c.area : "O ID (C + ID do item + 1000) é gravado na criação"} onClose={onClose}
       foot={<Rodape gravacao={gravacao} erros={erros} mudou={mudou} saving={saving} onClose={onClose} rotulo={edicao ? "Salvar alterações" : "Criar controle"}
         onSave={() => gravar(edicao ? `controles/${c.item_id}` : "controles", { ...f, etag: edicao ? c.etag : null }, toast, setSaving, res => onSaved(res, f))} />}>
       <CamposControle f={f} set={set} R={d.ref} edicao={edicao} gravacao={gravacao} d={d} comRiscos />
@@ -163,10 +196,16 @@ function FormRisco({ r, d, procIni, gravacao, onClose, onSaved, toast }) {
   const diff = edicao ? Object.keys(ini).filter(k => JSON.stringify(nv(f[k])) !== JSON.stringify(nv(ini[k]))) : [];
   const mudou = edicao ? diff.length > 0 : JSON.stringify(f) !== JSON.stringify(ini);
   const salvar = () => gravar(edicao ? `riscos/${r.item_id}` : "riscos", { ...ff, etag: edicao ? r.etag : null }, toast, setSaving, onSaved);
+  // Mudar a categoria R0 muda a baixa dos apontamentos abertos em que este é o 1º risco:
+  // com Conformidade, "Assumir o risco" não aparece.
+  const ehConf = x => x === "Conformidade";
+  const apsR0 = edicao ? d.apontamentos.filter(a => a.aberto && a.risco_ids[0] === r.item_id) : [];
+  const avisoR0 = edicao && f.r0 !== ini.r0 && ehConf(f.r0) !== ehConf(ini.r0) && apsR0.length
+    ? `Atenção: com a categoria ${f.r0}, a opção "Assumir o risco" ${ehConf(f.r0) ? "deixa de aparecer" : "passa a aparecer"} na baixa de ${apsR0.map(a => a.codigo).join(", ")}.` : null;
   const dis = !gravacao;
   const setCN = k => v => setF(p => ({ ...p, controle_novo: { ...p.controle_novo, [k]: v } }));
   return (
-    <Modal title={edicao ? `Editar ${r.codigo}` : "Novo risco"} sub={edicao ? "Grau, probabilidade e impacto mudam só pela reavaliação do risco" : "O ID (R + ID do item + 1000) é gravado na criação"}
+    <Modal fixo title={edicao ? `Editar ${r.codigo}` : "Novo risco"} sub={edicao ? "Grau, probabilidade e impacto mudam só pela reavaliação do risco" : "O ID (R + ID do item + 1000) é gravado na criação"}
       onClose={onClose}
       foot={conf ? <>
         <span style={{ marginRight: "auto", fontSize: 12.5 }}>Confirma a alteração de: {diff.map(k => <strong key={k} style={{ marginRight: 8 }}>✔ {ROT_RISCO[k]}</strong>)}</span>
@@ -181,6 +220,7 @@ function FormRisco({ r, d, procIni, gravacao, onClose, onSaved, toast }) {
         <Campo label="Categoria R0 *">{S(f, set, "r0", R.r0, dis)}</Campo>
         <Campo label="Subcategoria R1 *">{S(f, set, "r1", R.r1, dis)}</Campo>
       </div>
+      {edicao && avisoR0 && <div className="alert alert-warn" style={{ marginTop: 10, fontSize: 12.5 }}>{avisoR0}</div>}
       {!edicao && <>
         <div style={{ margin: "16px 0 8px", fontWeight: 600 }}>Mitigação</div>
         {[["nenhum", "Não se aplica – prosseguir sem controle"], ["existente", "Sim – selecionar controle existente"], ["novo", "Sim – formalizar novo controle"]].map(([k, l]) =>
@@ -241,8 +281,11 @@ function FormReavaliar({ r, d, gravacao, onClose, onSaved, toast, doEncerramento
   }
   const dis = !gravacao;
   const semAtrib = f.controle_inexistente || f.efetividade === "Inexistente";
+  // Apontamentos abertos deste risco que ficariam com criticidade acima do novo grau residual.
+  const acima = NIVEL[gr] ? d.apontamentos.filter(a => a.aberto && a.risco_ids.includes(r.item_id) && a.criticidade !== "Externo"
+    && (PESO[a.criticidade] || 0) > NIVEL[gr]) : [];
   return (
-    <Modal title={`Reavaliar ${r.codigo}`} sub={`Grava um assessment novo; o risco não é alterado. Vigente: inerente ${r.grau_inerente || "—"}, residual ${r.grau_residual || "—"} (${r.fonte === "assessment" ? "assessment de " + fmtD(r.data_assessment) : "cadastro"})`}
+    <Modal fixo title={`Reavaliar ${r.codigo}`} sub={`Grava um assessment novo; o risco não é alterado. Vigente: inerente ${r.grau_inerente || "—"}, residual ${r.grau_residual || "—"} (${r.fonte === "assessment" ? "assessment de " + fmtD(r.data_assessment) : "cadastro"})`}
       onClose={onClose}
       foot={<Rodape gravacao={gravacao} erros={erros} mudou={true} saving={saving} onClose={onClose} rotulo="Registrar reavaliação"
         onSave={() => gravar(`riscos/${r.item_id}/reavaliar`, f, toast, setSaving, onSaved)} />}>
@@ -275,6 +318,9 @@ function FormReavaliar({ r, d, gravacao, onClose, onSaved, toast, doEncerramento
           <Campo label="Tipologia *">{S(f, set, "tipologia", R.tipologia, dis || ctrlNovo)}</Campo>
           <Campo label="Operacionalização *">{S(f, set, "operacionalizacao", R.operacionalizacao, dis || ctrlNovo)}</Campo></>}
       </div>
+      {acima.length > 0 && <div className="alert alert-warn" style={{ marginTop: 10, fontSize: 12.5 }}>
+        <Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>Com o residual {gr}, {acima.length === 1 ? "este apontamento aberto fica" : "estes apontamentos abertos ficam"} com criticidade acima do grau do risco:{" "}
+        {acima.map(a => `${a.codigo} (${a.criticidade})`).join(", ")}. A criticidade não muda sozinha: se for o caso, ajuste no apontamento (pede justificativa e fica no histórico).</div>}
       {doEncerramento && <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 10 }}>Reavaliação da baixa de apontamento: com controle Efetivo, o grau residual precisa cair (exceto se já for Baixo).</div>}
       <ListaErros erros={erros} mudou={true} />
       {criando && <FormControle d={d} riscoIni={[r.item_id]} gravacao={gravacao} toast={toast} onClose={() => setCriando(false)}
@@ -340,7 +386,7 @@ function Riscos({ toast }) {
   const base = d ? d.riscos.filter(r => !f.q || norm(`${r.codigo} ${r.titulo}`).includes(norm(f.q))) : [];
   const rows = cross(base, dims, f);
   const r = sel && d ? d.riscos.find(x => x.item_id === sel) : null;
-  const fim = x => { setModo(null); setSel(x.item_id || sel); reload(); };
+  const fim = x => { setModo(null); setSel(x.item_id || sel); reload("salvo"); };
   return (
     <>
       <StatusBar st={st} onReload={reload} toast={toast} />
@@ -384,7 +430,7 @@ function Riscos({ toast }) {
         {modo === "editar" && r && <FormRisco r={r} d={d} gravacao={gravacao} toast={toast} onClose={() => setModo(null)} onSaved={fim} />}
         {modo === "reavaliar" && r && <FormReavaliar r={r} d={d} gravacao={gravacao} toast={toast} onClose={() => setModo(null)} onSaved={fim} />}
         {modo === "controle" && r && <FormControle d={d} riscoIni={r.item_id} gravacao={gravacao} toast={toast} onClose={() => setModo(null)}
-          onSaved={() => { setModo(null); reload(); }} />}
+          onSaved={() => { setModo(null); reload("salvo"); }} />}
       </>}
     </>
   );
@@ -448,19 +494,19 @@ function Controles({ toast }) {
           <table className="grc-t"><tbody>{c.risco_ids.map(i => rk[i]).filter(Boolean).map(r => <tr key={r.item_id}><td className="cell-mono">{r.codigo}</td>
             <td className="w">{r.titulo}</td><td><Grau g={r.grau_residual} /></td></tr>)}{!c.risco_ids.length && vazio("Sem risco", 3)}</tbody></table>
         </Modal>}
-        {modo === "novo" && <FormControle d={d} gravacao={gravacao} toast={toast} onClose={() => setModo(null)} onSaved={x => { setModo(null); setSel(x.item_id); reload(); }} />}
-        {modo === "editar" && c && <FormControle c={c} d={d} gravacao={gravacao} toast={toast} onClose={() => setModo(null)} onSaved={() => { setModo(null); reload(); }} />}
+        {modo === "novo" && <FormControle d={d} gravacao={gravacao} toast={toast} onClose={() => setModo(null)} onSaved={x => { setModo(null); setSel(x.item_id); reload("salvo"); }} />}
+        {modo === "editar" && c && <FormControle c={c} d={d} gravacao={gravacao} toast={toast} onClose={() => setModo(null)} onSaved={() => { setModo(null); reload("salvo"); }} />}
       </>}
     </>
   );
 }
 
 // ── Aba Processos ──────────────────────────────────────────────────────────
-function FormProcesso({ p, d, gravacao, onClose, onSaved, toast }) {
+function FormProcesso({ p, d, gravacao, onClose, onSaved, toast, onAlinhar, inicial }) {
   const edicao = !!p, R = d.ref;
   const ini = edicao ? { macro: p.macro || "", processo: p.processo || "", descricao: p.descricao || "", area: p.area_id || "", diretoria: p.dire_id || "", riscos: [] }
     : { macro: "", processo: "", descricao: "", area: "", diretoria: "", riscos: [] };
-  const [f, setF] = useState(ini);
+  const [f, setF] = useState(inicial || ini);
   const [novoMacro, setNovoMacro] = useState(false);
   const [saving, setSaving] = useState(false);
   const set = k => v => setF(p_ => ({ ...p_, [k]: v }));
@@ -469,11 +515,12 @@ function FormProcesso({ p, d, gravacao, onClose, onSaved, toast }) {
   const mudaArea = edicao && (f.area !== ini.area || f.diretoria !== ini.diretoria);
   const dis = !gravacao;
   return (
-    <Modal title={edicao ? `Editar ${p.codigo}` : "Novo processo"} sub={edicao ? "Mudar área ou diretoria abre o assistente para alinhar controles, apontamentos e planos abertos" : "O ID (GRCPR- + ID do item − 1) é gravado na criação"}
+    <Modal fixo title={edicao ? `Editar ${p.codigo}` : "Novo processo"} sub={edicao ? "Mudar área ou diretoria abre o assistente para alinhar controles, apontamentos e planos abertos" : "O ID (GRCPR- + ID do item − 1) é gravado na criação"}
       onClose={onClose}
       foot={<Rodape gravacao={gravacao} erros={erros} mudou={mudou} saving={saving} onClose={onClose}
-        rotulo={edicao ? (mudaArea ? "Salvar e alinhar vinculados" : "Salvar alterações") : "Criar processo"}
-        onSave={() => gravar(edicao ? `processos/${p.item_id}` : "processos", { ...f, etag: edicao ? p.etag : null }, toast, setSaving, onSaved)} />}>
+        rotulo={edicao ? (mudaArea ? "Revisar vinculados e salvar" : "Salvar alterações") : "Criar processo"}
+        onSave={() => mudaArea && onAlinhar ? onAlinhar({ ...f, etag: p.etag })
+          : gravar(edicao ? `processos/${p.item_id}` : "processos", { ...f, etag: edicao ? p.etag : null }, toast, setSaving, onSaved)} />}>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
         <Campo label="Macroprocesso *" span dica={!edicao && <label><input type="checkbox" disabled={dis} checked={novoMacro} onChange={e => { setNovoMacro(e.target.checked); set("macro")(""); }} /> Novo macroprocesso</label>}>
           {(novoMacro || edicao) ? <input className="filter-input" disabled={dis} value={f.macro} onChange={e => set("macro")(e.target.value)} />
@@ -489,32 +536,39 @@ function FormProcesso({ p, d, gravacao, onClose, onSaved, toast }) {
   );
 }
 
-function Alinhar({ p, cas, gravacao, onClose, onDone, toast }) {
+// Assistente de alinhamento: roda ANTES de gravar. No fim grava o processo e os itens marcados juntos;
+// fechar (✕) volta ao formulário sem gravar nada. Vêm marcados só os itens que estão na área antiga do processo.
+function Alinhar({ p, cas, corpo, areaAntiga, gravacao, onClose, onDone, toast }) {
   const passos = [["controles", "Controles dos riscos do processo", "Área do controle"], ["apontamentos", "Apontamentos abertos desses riscos", "Área e diretoria"],
     ["planos", "Planos abertos desses apontamentos", "Área e diretoria"]];
   const [i, setI] = useState(0);
-  const [marc, setMarc] = useState({ controles: cas.controles.map(x => x.item_id), apontamentos: cas.apontamentos.map(x => x.item_id), planos: cas.planos.map(x => x.item_id) });
+  const daAntiga = l => l.filter(x => String(x.area_id || "") === String(areaAntiga || "")).map(x => x.item_id);
+  const [marc, setMarc] = useState({ controles: daAntiga(cas.controles), apontamentos: daAntiga(cas.apontamentos), planos: daAntiga(cas.planos) });
   const [saving, setSaving] = useState(false);
   const [k, titulo, oque] = passos[i];
   const itens = cas[k];
   const tog = id => setMarc(m => ({ ...m, [k]: m[k].includes(id) ? m[k].filter(x => x !== id) : [...m[k], id] }));
   const total = marc.controles.length + marc.apontamentos.length + marc.planos.length;
   return (
-    <Modal title={`Alinhar área: ${p.codigo}`} sub={`Passo ${i + 1} de 3 · ${titulo} · ${oque} passa a ser a do processo (${p.area} / ${p.diretoria})`} onClose={onClose}
+    <Modal fixo title={`Alinhar área: ${p.codigo}`} sub={`Passo ${i + 1} de 3 · ${titulo} · ${oque} passa a ser a do processo (${p.area} / ${p.diretoria})`} onClose={onClose}
       foot={<>
-        <span style={{ marginRight: "auto", fontSize: 12, color: "var(--text-muted)" }}>{total} itens marcados nos 3 passos · nada é gravado até o fim</span>
-        <button className="btn btn-ghost" onClick={() => i ? setI(i - 1) : onClose()}>{i ? "Voltar" : "Pular (não alinhar)"}</button>
+        <span style={{ marginRight: "auto", fontSize: 12, color: "var(--text-muted)" }}>{saving ? "Gravando no SharePoint…" : `${total} itens marcados nos 3 passos · nada é gravado até o fim (✕ volta ao formulário)`}</span>
+        {i > 0 && <button className="btn btn-ghost" disabled={saving} onClick={() => setI(i - 1)}>Voltar</button>}
+        <button className="btn btn-ghost" disabled={!gravacao || saving} title="Grava só a nova área do processo; controles, apontamentos e planos ficam como estão"
+          onClick={() => gravar(`processos/${p.item_id}`, corpo, toast, setSaving, onDone)}>Salvar só o processo</button>
         {i < 2 ? <button className="btn btn-primary" onClick={() => setI(i + 1)}>Próximo</button>
-          : <button className="btn btn-primary" disabled={!gravacao || saving || !total} onClick={() => gravar(`processos/${p.item_id}/alinhar`, marc, toast, setSaving, onDone)}>
-            {saving ? "Gravando…" : `Aplicar em ${total} itens`}</button>}</>}>
+          : <button className="btn btn-primary" disabled={!gravacao || saving} onClick={() => gravar(`processos/${p.item_id}`, { ...corpo, alinhar: marc }, toast, setSaving, onDone)}>
+            {saving ? "Gravando…" : `Salvar processo e alinhar ${total} itens`}</button>}</>}>
       <div style={{ display: "flex", gap: 10, marginBottom: 8 }}>
         <a href="#" onClick={e => { e.preventDefault(); setMarc(m => ({ ...m, [k]: itens.map(x => x.item_id) })); }}>marcar todos</a>
         <a href="#" onClick={e => { e.preventDefault(); setMarc(m => ({ ...m, [k]: [] })); }}>desmarcar todos</a>
       </div>
+      <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 6 }}>Vêm marcados os que estão na área antiga do processo; os de outra área (em laranja) ficam desmarcados.</div>
       <table className="grc-t"><thead><tr><th></th><th>Item</th><th>Descrição</th><th>Área atual</th>{k !== "controles" && <th>Diretoria atual</th>}</tr></thead>
         <tbody>{itens.map(x => <tr key={x.item_id} onClick={() => tog(x.item_id)} style={{ cursor: "pointer" }}>
           <td><input type="checkbox" readOnly checked={marc[k].includes(x.item_id)} /></td><td className="cell-mono">{x.codigo}</td>
-          <td className="w"><div className="clip" title={x.titulo || x.descricao}>{x.titulo || x.descricao}</div></td><td>{x.area || "—"}</td>
+          <td className="w"><div className="clip" title={x.titulo || x.descricao}>{x.titulo || x.descricao}</div></td>
+          <td style={{ color: String(x.area_id || "") === String(areaAntiga || "") ? undefined : "var(--warning)" }}>{x.area || "—"}</td>
           {k !== "controles" && <td>{x.diretoria || "—"}</td>}</tr>)}
           {!itens.length && vazio("Nada a alinhar neste passo", 5)}</tbody></table>
     </Modal>
@@ -528,7 +582,8 @@ function Processos({ toast }) {
   const [f, setF] = useState({ q: "", dire: "", area: "", macro: "" });
   const [sel, setSel] = useState(null);
   const [modo, setModo] = useState(null);
-  const [alinhar, setAlinhar] = useState(null);
+  const [alinhar, setAlinhar] = useState(null);        // corpo do formulário à espera do assistente
+  const [alinharVolta, setAlinharVolta] = useState(null); // o que foi digitado, para voltar ao formulário
   const [verFech, setVerFech] = useState(false);
   const d = st.data;
   const set = k => v => setF(p => ({ ...p, [k]: v }));
@@ -545,7 +600,16 @@ function Processos({ toast }) {
     const ps = d.planos.filter(x => aid.has(x.ap_id) && (verFech || x.aberto));
     return { rs, cs, as, ps };
   }, [p, d, verFech]);
-  const salvo = x => { setModo(null); setSel(x.item_id); reload(); if (x.alinhar) setAlinhar(x.alinhar); };
+  const salvo = x => { setModo(null); setAlinhar(null); setSel(x.item_id); reload("salvo"); };
+  // Cascata aberta do processo para o assistente (mesma do servidor: controles, apontamentos e planos abertos).
+  const casAberta = useMemo(() => {
+    if (!p || !d) return null;
+    const rid = new Set(d.riscos.filter(r => r.processo_ids.includes(p.item_id)).map(r => r.item_id));
+    const controles = d.controles.filter(c => c.risco_ids.some(x => rid.has(x)));
+    const apontamentos = d.apontamentos.filter(a => a.aberto && a.risco_ids.some(x => rid.has(x)));
+    const aid = new Set(apontamentos.map(a => a.item_id));
+    return { controles, apontamentos, planos: d.planos.filter(x => x.aberto && aid.has(x.ap_id)) };
+  }, [p, d]);
   const sec = (t, n) => <div style={{ margin: "14px 0 6px", fontWeight: 600 }}>{t} ({n})</div>;
   return (
     <>
@@ -596,10 +660,12 @@ function Processos({ toast }) {
             {!cas.ps.length && vazio("Nenhum", 5)}</tbody></table>
         </Modal>}
         {modo === "novo" && <FormProcesso d={d} gravacao={gravacao} toast={toast} onClose={() => setModo(null)} onSaved={salvo} />}
-        {modo === "editar" && p && <FormProcesso p={p} d={d} gravacao={gravacao} toast={toast} onClose={() => setModo(null)} onSaved={salvo} />}
-        {modo === "risco" && p && <FormRisco d={d} procIni={p.item_id} gravacao={gravacao} toast={toast} onClose={() => setModo(null)} onSaved={() => { setModo(null); reload(); }} />}
-        {alinhar && p && <Alinhar p={{ ...p, area: (d.ref.areas.find(a => a.id === alinhar.area_id) || {}).nome, diretoria: (d.ref.diretorias.find(a => a.id === alinhar.dire_id) || {}).nome }}
-          cas={alinhar} gravacao={gravacao} toast={toast} onClose={() => setAlinhar(null)} onDone={() => { setAlinhar(null); reload(); }} />}
+        {modo === "editar" && p && !alinhar && <FormProcesso p={p} d={d} gravacao={gravacao} toast={toast} onClose={() => { setModo(null); setAlinharVolta(null); }} onSaved={salvo}
+          inicial={alinharVolta} onAlinhar={corpo => { setAlinharVolta(corpo); setAlinhar(corpo); }} />}
+        {modo === "risco" && p && <FormRisco d={d} procIni={p.item_id} gravacao={gravacao} toast={toast} onClose={() => setModo(null)} onSaved={() => { setModo(null); reload("salvo"); }} />}
+        {alinhar && p && casAberta && <Alinhar p={{ ...p, area: (d.ref.areas.find(a => a.id === alinhar.area) || {}).nome, diretoria: (d.ref.diretorias.find(a => a.id === alinhar.diretoria) || {}).nome }}
+          cas={casAberta} corpo={alinhar} areaAntiga={p.area_id} gravacao={gravacao} toast={toast} onClose={() => setAlinhar(null)}
+          onDone={x => { setAlinharVolta(null); salvo(x); }} />}
       </>}
     </>
   );
@@ -623,7 +689,7 @@ function PlanosPropostos({ toast }) {
   const c = sel && C.find(x => x.item_id === sel);
   const conta = s => C.filter(x => x.status === s).length;
   const decidir = dec => gravar(`planos-propostos/${c.item_id}/decisao`, { etag: c.etag, decisao: dec, comentario: com }, toast, setSaving,
-    () => { setSel(null); setCom(""); reload(); });
+    () => { setSel(null); setCom(""); reload("salvo"); });
   return (
     <>
       <StatusBar st={st} onReload={reload} toast={toast} />

@@ -3,8 +3,11 @@
 Regras em rules.py; aqui só a leitura das listas e a montagem das gravações. Toda gravação
 devolve `gravacoes` [(lista, item, antes, depois)] para o log de auditoria (só em PRD).
 """
+import base64
 import re
 from collections import defaultdict
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from typing import Optional
 
 from . import rules, service as S, sharepoint as sp
@@ -143,12 +146,24 @@ def visao() -> dict:
             "probs": rules.PROBS, "impactos": rules.IMPACTOS,
             "efetividade": ch(S.L_CONTROLES, "EFETIVIDADE_CONTROLE"), "frequencia": ch(S.L_CONTROLES, "FREQUENCIA_CONTROLE"),
             "tipologia": ch(S.L_CONTROLES, "TIPOLOGIA_CONTROLE"), "operacionalizacao": ch(S.L_CONTROLES, "OPERACIONALIZACAO_CONTROLE"),
-            "tags": ch(S.L_CONTROLES, "TAGS_CONTROLE"), "frequencia_assess": ch(S.L_ASSESS, "ATUAL_FREQUENCIA_CONTROLE"),
+            "tags": ch(S.L_CONTROLES, "TAGS_CONTROLE"), "frequencia_assess": _freq_assess(),
             "area_resp": ch(S.L_ASSESS, "AREA_RESPONSAVEL_ASSESSMENT"),
             "macros": sorted({_txt(p.get("MACRO_PROCESSO")) for p in procs if _txt(p.get("MACRO_PROCESSO"))}),
             "aviso_sem_controle": rules.AVISO_SEM_CONTROLE,
         },
     }
+
+
+def _freq_assess() -> list:
+    """Frequências da reavaliação: as do cadastro de controle (que tem Quinzenal) + as da ASSESSMENTS,
+    na ordem do cadastro. Sem isso, um controle Quinzenal abria a reavaliação com a frequência vazia."""
+    ctrl, ass = sp.choices(S.L_CONTROLES, "FREQUENCIA_CONTROLE"), sp.choices(S.L_ASSESS, "ATUAL_FREQUENCIA_CONTROLE")
+    return ctrl + [f for f in ass if f not in ctrl]
+
+
+def _prob(lista: str, coluna: str, valor):
+    """Grava a probabilidade com a grafia que a coluna da lista aceita ("Muito alta" × "Muito Alta")."""
+    return rules.opcao_da_lista(valor, sp.choices(lista, coluna))
 
 
 def _mudancas(antes: dict, novo: dict) -> dict:
@@ -225,14 +240,19 @@ def salvar_risco(item_id: Optional[str], b: dict, vis: dict) -> dict:
     else:
         efs = []
     erros = rules.validar_risco_novo(b, rules.residual_liberado(efs))
+    blobs_novo = []
     if mit == "novo":
         erros += ["Novo controle: " + e for e in rules.validar_controle(b.get("controle_novo") or {}, via_risco=True)]
+        blobs_novo, e_arq = _ler_anexos((b.get("controle_novo") or {}).get("anexos"))
+        erros += ["Novo controle: " + e for e in e_arq]
     if erros:
         raise Invalido(erros)
     gi, gr = rules.grau(b["prob_inerente"], b["impacto_inerente"]), rules.grau(b["prob_residual"], b["impacto_residual"])
     campos = {**_campos_risco_texto(b),
-              "PROBABILIDADE_INERENTE_R2": b["prob_inerente"], "IMPACTO_INERENTE_R2": b["impacto_inerente"],
-              "PROBABILIDADE_RESIDUAL_R2": b["prob_residual"], "IMPACTO_RESIDUAL_R2": b["impacto_residual"],
+              "PROBABILIDADE_INERENTE_R2": _prob(S.L_RISCOS, "PROBABILIDADE_INERENTE_R2", b["prob_inerente"]),
+              "IMPACTO_INERENTE_R2": b["impacto_inerente"],
+              "PROBABILIDADE_RESIDUAL_R2": _prob(S.L_RISCOS, "PROBABILIDADE_RESIDUAL_R2", b["prob_residual"]),
+              "IMPACTO_RESIDUAL_R2": b["impacto_residual"],
               "GRAU_INERENTE_R2": gi, "GRAU_RESIDUAL_R2": gr}
     rid, cod, g = _criar(S.L_RISCOS, campos, ("RISCO_ID", rules.id_risco))
     grav, avisos = [g], []
@@ -247,6 +267,10 @@ def salvar_risco(item_id: Optional[str], b: dict, vis: dict) -> dict:
     elif mit == "novo":
         _, ccod, g2 = _criar(S.L_CONTROLES, _campos_controle(b["controle_novo"], [rid], True), ("CONTROLE_ID", rules.id_controle))
         grav.append(g2)
+        ga, av = _anexar(ccod, blobs_novo)
+        grav += ga
+        if av:
+            avisos.append(av)
         cod = f"{cod} (+ controle {ccod})"
     return {"item_id": rid, "id": cod, "gravacoes": grav, "aviso": "; ".join(avisos) or None}
 
@@ -264,8 +288,10 @@ def reavaliar_risco(item_id: str, b: dict, user: str, vis: dict) -> dict:
     gi, gr = rules.grau(b["prob_inerente"], b["impacto_inerente"]), rules.grau(b["prob_residual"], b["impacto_residual"])
     campos = {"RISCO_AVALIADOLookupId": int(item_id), "DATA_ASSESSMENT": _iso(b["data"]),
               "RESPONSAVEL_GRC_ASSESSMENT_EMAIL": user, "AREA_RESPONSAVEL_ASSESSMENT": b["area_resp"],
-              "ATUAL_PROBABILIDADE_INERENTE_R2": b["prob_inerente"], "ATUAL_IMPACTO_INERENTE_R2": b["impacto_inerente"],
-              "ATUAL_PROBABILIDADE_RESIDUAL_R2": b["prob_residual"], "ATUAL_IMPACTO_RESIDUAL_R2": b["impacto_residual"],
+              "ATUAL_PROBABILIDADE_INERENTE_R2": _prob(S.L_ASSESS, "ATUAL_PROBABILIDADE_INERENTE_R2", b["prob_inerente"]),
+              "ATUAL_IMPACTO_INERENTE_R2": b["impacto_inerente"],
+              "ATUAL_PROBABILIDADE_RESIDUAL_R2": _prob(S.L_ASSESS, "ATUAL_PROBABILIDADE_RESIDUAL_R2", b["prob_residual"]),
+              "ATUAL_IMPACTO_RESIDUAL_R2": b["impacto_residual"],
               "ATUAL_GRAU_INERENTE_R2": gi, "ATUAL_GRAU_RESIDUAL_R2": gr, "ATUAL_EFETIVIDADE_CONTROLE": b["efetividade"]}
     if not b.get("controle_inexistente") and b.get("controle"):
         campos["CONTROLE_AVALIADOLookupId"] = int(b["controle"])
@@ -278,15 +304,57 @@ def reavaliar_risco(item_id: str, b: dict, user: str, vis: dict) -> dict:
 
 
 # ── Controles (3.4) ─────────────────────────────────────────────────────────
+def _pasta_controle(cod: str) -> str:
+    """Mesma pasta do Power App: Documentos Compartilhados/PRD_Evidencia_Controle/<C####> (no beta, BETA_…)."""
+    return f"{'BETA' if sp.MODO.get() == 'beta' else 'PRD'}_Evidencia_Controle/{cod}"
+
+
+def _ler_anexos(arquivos: list) -> tuple:
+    """[(nome, bytes)] e erros. Os arquivos chegam em base64, como na baixa de apontamento."""
+    blobs, erros = [], []
+    for a in arquivos or []:
+        try:
+            conteudo = base64.b64decode(a.get("conteudo") or "", validate=True)
+        except (ValueError, TypeError):
+            erros.append(f"Arquivo {a.get('nome')} inválido")
+            continue
+        if not conteudo:
+            erros.append(f"Arquivo {a.get('nome')} vazio")
+        elif len(conteudo) > sp.EVID_MAX:
+            erros.append(f"O arquivo {a.get('nome')} passa de {sp.EVID_MAX // (1024 * 1024)} MB")
+        else:
+            nome = re.sub(r'[\\/:*?"<>|#%]+', "_", (a.get("nome") or "evidencia").strip())[:150] or "evidencia"
+            blobs.append((nome, conteudo))
+    return blobs, erros
+
+
+def _anexar(cod: str, blobs: list) -> tuple:
+    """Grava os anexos na pasta do controle, nome "aaaa_mm-C####-arquivo" (padrão do Power App).
+    Devolve (gravacoes, aviso). Falha num arquivo não desfaz o controle: vira aviso."""
+    pasta, grav, falhas = _pasta_controle(cod), [], []
+    pref = datetime.now(ZoneInfo("America/Sao_Paulo")).strftime("%Y_%m")
+    for nome, conteudo in blobs:
+        try:
+            sp.upload_file(pasta, f"{pref}-{cod}-{nome}", conteudo)
+            grav.append(("Documentos Compartilhados", pasta, {}, {"arquivo": f"{pref}-{cod}-{nome}", "bytes": len(conteudo)}))
+        except sp.GraphError as e:
+            falhas.append(f"{nome}: {str(e)[:120]}")
+    return grav, (f"controle gravado, mas não foi possível anexar: {'; '.join(falhas)}" if falhas else None)
+
+
 def salvar_controle(item_id: Optional[str], b: dict) -> dict:
     edicao = item_id is not None
     erros = rules.validar_controle(b, edicao=edicao)
+    blobs, e_arq = _ler_anexos(b.get("anexos"))
+    erros += e_arq
     if erros:
         raise Invalido(erros)
     riscos = [str(x) for x in b.get("riscos") or []]
     if not edicao:
         cid, cod, g = _criar(S.L_CONTROLES, _campos_controle(b, riscos, True), ("CONTROLE_ID", rules.id_controle))
-        return {"item_id": cid, "id": cod, "gravacoes": [g]}
+        ga, aviso = _anexar(cod, blobs)
+        return {"item_id": cid, "id": cod, "gravacoes": [g] + ga, "aviso": aviso,
+                "pasta": _pasta_controle(cod) if blobs else None}
     atual = _find(S.L_CONTROLES, item_id)
     novo = _campos_controle(b, riscos, False)                                     # R4.2: atributos só por reavaliação
     antes = {"AREA_CONTROLELookupId": S._lk(atual, "AREA_CONTROLE"), "TITULO_CONTROLE": atual.get("TITULO_CONTROLE"),
@@ -295,12 +363,16 @@ def salvar_controle(item_id: Optional[str], b: dict) -> dict:
              "REG_ID_TEXT": atual.get("REG_ID_TEXT"), "EVIDENCIAS_CONTROLE": atual.get("EVIDENCIAS_CONTROLE"),
              "RISCOS_RELACIONADOSLookupId": S._multi(atual, "RISCOS_RELACIONADOS")}
     mudou = _mudancas(antes, novo)
-    if not mudou:
+    if not mudou and not blobs:
         raise Invalido(["Nada mudou"])
-    campos = {k: v for k, v in novo.items() if k in mudou or (k.endswith("@odata.type") and k.split("@")[0] in mudou)}
-    sp.update_item(S.L_CONTROLES, item_id, campos, b.get("etag"))
-    return {"item_id": item_id, "id": atual.get("CONTROLE_ID"),
-            "gravacoes": [(S.L_CONTROLES, item_id, {k: antes.get(k) for k in mudou}, mudou)]}
+    grav = []
+    if mudou:
+        campos = {k: v for k, v in novo.items() if k in mudou or (k.endswith("@odata.type") and k.split("@")[0] in mudou)}
+        sp.update_item(S.L_CONTROLES, item_id, campos, b.get("etag"))
+        grav.append((S.L_CONTROLES, item_id, {k: antes.get(k) for k in mudou}, mudou))
+    cod = atual.get("CONTROLE_ID") or rules.id_controle(item_id)
+    ga, aviso = _anexar(cod, blobs)
+    return {"item_id": item_id, "id": cod, "gravacoes": grav + ga, "aviso": aviso}
 
 
 # ── Processos (3.5) ─────────────────────────────────────────────────────────
@@ -342,18 +414,25 @@ def salvar_processo(item_id: Optional[str], b: dict, vis: dict) -> dict:
     sp.update_item(L_PROC, item_id, {k: campos[k] for k in mudou}, b.get("etag"))   # R5.2 (só o que mudou)
     out = {"item_id": item_id, "id": atual.get("PROCESSO_ID"),
            "gravacoes": [(L_PROC, item_id, {k: antes.get(k) for k in mudou}, mudou)]}
-    if "AREA_PROCESSOLookupId" in mudou or "DIRETORIA_PROCESSOLookupId" in mudou:   # R5.3: abre o assistente
-        out["alinhar"] = {**cascata(str(item_id), vis), "area_id": str(b["area"]), "dire_id": str(b["diretoria"])}
+    # R5.3: o assistente roda ANTES de gravar e manda os itens marcados junto ("alinhar"); assim a
+    # área do processo e a dos vinculados mudam na mesma gravação (fechar o assistente não grava nada).
+    if ("AREA_PROCESSOLookupId" in mudou or "DIRETORIA_PROCESSOLookupId" in mudou) and isinstance(b.get("alinhar"), dict):
+        al = alinhar_area(str(item_id), b["alinhar"], vis, area=int(b["area"]), dire=int(b["diretoria"]), parcial_ok=True)
+        out["gravacoes"] += al["gravacoes"]
+        out["alterados"] = al["alterados"]
+        out["aviso"] = al.get("aviso")
     return out
 
 
-def alinhar_area(proc_id: str, b: dict, vis: dict) -> dict:
-    """R5.3, passos 1–3: aplica a área/diretoria do processo aos itens marcados da cascata."""
+def alinhar_area(proc_id: str, b: dict, vis: dict, area: Optional[int] = None, dire: Optional[int] = None,
+                 parcial_ok: bool = False) -> dict:
+    """R5.3, passos 1–3: aplica a área/diretoria do processo (ou a informada) aos itens marcados da cascata."""
     p = next((x for x in vis["processos"] if x["item_id"] == str(proc_id)), None)
     if not p:
         raise Invalido(["Processo não encontrado"])
     cas = cascata(str(proc_id), vis)
-    area, dire = int(p["area_id"]), int(p["dire_id"])
+    area = area if area is not None else int(p["area_id"])
+    dire = dire if dire is not None else int(p["dire_id"])
     passos = (("controles", S.L_CONTROLES, lambda: {"AREA_CONTROLELookupId": area},
                lambda x: {"AREA_CONTROLELookupId": x["area_id"]}),
               ("apontamentos", S.L_APONT, lambda: {"Area_apontamentoLookupId": area, "Diretoria_responsavel_pelo_apontLookupId": dire},
@@ -374,7 +453,7 @@ def alinhar_area(proc_id: str, b: dict, vis: dict) -> dict:
                 n += 1
             except (sp.GraphError, Invalido) as e:
                 falhas.append(f"{validos[iid].get('codigo')}: {e}")
-    if falhas and not n:
+    if falhas and not n and not parcial_ok:
         raise Invalido(falhas[:5])
     return {"item_id": proc_id, "id": p["codigo"], "alterados": n, "gravacoes": grav,
             "aviso": ("; ".join(falhas[:5]) + (f" (+{len(falhas) - 5})" if len(falhas) > 5 else "")) or None}
@@ -405,11 +484,16 @@ def fila_planos() -> dict:
             ap = por_norm.get(rules.norm_id(txt))
             aviso = (f"O texto '{txt}' não bate exatamente com o GRCAP: o fluxo de cadastro de plano cria o plano sem apontamento"
                      if ap else f"'{txt}' não existe em APONTAMENTOS: o plano seria criado sem apontamento")
-        mesmos = [p for p in planos_por_ap.get(str(ap["_id"]), [])
+        iguais = [p for p in planos_por_ap.get(str(ap["_id"]), [])
                   if _norm_txt(p.get("DESCRICAO_PLANO_DE_ACAO")) == _norm_txt(c.get("DESCRICAO_PLANO_DE_ACAO"))] if ap else []
+        # Plano cancelado (ex.: o duplicado que o GRC cancelou) não conta na conferência.
+        mesmos = [p for p in iguais if (p.get("Status_excecoes") or "").strip() != "Cancelado"]
         st = c.get("STATUS")
         if st == "Aprovado":
-            plano = ("nenhum plano com esta descrição" if not mesmos else "ok" if len(mesmos) == 1 else f"{len(mesmos)} planos iguais (duplicado)")
+            if not mesmos:
+                plano = "plano cancelado" if iguais else "nenhum plano com esta descrição"
+            else:
+                plano = "ok" if len(mesmos) == 1 else f"{len(mesmos)} planos iguais (duplicado)"
         else:
             plano = None
         out.append({

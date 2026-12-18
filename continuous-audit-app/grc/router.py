@@ -177,13 +177,16 @@ class ApontamentoIn(BaseModel):
     area: Optional[str] = None
     top5: Optional[str] = None
     riscos: list = []
+    motivo: Optional[str] = None         # justificativa: obrigatória ao mudar a criticidade
 
 
 def _salvar_ap(item_id, body: ApontamentoIn, user, amb):
     ref = cache.get(f"{amb}:apref", apontamentos.referencias)    # referências em cache (rápido)
     r = apontamentos.salvar(item_id, body.model_dump(), body.etag, ref)
     antes, depois = r.pop("antes"), r.pop("depois")
-    aviso = _audit(user, service.L_APONT, r["item_id"], antes, depois) if amb == "prd" else None
+    # Histórico do apontamento (quem, quando, antes → depois, motivo) nos dois ambientes; a coluna
+    # site separa o beta da Produção.
+    aviso = _audit(user, service.L_APONT, r["item_id"], antes, depois)
     cache.invalidate(f"{amb}:painel", f"{amb}:extensoes", f"{amb}:matriz", f"{amb}:diligencia")
     return {**r, "aviso": aviso}
 
@@ -208,6 +211,33 @@ async def grc_ap_excluir(item_id: str, amb: Optional[str] = None, x_forwarded_em
     if amb != "beta":
         raise HTTPException(423, "Exclusão só é permitida no SharePoint beta")
     return await run_in_threadpool(_wrap, amb, _email(x_forwarded_email), _excluir_ap, item_id, amb)
+
+
+def _historico_ap(item_id: str) -> list:
+    import db
+    t = f"{os.getenv('CA_CATALOG', 'compliance')}.{os.getenv('CA_SCHEMA', 'continuous_audit')}.tb_grc_audit_log"
+    try:
+        rows = db.query(f"SELECT ts, user_email, antes, depois FROM {t} WHERE site = :s AND lista = :l AND item_id = :i "
+                        f"ORDER BY ts DESC LIMIT 100", {"s": sp.site_path(), "l": service.L_APONT, "i": str(item_id)})
+    except Exception as e:  # noqa: BLE001  tabela ainda não existe: sem histórico
+        if "TABLE_OR_VIEW_NOT_FOUND" in str(e):
+            return []
+        raise HTTPException(502, f"Histórico indisponível: {type(e).__name__}")
+    out = []
+    for r in rows:
+        try:
+            a, d = json.loads(r.get("antes") or "{}"), json.loads(r.get("depois") or "{}")
+        except ValueError:
+            a, d = {}, {}
+        out.append({"ts": str(r.get("ts") or "")[:16], "por": r.get("user_email"), "antes": a, "depois": d,
+                    "motivo": d.pop("_motivo", None)})
+    return out
+
+
+@router.get("/apontamentos/{item_id}/historico")
+async def grc_ap_historico(item_id: str, amb: Optional[str] = None):
+    amb = _amb(amb)
+    return {"historico": await run_in_threadpool(_wrap, amb, "", _historico_ap, item_id)}
 
 
 @router.post("/apontamentos/{item_id}")
@@ -330,8 +360,15 @@ def _gravar(user, amb, fn, *a):
                 avisos.append(av)
     for k in TODAS:
         cache.invalidate(f"{amb}:{k}")
+    _reaquecer(amb)
     r = {k: v for k, v in r.items() if k != "gravacoes"}
     return {**r, "ok": True, "aviso": "; ".join(avisos) or None}
+
+
+def _reaquecer(amb):
+    """Recalcula a visão de cadastros logo depois de gravar, em segundo plano: a tela e a próxima
+    gravação não esperam a releitura de todas as listas (era o que deixava a criação lenta)."""
+    cache.warm({f"{amb}:cadastros": _no_amb(amb, cadastros.visao)})
 
 
 def _vis(amb):

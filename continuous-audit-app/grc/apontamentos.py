@@ -62,9 +62,13 @@ def salvar(item_id: Optional[str], body: dict, etag: Optional[str], ref: Optiona
         atual = next((a for a in sp.items(S.L_APONT, fresh=True) if str(a["_id"]) == str(item_id)), None)
         if not atual:
             raise Invalido(["Apontamento não encontrado"])
+    antes_regra = None if atual is None else {
+        "criticidade": atual.get("Criticidade"), "riscos": S._multi(atual, "RISCOS_RELACIONADOS"),
+        "fechado": bool(atual.get("Data_Fechamento"))}
     erros = rules.validar_apontamento(
         {**body, "riscos": riscos}, _graus(ref, riscos), origem_nome,
-        tinha_riscos=bool(atual and S._multi(atual, "RISCOS_RELACIONADOS")), edicao=atual is not None)
+        tinha_riscos=bool(atual and S._multi(atual, "RISCOS_RELACIONADOS")), edicao=atual is not None,
+        antes=antes_regra)
     if erros:
         raise Invalido(erros)
 
@@ -102,5 +106,8 @@ def salvar(item_id: Optional[str], body: dict, etag: Optional[str], ref: Optiona
     if not mudou:
         raise Invalido(["Nada mudou"])
     sp.update_item(S.L_APONT, item_id, campos, etag)
+    depois = dict(mudou)
+    if (body.get("motivo") or "").strip():
+        depois["_motivo"] = body["motivo"].strip()        # justificativa (mudança de criticidade) vai para o histórico
     return {"ok": True, "item_id": item_id, "id": atual.get("Apontamento_ID"),
-            "antes": {k: antes.get(k) for k in mudou}, "depois": mudou}
+            "antes": {k: antes.get(k) for k in mudou}, "depois": depois}

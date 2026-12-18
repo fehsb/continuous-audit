@@ -1599,7 +1599,9 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
   // Search is server-side now (#10) — rows already reflect the query across all dates.
   const filtered = data?.rows || [];
 
-  return (
+  // Portal no <body>: o painel do teste tem efeito de vidro (backdrop-filter), que prende
+  // janelas "fixed" dentro dele e cortava o cabeçalho (filtros e Exportar CSV).
+  return ReactDOM.createPortal(
     <>
     <div className="overlay" onMouseDown={e=>e.target===e.currentTarget&&onClose()} style={{zIndex:200}}>
       <div className="modal modal-xl" style={{maxHeight:"95vh"}}>
@@ -1777,7 +1779,8 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
     {fpMarkRow && <FPMarkModal row={fpMarkRow} columns={displayCols}
       onConfirm={(note,criteria)=>doMarkFP(fpMarkRow,note,criteria)} onClose={()=>setFpMarkRow(null)}/>}
     {fpUnmarkRow && <FPUnmarkConfirm onConfirm={()=>doUnmarkFP(fpUnmarkRow)} onClose={()=>setFpUnmarkRow(null)}/>}
-    </>
+    </>,
+    document.body
   );
 }
 
@@ -4578,7 +4581,8 @@ function App() {
   const GRC_NAV = Object.entries(GRC).map(([id, p]) => ({id:"grc:"+id, icon:p.icon, label:p.label, grupo:p.grupo||"Cadastros", ordem:p.ordem||9, badge:grcPend[id]||null}))
     .sort((a,b)=>GRUPOS.indexOf(a.grupo)-GRUPOS.indexOf(b.grupo)||a.ordem-b.ordem);
   // Ir de uma aba do GRC para outra já com um item escolhido (ex.: do apontamento para a baixa dele).
-  window.GrcIr = (id, param) => { window.GrcParam = param ? { aba: id, ...param } : null; setPage("grc:"+id); };
+  window.GrcIr = (id, param) => { window.GrcParam = param ? { aba: id, ...param } : null; setPage("grc:"+id);
+    setTimeout(() => window.dispatchEvent(new Event("grc-param")), 0); };   // aba já aberta: abre o item pedido
   const grcPage = page.startsWith("grc:") ? GRC[page.slice(4)] : null;
 
   return (

@@ -30,9 +30,24 @@ _MATRIZ = {
     "Muito Alta": ["Baixo", "Médio", "Alto", "Crítico"],
 }
 NIVEL = {"Baixo": 1, "Médio": 2, "Alto": 3, "Crítico": 4}
+_PROB_CANON = {p.casefold(): p for p in PROBS}
+
+
+def canon_prob(v: Optional[str]) -> Optional[str]:
+    """Probabilidade no formato da tela ("Muito Alta"). A lista RISCOS grava "Muito alta" e a
+    ASSESSMENTS "Muito Alta": a leitura aceita as duas grafias."""
+    return _PROB_CANON.get(str(v).strip().casefold(), v) if v else v
+
+
+def opcao_da_lista(valor: Optional[str], opcoes: list) -> Optional[str]:
+    """Grafia exata que a coluna de escolha aceita (ignora maiúsculas): "Muito Alta" → "Muito alta"."""
+    if not valor:
+        return valor
+    return next((o for o in opcoes or [] if o.casefold() == str(valor).strip().casefold()), valor)
 
 
 def grau(prob: Optional[str], impacto: Optional[str]) -> str:
+    prob = canon_prob(prob)
     if prob in _MATRIZ and impacto in IMPACTOS:
         return _MATRIZ[prob][IMPACTOS.index(impacto)]
     return "Indefinido"
@@ -50,19 +65,19 @@ def risco_vigente(risco: dict, assessments: list) -> dict:
         a = ult[1]
         return {
             "fonte": "assessment", "data": to_date(a.get("DATA_ASSESSMENT")),
-            "prob_inerente": a.get("ATUAL_PROBABILIDADE_INERENTE_R2"),
+            "prob_inerente": canon_prob(a.get("ATUAL_PROBABILIDADE_INERENTE_R2")),
             "impacto_inerente": a.get("ATUAL_IMPACTO_INERENTE_R2"),
             "grau_inerente": a.get("ATUAL_GRAU_INERENTE_R2"),
-            "prob_residual": a.get("ATUAL_PROBABILIDADE_RESIDUAL_R2"),
+            "prob_residual": canon_prob(a.get("ATUAL_PROBABILIDADE_RESIDUAL_R2")),
             "impacto_residual": a.get("ATUAL_IMPACTO_RESIDUAL_R2"),
             "grau_residual": a.get("ATUAL_GRAU_RESIDUAL_R2"),
         }
     return {
         "fonte": "cadastro", "data": None,
-        "prob_inerente": risco.get("PROBABILIDADE_INERENTE_R2"),
+        "prob_inerente": canon_prob(risco.get("PROBABILIDADE_INERENTE_R2")),
         "impacto_inerente": risco.get("IMPACTO_INERENTE_R2"),
         "grau_inerente": risco.get("GRAU_INERENTE_R2"),
-        "prob_residual": risco.get("PROBABILIDADE_RESIDUAL_R2"),
+        "prob_residual": canon_prob(risco.get("PROBABILIDADE_RESIDUAL_R2")),
         "impacto_residual": risco.get("IMPACTO_RESIDUAL_R2"),
         "grau_residual": risco.get("GRAU_RESIDUAL_R2"),
     }
@@ -272,10 +287,14 @@ def criticidade_sugerida(graus_residuais: list) -> Optional[str]:
 
 
 def validar_apontamento(d: dict, graus_residuais: list, origem_nome: Optional[str],
-                        tinha_riscos: bool = False, edicao: bool = False) -> list:
+                        tinha_riscos: bool = False, edicao: bool = False, antes: Optional[dict] = None) -> list:
     """Lista de erros (vazia = pode salvar). d: titulo, descricao, origem, criticidade,
-    data_abertura, diretoria, area, riscos (lista de ids)."""
+    data_abertura, diretoria, area, riscos (lista de ids), motivo (justificativa).
+    antes (edição): {"criticidade", "riscos", "fechado"} do apontamento gravado."""
     erros = []
+    antes = antes or {}
+    if edicao and antes.get("fechado"):
+        return ["Apontamento encerrado não pode ser editado"]
     for k, rot in (("origem", "Origem"), ("titulo", "Título"), ("descricao", "Descrição"), ("criticidade", "Criticidade"),
                    ("diretoria", "Diretoria"), ("area", "Área")):
         if not str(d.get(k) or "").strip():
@@ -287,9 +306,20 @@ def validar_apontamento(d: dict, graus_residuais: list, origem_nome: Optional[st
         erros.append("Relacione ao menos um risco (só Reguladores e Auditoria Externa dispensam)")
     if edicao and tinha_riscos and not riscos:
         erros.append("Não é possível remover todos os riscos do apontamento")
+    # Relação 1 apontamento : 1 risco. Apontamento antigo com mais de um risco pode ser editado
+    # sem mexer nos riscos; trocar os riscos exige deixar um só.
+    riscos_antes = sorted(str(x) for x in antes.get("riscos") or [])
+    mexeu_riscos = not edicao or sorted(str(x) for x in riscos) != riscos_antes
+    if len(riscos) > 1 and mexeu_riscos:
+        erros.append("Relacione apenas um risco ao apontamento (relação 1 para 1)")
     crit = d.get("criticidade")
+    mudou_crit = edicao and (antes.get("criticidade") or None) != (crit or None)
+    if mudou_crit and not str(d.get("motivo") or "").strip():
+        erros.append(f"Justifique a mudança de criticidade ({antes.get('criticidade') or '—'} → {crit or '—'})")
     g = risco_mais_grave(graus_residuais)
-    if crit and crit != "Externo" and g and PESO.get(crit, 0) > PESO[g]:
+    # Na edição, a trava contra o grau do risco só vale se a criticidade ou os riscos mudaram:
+    # um risco reavaliado depois não pode impedir corrigir a descrição.
+    if (not edicao or mudou_crit or mexeu_riscos) and crit and crit != "Externo" and g and PESO.get(crit, 0) > PESO[g]:
         erros.append(f"Criticidade {crit} maior que o grau residual do risco mais grave ({g}). "
                      f"Reavalie o risco ou ajuste a criticidade.")
     return erros
@@ -408,6 +438,8 @@ def validar_controle(d: dict, edicao: bool = False, via_risco: bool = False) -> 
     """R4.1/R4.2. Na edição os 4 atributos não entram (mudam só por reavaliação).
     via_risco: criado junto com um risco novo, que vira o risco relacionado."""
     erros = _vazios(d, CONTROLE_OBRIG + (() if edicao else CONTROLE_ATRIB))
+    if not edicao and d.get("efetividade") == "Inexistente":
+        erros.append("Efetividade 'Inexistente' só se usa na reavaliação do risco")
     if not via_risco and not d.get("riscos"):
         erros.append("Relacione ao menos um risco")
     return erros

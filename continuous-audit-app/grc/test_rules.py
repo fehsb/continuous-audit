@@ -312,3 +312,37 @@ def test_reverter_so_gravadas_de_tras_para_frente_e_criar_vira_desativar():
     assert [x["item_id"] for x in r] == ["5", "90"]
     assert r[0]["de"] == "90" and r[0]["para"] == "1" and r[0]["para_txt"] == "A"
     assert r[1]["campo"] == "ativo" and r[1]["para"] is False
+
+
+def test_apontamento_um_risco_motivo_e_encerrado():
+    v = r.validar_apontamento
+    ok = {"origem": "1", "titulo": "t", "descricao": "d", "criticidade": "Média", "data_abertura": "2026-12-01",
+          "diretoria": "1", "area": "1", "riscos": ["5"]}
+    assert any("apenas um risco" in e for e in v({**ok, "riscos": ["5", "6"]}, ["Médio", "Médio"], "Auditoria Interna"))
+    antes = {"criticidade": "Média", "riscos": ["5", "6"], "fechado": False}
+    # apontamento antigo com dois riscos: editar sem mexer nos riscos continua valendo
+    assert v({**ok, "riscos": ["6", "5"], "titulo": "novo"}, ["Médio", "Médio"], "Auditoria Interna", True, True, antes) == []
+    # mudar a criticidade pede justificativa
+    a1 = {"criticidade": "Alta", "riscos": ["5"], "fechado": False}
+    assert any("Justifique" in e for e in v({**ok, "criticidade": "Baixa"}, ["Alto"], "Auditoria Interna", True, True, a1))
+    assert v({**ok, "criticidade": "Baixa", "motivo": "risco reavaliado"}, ["Alto"], "Auditoria Interna", True, True, a1) == []
+    # risco reavaliado para baixo depois: corrigir só a descrição não é barrado pela criticidade antiga
+    a2 = {"criticidade": "Média", "riscos": ["5"], "fechado": False}
+    assert v({**ok, "descricao": "nova"}, ["Baixo"], "Auditoria Interna", True, True, a2) == []
+    # encerrado não edita
+    assert v(ok, ["Médio"], "Auditoria Interna", True, True, {**a2, "fechado": True}) == ["Apontamento encerrado não pode ser editado"]
+
+
+def test_probabilidade_muito_alta_nas_duas_grafias():
+    assert r.grau("Muito alta", "Crítico") == r.grau("Muito Alta", "Crítico") == "Crítico"
+    assert r.canon_prob("Muito alta") == "Muito Alta"
+    assert r.opcao_da_lista("Muito Alta", ["Muito alta", "Alta"]) == "Muito alta"
+    assert r.opcao_da_lista("Muito Alta", ["Muito Alta", "Alta"]) == "Muito Alta"
+    assert r.risco_vigente({"PROBABILIDADE_INERENTE_R2": "Muito alta"}, [])["prob_inerente"] == "Muito Alta"
+
+
+def test_controle_sem_inexistente_no_cadastro():
+    c = {"area": "1", "titulo": "t", "descricao": "d", "objetivo": "o", "efetividade": "Inexistente", "frequencia": "Mensal",
+         "tipologia": "Detectivo", "operacionalizacao": "Manual", "riscos": ["1"]}
+    assert any("Inexistente" in e for e in r.validar_controle(c))
+    assert r.validar_controle({**c, "efetividade": "Efetivo"}) == []

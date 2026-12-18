@@ -153,7 +153,7 @@
     } catch (e) { /* sem testes na busca */ }
     try {
       const p = await (await fetch("/api/grc/painel?amb=" + (localStorage.getItem("grc_amb") === "prd" ? "prd" : "beta"))).json();
-      (p.apontamentos || []).forEach(a => out.push({ t: `${a.id} · ${a.titulo}`, k: "Apontamento", g: "A", go: () => { window.GrcIr && window.GrcIr("apontamentos"); } }));
+      (p.apontamentos || []).forEach(a => out.push({ t: `${a.id} · ${a.titulo}`, k: "Apontamento", g: "A", go: () => { window.GrcIr && window.GrcIr("apontamentos", { item_id: String(a.item_id) }); } }));
     } catch (e) { /* sem apontamentos na busca */ }
     return out;
   }

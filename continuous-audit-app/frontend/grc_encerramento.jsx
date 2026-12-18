@@ -262,7 +262,7 @@ function Baixa({ id, cad, cadReload, gravacao, toast, onBack, onDone }) {
           <strong>Para salvar, falta:</strong>{[...new Set(erros)].map(e => <div key={e}>• {e}</div>)}</div>}
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           {erros.length === 0 && gravacao && <span style={{ fontSize: 12.5, color: "var(--success)" }}><Icon name="check" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>Tudo pronto para salvar.</span>}
-          {!gravacao && <span style={{ fontSize: 12, color: "var(--text-muted)" }}>Produção está em modo leitura. Troque para SharePoint beta para testar a gravação.</span>}
+          {!gravacao && <K.MsgLeitura />}
           <span style={{ flex: 1 }} />
           <button className="btn btn-primary" disabled={!gravacao || saving || erros.length > 0} onClick={salvar}>{saving ? "Salvando…" : "Salvar baixa"}</button>
         </div>
@@ -283,6 +283,8 @@ function Encerramento({ toast }) {
   const [gs] = useGrc("status");
   const gravacao = !!gs.data?.gravacao && !st.refreshing && !cad.refreshing;
   const [sel, setSel] = useState(() => (K.lerParam("encerramento") || {}).item_id || null);
+  React.useEffect(() => { const f = () => { const p = K.lerParam("encerramento"); if (p && p.item_id) setSel(p.item_id); };
+    window.addEventListener("grc-param", f); return () => window.removeEventListener("grc-param", f); }, []);
   const [f, setF] = useState({ origem: "", crit: "", area: "", q: "" });
   const rows = st.data?.apontamentos || [];
   const vis = useMemo(() => rows.filter(a => (!f.origem || a.origem === f.origem) && (!f.crit || a.criticidade === f.crit)

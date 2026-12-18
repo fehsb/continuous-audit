@@ -68,6 +68,11 @@ async function grcPost(path, body) {
   return j;
 }
 
+// Por que não dá para gravar agora: Produção só lê; no beta, é só a releitura em andamento.
+const MsgLeitura = () => <span style={{ fontSize: 12, color: "var(--text-muted)", marginRight: "auto" }}>{AMB === "prd"
+  ? "Produção está em modo leitura. Troque para SharePoint beta para testar a gravação."
+  : "Atualizando os dados do SharePoint… a gravação volta em instantes."}</span>;
+
 const fmtD = s => { if (!s) return "—"; const [y, m, d] = String(s).slice(0, 10).split("-"); return `${d}/${m}/${y}`; };
 const uniq = a => [...new Set(a.filter(Boolean))].sort((x, y) => String(x).localeCompare(String(y), "pt-BR"));
 const norm = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -93,25 +98,31 @@ function useGrc(path0) {
   const amb = useAmb(), path = path0, key = amb + ":" + path0;
   const [st, setSt] = useState(() => ({ data: MEM[key] || null, err: null, loading: !MEM[key], refreshing: !!MEM[key] }));
   const timer = React.useRef(null), alive = React.useRef(true);
-  const fetchIt = (fresh, tries = 0) => {
-    setSt(s => ({ ...s, loading: !s.data, refreshing: !!s.data }));
+  // silencioso = conferência de fundo (a cada 2 min / depois de gravar): não marca "atualizando"
+  // antes da resposta, senão os formulários abertos travavam e diziam "modo leitura" sem motivo.
+  const fetchIt = (fresh, tries = 0, silencioso = false) => {
+    if (!silencioso) setSt(s => ({ ...s, loading: !s.data, refreshing: !!s.data }));
     grcGet(path + (fresh ? (path.includes("?") ? "&" : "?") + "fresh=1" : "")).then(data => {
       if (!alive.current) return;
       MEM[key] = data;
       const pend = !!(data._cache && data._cache.atualizando);
-      setSt({ data, err: null, loading: false, refreshing: pend });
+      // Com o servidor recalculando em segundo plano, a tela mostra o dado de agora e só confere de novo
+      // depois; não trava a gravação por isso (o aviso "atualizando" fica na barra de status).
+      setSt({ data, err: null, loading: false, refreshing: false });
       clearTimeout(timer.current);
-      if (pend && tries < 12) timer.current = setTimeout(() => fetchIt(false, tries + 1), 5000);
-    }).catch(err => alive.current && setSt(s => ({ ...s, err: err.message, loading: false, refreshing: false })));
+      if (pend && tries < 12) timer.current = setTimeout(() => fetchIt(false, tries + 1, true), 5000);
+    }).catch(err => alive.current && setSt(s => ({ ...s, err: silencioso && s.data ? s.err : err.message, loading: false, refreshing: false })));
   };
   useEffect(() => {
     alive.current = true;
     setSt({ data: MEM[key] || null, err: null, loading: !MEM[key], refreshing: !!MEM[key] });
     fetchIt(false);
-    const iv = setInterval(() => fetchIt(false), 120000);   // a cada 2 min confere se há dado novo
+    const iv = setInterval(() => fetchIt(false, 0, true), 120000);   // a cada 2 min confere se há dado novo
     return () => { alive.current = false; clearTimeout(timer.current); clearInterval(iv); };
   }, [key]);
-  return [st, () => fetchIt(true)];
+  // reload() = "Recarregar" (relê tudo do SharePoint); reload("salvo") = depois de gravar: o servidor
+  // já descartou o cache das telas e relê só as listas que mudaram.
+  return [st, modo => fetchIt(modo !== "salvo")];
 }
 
 const hhmm = s => s ? String(s).slice(11, 16) : "";
@@ -119,7 +130,7 @@ function StatusBar({ st, onReload, toast }) {
   const [gs, reloadGs] = useGrc("status");
   const amb = useAmb();
   const s = gs.data, c = st && st.data && st.data._cache;
-  const busy = st && (st.refreshing || st.loading);
+  const busy = st && (st.refreshing || st.loading || !!(c && c.atualizando));
   return (
     <>
       <div className="alert" style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: amb === "beta" ? 0 : 14, flexWrap: "wrap",
@@ -138,7 +149,7 @@ function StatusBar({ st, onReload, toast }) {
         <span style={{ flex: 1 }} />
         {c && <span title={c.erro_atualizacao || ""}>dados de {hhmm(c.gerado_em)}{c.erro_atualizacao ? " · última atualização falhou" : ""}</span>}
         {busy && <span className="grc-pulse" style={{ color: "var(--primary)" }}>● atualizando</span>}
-        {onReload && <button className="btn btn-ghost btn-sm" onClick={onReload} disabled={busy}>Recarregar</button>}
+        {onReload && <button className="btn btn-ghost btn-sm" onClick={() => onReload()} disabled={st && (st.refreshing || st.loading)}>Recarregar</button>}
       </div>
       {amb === "beta" && <div style={{ display: "flex", gap: 10, alignItems: "center", padding: "7px 13px", marginBottom: 14, fontSize: 12.5,
         background: "var(--warning-soft)", border: "1px solid var(--warning-b)", borderTop: "none", borderRadius: "0 0 10px 10px", color: "var(--text)" }}>
@@ -179,10 +190,19 @@ function StBadge({ s }) {
   return <span className="badge" style={{ color: c, border: `1px solid color-mix(in srgb,${c} 28%,transparent)`, background: `color-mix(in srgb,${c} 10%,transparent)` }}>{s || "—"}</span>;
 }
 
-function Modal({ title, sub, onClose, children, foot }) {
-  useEffect(() => { const f = e => e.key === "Escape" && onClose(); window.addEventListener("keydown", f); return () => window.removeEventListener("keydown", f); }, []);
+// Pilha de janelas: Esc fecha só a de cima (antes fechava todas as abertas de uma vez).
+// fixo = formulário: não fecha com clique fora nem com Esc (um clique errado perdia o que foi digitado).
+const PILHA = [];
+function Modal({ title, sub, onClose, children, foot, fixo }) {
+  const cb = React.useRef(onClose); cb.current = onClose;
+  useEffect(() => {
+    const eu = {}; PILHA.push(eu);
+    const f = e => { if (e.key === "Escape" && PILHA[PILHA.length - 1] === eu && !fixo) { e.stopPropagation(); cb.current(); } };
+    window.addEventListener("keydown", f);
+    return () => { window.removeEventListener("keydown", f); PILHA.splice(PILHA.indexOf(eu), 1); };
+  }, []);
   return (
-    <div className="overlay" onMouseDown={e => e.target === e.currentTarget && onClose()}>
+    <div className="overlay" onMouseDown={e => !fixo && e.target === e.currentTarget && onClose()}>
       <div className="modal modal-lg">
         <div className="modal-head"><div><div className="modal-title">{title}</div>{sub && <div className="modal-sub">{sub}</div>}</div>
           <button className="btn btn-ghost btn-sm" onClick={onClose}><Icon name="x" size={15}/></button></div>
@@ -798,21 +818,27 @@ const GRAU_CRIT = { "Baixo": "Baixa", "Médio": "Média", "Alto": "Alta", "Crít
 const maisGrave = gs => gs.filter(g => PESO[g]).sort((a, b) => PESO[b] - PESO[a])[0];
 const hojeISO = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
 
-function validarAp(f, ref, edicao, tinhaRiscos) {
+function validarAp(f, ref, edicao, tinhaRiscos, ini) {
   const e = [];
+  if (edicao && ini && ini.fechado) return { erros: ["Apontamento encerrado não pode ser editado"], grave: null };
   [["origem", "Origem"], ["titulo", "Título"], ["descricao", "Descrição"], ["criticidade", "Criticidade"], ["diretoria", "Diretoria"], ["area", "Área"]]
     .forEach(([k, l]) => { if (!String(f[k] || "").trim()) e.push(`${l} é obrigatório`); });
   if (!edicao && !f.data_abertura) e.push("Data de abertura é obrigatória");
   const origem = (ref.origens.find(o => o.id === f.origem) || {}).nome;
   if (!f.riscos.length && !ref.origens_sem_risco.includes(origem)) e.push("Relacione ao menos um risco (só Reguladores e Auditoria Externa dispensam)");
   if (edicao && tinhaRiscos && !f.riscos.length) e.push("Não é possível remover todos os riscos do apontamento");
+  const mexeuRiscos = !edicao || JSON.stringify([...f.riscos].sort()) !== JSON.stringify([...(ini?.riscos || [])].sort());
+  if (f.riscos.length > 1 && mexeuRiscos) e.push("Relacione apenas um risco ao apontamento (relação 1 para 1)");
+  const mudouCrit = edicao && (ini?.criticidade || "") !== (f.criticidade || "");
+  if (mudouCrit && !String(f.motivo || "").trim()) e.push(`Justifique a mudança de criticidade (${ini.criticidade || "—"} → ${f.criticidade || "—"})`);
   const g = maisGrave(f.riscos.map(id => (ref.riscos.find(r => r.id === id) || {}).grau_residual));
-  if (f.criticidade && f.criticidade !== "Externo" && g && (PESO[f.criticidade] || 0) > PESO[g])
+  // Na edição a trava contra o grau do risco só vale se a criticidade ou o risco mudaram.
+  if ((!edicao || mudouCrit || mexeuRiscos) && f.criticidade && f.criticidade !== "Externo" && g && (PESO[f.criticidade] || 0) > PESO[g])
     e.push(`Criticidade ${f.criticidade} maior que o grau residual do risco mais grave (${g}). Reavalie o risco ou ajuste a criticidade.`);
   return { erros: e, grave: g };
 }
 
-function RiscoPicker({ riscos, value, onChange, disabled }) {
+function RiscoPicker({ riscos, value, onChange, disabled, umSo }) {
   const [q, setQ] = useState("");
   const sel = value.map(id => riscos.find(r => r.id === id) || { id, codigo: "#" + id, titulo: "" });
   const opts = q.length < 1 ? [] : riscos.filter(r => !value.includes(r.id) && norm(`${r.codigo} ${r.titulo} ${r.categoria}`).includes(norm(q))).slice(0, 12);
@@ -824,10 +850,10 @@ function RiscoPicker({ riscos, value, onChange, disabled }) {
         {!sel.length && <span style={{ fontSize: 12, color: "var(--text-muted)" }}>Nenhum risco relacionado</span>}
       </div>
       {!disabled && <div style={{ position: "relative" }}>
-        <input className="filter-input" style={{ width: "100%" }} placeholder="Buscar risco por código, título ou categoria" value={q} onChange={e => setQ(e.target.value)} />
+        <input className="filter-input" style={{ width: "100%" }} placeholder={umSo && value.length ? "Buscar outro risco para trocar" : "Buscar risco por código, título ou categoria"} value={q} onChange={e => setQ(e.target.value)} />
         {opts.length > 0 && <div style={{ position: "absolute", zIndex: 5, left: 0, right: 0, background: "var(--surface)", border: "1px solid var(--border)",
           borderRadius: 8, boxShadow: "0 8px 24px rgba(0,0,0,.12)", maxHeight: 260, overflow: "auto" }}>
-          {opts.map(r => <div key={r.id} className="grc-br" style={{ gridTemplateColumns: "70px 1fr 60px" }} onClick={() => { onChange([...value, r.id]); setQ(""); }}>
+          {opts.map(r => <div key={r.id} className="grc-br" style={{ gridTemplateColumns: "70px 1fr 60px" }} onClick={() => { onChange(umSo ? [r.id] : [...value, r.id]); setQ(""); }}>
             <span className="cell-mono">{r.codigo}</span><span className="l" title={r.titulo}>{r.titulo}</span>
             <span style={{ color: GRAU_COR[r.grau_residual] || "var(--text-muted)", fontSize: 11, textAlign: "right" }}>{r.grau_residual}</span></div>)}
         </div>}
@@ -849,13 +875,15 @@ function Campo({ label, children, span, dica }) {
 function FormApontamento({ ap, rf: ref, gravacao, onClose, onSaved, toast }) {
   const edicao = !!ap;
   const ini = edicao ? { titulo: ap.titulo_completo || "", descricao: ap.descricao_completa || "", origem: ap.origem_id || "", criticidade: ap.criticidade || "",
-    diretoria: ap.dire_id || "", area: ap.area_id || "", top5: ap.top5 || "", riscos: ap.risco_ids || [], data_abertura: ap.abertura }
-    : { titulo: "", descricao: "", origem: "", criticidade: "", diretoria: "", area: "", top5: "", riscos: [], data_abertura: hojeISO() };
+    diretoria: ap.dire_id || "", area: ap.area_id || "", top5: ap.top5 || "", riscos: ap.risco_ids || [], data_abertura: ap.abertura, motivo: "" }
+    : { titulo: "", descricao: "", origem: "", criticidade: "", diretoria: "", area: "", top5: "", riscos: [], data_abertura: hojeISO(), motivo: "" };
   const [f, setF] = useState(ini);
   const [saving, setSaving] = useState(false);
   const set = k => v => setF(p => ({ ...p, [k]: v }));
-  const { erros, grave } = validarAp(f, ref, edicao, edicao && (ap.risco_ids || []).length > 0);
+  const { erros, grave } = validarAp(f, ref, edicao, edicao && (ap.risco_ids || []).length > 0,
+    edicao ? { ...ini, fechado: !!ap.fechamento } : null);
   const mudou = JSON.stringify({ ...f, riscos: [...f.riscos].sort() }) !== JSON.stringify({ ...ini, riscos: [...ini.riscos].sort() });
+  const mudouCrit = edicao && (ini.criticidade || "") !== (f.criticidade || "");
   const sugerida = GRAU_CRIT[grave];
   const prazo = f.data_abertura ? new Date(new Date(f.data_abertura + "T12:00:00").getTime() + 30 * 864e5).toISOString().slice(0, 10) : null;
   async function salvar() {
@@ -874,17 +902,23 @@ function FormApontamento({ ap, rf: ref, gravacao, onClose, onSaved, toast }) {
     catch (e) { toast ? toast(e.message, "error") : alert(e.message); }
     finally { setSaving(false); }
   }
-  // Como no Power App (cadastro): ao escolher os riscos, o Top 5 sugerido é a subcategoria do 1º risco sem o "(Top-5) ".
+  // Como no Power App (cadastro): ao escolher o risco, o Top 5 sugerido é a subcategoria dele sem o "(Top-5) ".
+  // No cadastro novo a criticidade já vem preenchida pelo grau residual do risco (dá para trocar).
   const escolherRiscos = v => setF(p => {
-    const r1 = ((ref.riscos.find(r => r.id === String(v[0])) || {}).r1 || "").replace("(Top-5) ", "");
-    return { ...p, riscos: v, top5: !edicao && v.length && v[0] !== p.riscos[0] ? (ref.top5.includes(r1) ? r1 : "") : p.top5 };
+    const r = ref.riscos.find(x => x.id === String(v[0])) || {};
+    const r1 = (r.r1 || "").replace("(Top-5) ", "");
+    const troca = !edicao && v.length && v[0] !== p.riscos[0];
+    const critSug = GRAU_CRIT[r.grau_residual];
+    const critAnt = GRAU_CRIT[(ref.riscos.find(x => x.id === String(p.riscos[0])) || {}).grau_residual];
+    return { ...p, riscos: v, top5: troca ? (ref.top5.includes(r1) ? r1 : "") : p.top5,
+      criticidade: troca && critSug && (!p.criticidade || p.criticidade === critAnt) ? critSug : p.criticidade };
   });
   const sel = (k, opts, ph) => <select className="sel-filter" style={{ width: "100%" }} value={f[k]} disabled={!gravacao} onChange={e => set(k)(e.target.value)}>
     <option value="">{ph || "Selecione"}</option>{opts.map(o => typeof o === "string" ? <option key={o} value={o}>{o}</option> : <option key={o.id} value={o.id}>{o.nome}</option>)}</select>;
   return (
-    <Modal title={edicao ? `Editar ${ap.id}` : "Novo apontamento"} sub={edicao ? `${ap.origem} · aberto em ${fmtD(ap.abertura)}` : (AMB === "beta" ? "SharePoint beta: grava só no site de teste" : "Produção")} onClose={onClose}
+    <Modal fixo title={edicao ? `Editar ${ap.id}` : "Novo apontamento"} sub={edicao ? `${ap.origem} · aberto em ${fmtD(ap.abertura)}` : (AMB === "beta" ? "SharePoint beta: grava só no site de teste" : "Produção")} onClose={onClose}
       foot={<>
-        {!gravacao ? <span style={{ fontSize: 12, color: "var(--text-muted)", marginRight: "auto" }}>Produção está em modo leitura. Troque para SharePoint beta para testar a gravação.</span>
+        {!gravacao ? <MsgLeitura />
           : erros.length > 0 && mudou ? <span style={{ fontSize: 12, color: "var(--danger)", marginRight: "auto" }}>{erros[0]}{erros.length > 1 ? ` (+${erros.length - 1})` : ""}</span>
           : <span style={{ marginRight: "auto" }} />}
         {edicao && AMB === "beta" && gravacao && <button className="btn btn-ghost" style={{ color: "var(--danger)" }} disabled={saving} onClick={excluir}>Excluir do beta</button>}
@@ -892,22 +926,47 @@ function FormApontamento({ ap, rf: ref, gravacao, onClose, onSaved, toast }) {
         <button className="btn btn-primary" disabled={!gravacao || saving || !mudou || erros.length > 0} onClick={salvar}>{saving ? "Salvando…" : edicao ? "Salvar alterações" : "Criar apontamento"}</button>
       </>}>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+        <Campo label={`Risco relacionado ${ref.origens_sem_risco.includes((ref.origens.find(o => o.id === f.origem) || {}).nome) ? "(opcional para esta origem)" : "*"}`} span
+          dica={f.riscos.length > 1 ? "Este apontamento antigo tem mais de um risco. Para trocar, deixe um só (relação 1 para 1)." : "Um risco por apontamento. A criticidade é sugerida pelo grau residual dele."}>
+          <RiscoPicker riscos={ref.riscos} value={f.riscos} onChange={escolherRiscos} disabled={!gravacao} umSo /></Campo>
+        <Campo label="Criticidade *" dica={sugerida ? <>Sugerida pelo risco ({grave}): <a href="#" onClick={e => { e.preventDefault(); gravacao && set("criticidade")(sugerida); }}>{sugerida}</a></> : null}>
+          {sel("criticidade", ref.criticidades)}</Campo>
+        <Campo label="Origem *">{sel("origem", ref.origens)}</Campo>
+        {mudouCrit && <Campo label="Motivo da mudança de criticidade *" span dica="Fica no histórico do apontamento, com quem alterou e quando.">
+          <textarea className="field-textarea" disabled={!gravacao} value={f.motivo} onChange={e => set("motivo")(e.target.value)} style={{ width: "100%", minHeight: 48 }} /></Campo>}
         <Campo label="Título *" span><textarea className="field-textarea" disabled={!gravacao} value={f.titulo} onChange={e => set("titulo")(e.target.value)} style={{ width: "100%", minHeight: 48 }} /></Campo>
         <Campo label="Descrição *" span><textarea className="field-textarea" disabled={!gravacao} value={f.descricao} onChange={e => set("descricao")(e.target.value)} style={{ width: "100%", minHeight: 90 }} /></Campo>
-        <Campo label="Origem *">{sel("origem", ref.origens)}</Campo>
-        <Campo label="Criticidade *" dica={sugerida ? <>Sugerida pelo risco mais grave ({grave}): <a href="#" onClick={e => { e.preventDefault(); gravacao && set("criticidade")(sugerida); }}>{sugerida}</a></> : null}>
-          {sel("criticidade", ref.criticidades)}</Campo>
         <Campo label="Diretoria *">{sel("diretoria", ref.diretorias)}</Campo>
         <Campo label="Área *">{sel("area", ref.areas)}</Campo>
         <Campo label="Data de abertura *" dica={edicao ? "Abertura e prazo não se editam." : `Prazo de implementação = abertura + 30 dias: ${fmtD(prazo)}. Ciclo ${(f.data_abertura || "").slice(0, 4)}.`}>
           <input type="date" className="filter-input" disabled={edicao || !gravacao} value={f.data_abertura || ""} onChange={e => set("data_abertura")(e.target.value)} /></Campo>
         <Campo label="Top 5 risk">{sel("top5", ref.top5, "—")}</Campo>
-        <Campo label={`Riscos relacionados ${ref.origens_sem_risco.includes((ref.origens.find(o => o.id === f.origem) || {}).nome) ? "(opcional para esta origem)" : "*"}`} span>
-          <RiscoPicker riscos={ref.riscos} value={f.riscos} onChange={escolherRiscos} disabled={!gravacao} /></Campo>
       </div>
       {mudou && erros.length > 0 && <div className="alert alert-warn" style={{ marginTop: 12, fontSize: 12.5 }}>{erros.map(e => <div key={e}>• {e}</div>)}</div>}
     </Modal>
   );
+}
+
+// Histórico de alterações feitas pela ferramenta (quem, quando, de → para e o motivo).
+const ROT_AP = { Titulo_Apontamento: "Título", Descricao_Apontamento: "Descrição", Criticidade: "Criticidade", OrigemLookupId: "Origem",
+  Diretoria_responsavel_pelo_apontLookupId: "Diretoria", Area_apontamentoLookupId: "Área", TOP_5_RISK: "Top 5", RISCOS_RELACIONADOSLookupId: "Riscos",
+  Data_Fechamento: "Fechamento", Status_excecoes: "Status" };
+function HistoricoAp({ id, chave }) {
+  const [h, setH] = useState(null);
+  useEffect(() => { let vivo = true; setH(null);
+    grcGet(`apontamentos/${id}/historico`).then(d => vivo && setH(d.historico || [])).catch(e => vivo && setH({ erro: e.message }));
+    return () => { vivo = false; }; }, [id, chave]);
+  const curto = v => { const t = Array.isArray(v) ? v.join(", ") : String(v ?? "—"); return t.length > 80 ? t.slice(0, 80) + "…" : t; };
+  return <>
+    <div style={{ margin: "14px 0 6px", fontWeight: 600 }}>Histórico de alterações pela ferramenta</div>
+    {h === null ? <div style={{ fontSize: 12, color: "var(--text-muted)" }}>Carregando…</div>
+      : h.erro ? <div style={{ fontSize: 12, color: "var(--text-muted)" }}>{h.erro}</div>
+      : !h.length ? <div style={{ fontSize: 12, color: "var(--text-muted)" }}>Nenhuma alteração registrada.</div>
+      : <table className="grc-t"><thead><tr><th>Quando</th><th>Quem</th><th>O que mudou</th><th>Motivo</th></tr></thead>
+        <tbody>{h.map((x, i) => <tr key={i}><td className="cell-mono" style={{ whiteSpace: "nowrap" }}>{fmtD(x.ts)} {x.ts.slice(11, 16)}</td><td style={{ fontSize: 11.5 }}>{x.por}</td>
+          <td style={{ fontSize: 12 }}>{Object.keys(x.depois).map(k => <div key={k}><strong>{ROT_AP[k] || k}</strong>: {curto(x.antes[k])} → {curto(x.depois[k])}</div>)}</td>
+          <td style={{ fontSize: 12 }}>{x.motivo || "—"}</td></tr>)}</tbody></table>}
+  </>;
 }
 
 function ApontamentosPlanos({ toast }) {
@@ -918,6 +977,9 @@ function ApontamentosPlanos({ toast }) {
   const [f, setF] = useState({ q: "", origem: "", crit: "", area: "", fech: "Em aberto" });
   const [det, setDet] = useState(() => (lerParam("apontamentos") || {}).item_id || null);
   const [form, setForm] = useState(null);   // null | "novo" | apontamento
+  // Busca rápida / atalho de outra aba com a aba já aberta: abre o item pedido.
+  useEffect(() => { const f = () => { const p = lerParam("apontamentos"); if (p && p.item_id) { setForm(null); setDet(String(p.item_id)); } };
+    window.addEventListener("grc-param", f); return () => window.removeEventListener("grc-param", f); }, []);
   const A = st.data?.apontamentos || [];
   const ref = rs.data;
   const set = k => v => setF(p => ({ ...p, [k]: v }));
@@ -927,7 +989,7 @@ function ApontamentosPlanos({ toast }) {
     (!f.q || norm(`${a.id} ${a.titulo} ${(a.riscos || []).join(" ")}`).includes(norm(f.q))));
   const sitPlano = p => p.status === "Cancelado" ? "Cancelado" : p.fechamento ? fmtD(p.fechamento) : "Em aberto";
   const riscosDe = a => (a.risco_ids || []).map(id => (ref?.riscos || []).find(r => r.id === id)).filter(Boolean);
-  const atual = det && (A.find(a => a.item_id === det) || null);
+  const atual = det && (A.find(a => String(a.item_id) === String(det)) || null);
   return (
     <>
       <StatusBar st={st} onReload={() => { reload(); reloadRef(); }} toast={toast} />
@@ -966,7 +1028,8 @@ function ApontamentosPlanos({ toast }) {
       {atual && !form && <Modal title={`${atual.id} · ${atual.titulo}`} sub={`${atual.origem} · ${atual.criticidade} · ${atual.area} · ${atual.diretoria}`} onClose={() => setDet(null)}
         foot={<><span style={{ marginRight: "auto", fontSize: 12, color: "var(--text-muted)" }}>Para criar, cancelar ou concluir planos, use "Dar baixa".</span>
           <button className="btn btn-ghost" onClick={() => setDet(null)}>Fechar</button>
-          <button className="btn btn-ghost" disabled={!gravacao || !ref} onClick={() => setForm(atual)}>Editar</button>
+          {atual.fechamento ? <span className="badge" title="Apontamento encerrado não pode ser editado">Encerrado · somente leitura</span>
+            : <button className="btn btn-ghost" disabled={!gravacao || !ref} onClick={() => setForm(atual)}>Editar</button>}
           {!atual.fechamento && <button className="btn btn-primary" onClick={() => irPara("encerramento", { item_id: atual.item_id })}>Dar baixa</button>}</>}>
         <KV items={[["Abertura", fmtD(atual.abertura)], ["Prazo", fmtD(atual.prazo)], ["Ciclo", atual.ciclo], ["Fechamento", atual.fechamento ? fmtD(atual.fechamento) : "Em aberto"],
           ["Top 5 risk", atual.top5], ["Responsável", atual.responsavel], ["Status (PBI)", <StBadge s={atual.status} />], ["RAS", atual.ras]]} />
@@ -982,9 +1045,10 @@ function ApontamentosPlanos({ toast }) {
           <tbody>{atual.planos.map(p => <tr key={p.id}><td className="cell-mono">{p.id}</td><td className="w"><div className="clip" title={p.descricao}>{p.descricao}</div></td>
             <td>{p.area}</td><td className="cell-mono">{fmtD(p.novo_prazo || p.prazo)}</td><td>{sitPlano(p)}</td><td className="cell-mono">{p.repactuacoes}</td></tr>)}
             {!atual.planos.length && <tr><td colSpan={6} style={{ color: "var(--text-muted)" }}>Sem plano de ação</td></tr>}</tbody></table>
+        <HistoricoAp id={atual.item_id} chave={atual.etag} />
       </Modal>}
       {form && ref && <FormApontamento ap={form === "novo" ? null : form} rf={ref} gravacao={gravacao} toast={toast}
-        onClose={() => setForm(null)} onSaved={r => { setForm(null); setDet(r.excluido ? null : r.item_id); reload(); }} />}
+        onClose={() => setForm(null)} onSaved={r => { setForm(null); setDet(r.excluido ? null : r.item_id); reload("salvo"); }} />}
     </>
   );
 }
@@ -994,7 +1058,7 @@ const wrap = C => props => <GrcBoundary><C {...props} /></GrcBoundary>;
 const irPara = (aba, p) => window.GrcIr && window.GrcIr(aba, p);
 const lerParam = aba => { const p = window.GrcParam; if (p && p.aba === aba) { window.GrcParam = null; return p; } return null; };
 // Peças compartilhadas com as abas de frontend/grc_cadastros.jsx (Riscos, Controles, Processos, Planos propostos).
-window.GrcKit = { useGrc, useAmb, getAmb: () => AMB, grcGet, grcPost, StatusBar, Sel, Kpi, Modal, KV, Campo, BarList, Colunas, Chips,
+window.GrcKit = { MsgLeitura, useGrc, useAmb, getAmb: () => AMB, grcGet, grcPost, StatusBar, Sel, Kpi, Modal, KV, Campo, BarList, Colunas, Chips,
   cross, contar, fmtD, uniq, norm, wrap, irPara, lerParam, GRAU_COR, MATRIZ, PESO, hojeISO, Empilhada, empilhar, Legenda, CRIT_ORDEM, CRIT_COR, StBadge, ST_COR };
 window.GrcPages = {
   painel: { label: "Painel de Apontamentos", titulo: "Painel de Apontamentos", icon: "pie", grupo: "Acompanhar", ordem: 1, C: wrap(PainelApontamentos) },
