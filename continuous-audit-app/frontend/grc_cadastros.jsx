@@ -40,7 +40,7 @@ function Pick({ opts, value, onChange, disabled, ph }) {
       </div>
       {!disabled && <div style={{ position: "relative" }}>
         <input className="filter-input" style={{ width: "100%" }} placeholder={ph || "Buscar"} value={q} onChange={e => setQ(e.target.value)} />
-        {achados.length > 0 && <div style={{ position: "absolute", zIndex: 5, left: 0, right: 0, background: "var(--surface)", border: "1px solid var(--border)",
+        {achados.length > 0 && <div style={{ position: "absolute", zIndex: 5, left: 0, right: 0, background: "var(--surface-solid)", border: "1px solid var(--border)",
           borderRadius: 8, boxShadow: "0 8px 24px rgba(0,0,0,.12)", maxHeight: 260, overflow: "auto" }}>
           {achados.map(o => <div key={o.id} className="grc-br" style={{ gridTemplateColumns: "90px 1fr 110px" }} onClick={() => { onChange([...value, o.id]); setQ(""); }}>
             <span className="cell-mono">{o.label}</span><span className="l" title={o.sub}>{o.sub}</span>

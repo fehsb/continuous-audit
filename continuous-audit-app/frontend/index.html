@@ -433,7 +433,7 @@ async function req(method, path, body, _attempt = 0) {
   } finally { clearTimeout(t); }
 }
 // Gravações das telas de testes mostram o mesmo cartão de progresso do GRC (grc.jsx → AgProgresso).
-const gravando = (titulo, chave, fn, partes) => window.AgProgresso ? window.AgProgresso({ titulo, chave, partes: partes || [] }, fn) : fn();
+const gravando = (titulo, chave, fn, partes, feito) => window.AgProgresso ? window.AgProgresso({ titulo, chave, partes: partes || [], feito: feito || "Pronto" }, fn) : fn();
 const api = {
   getUser:       ()          => req("GET",  "/user"),
   getStats:      ()          => req("GET",  "/stats"),
@@ -443,17 +443,17 @@ const api = {
   getDashboard:  (p)         => req("GET",  "/dashboard?" + new URLSearchParams(p).toString()),
   getHistory:    (id)        => req("GET",  `/tests/${id}/history`),
   getExecutions: (id,offset) => req("GET",  `/tests/${id}/executions?offset=${offset||0}`),
-  cloneTest:     (id)        => gravando("Duplicando o teste", `clone ${id}`, () => req("POST", `/tests/${id}/clone`)),
+  cloneTest:     (id)        => gravando("Duplicando o teste", `clone ${id}`, () => req("POST", `/tests/${id}/clone`), [], "Teste duplicado"),
   getTest:       (id)        => req("GET",  `/tests/${id}`),
   getOrchHealth: ()          => req("GET",  "/orchestrator-health"),
   getIncidents:  (id, p)     => req("GET",  `/tests/${id}/incidents?` + new URLSearchParams(Object.fromEntries(Object.entries(p||{}).filter(([,v])=>v))).toString()),
   createTest:    (d,s)       => gravando(s ? "Criando o teste e enviando para aprovação" : "Criando o teste (rascunho)", `novo ${d?.test_name || ""}`, () => req("POST", `/tests?submit=${!!s}`, d), [d?.test_name].filter(Boolean)),
   editTest:      (id,d,s)    => gravando(s ? "Salvando o teste e enviando para aprovação" : "Salvando o teste", `editar ${id}`, () => req("PUT",  `/tests/${id}?submit=${!!s}`, d), [d?.test_name].filter(Boolean)),
   runPreview:    (d)         => req("POST", "/run-preview", d),
-  approve:       (id)        => gravando("Aprovando o teste", `aprovar ${id}`, () => req("POST", `/tests/${id}/approve`)),
+  approve:       (id)        => gravando("Aprovando o teste", `aprovar ${id}`, () => req("POST", `/tests/${id}/approve`), [], "Teste aprovado"),
   reject:        (id,r)      => gravando("Recusando o teste", `recusar ${id}`, () => req("POST", `/tests/${id}/reject`, {reason:r})),
-  pause:         (id)        => gravando("Pausando o teste", `pausar ${id}`, () => req("POST", `/tests/${id}/pause`)),
-  activate:      (id)        => gravando("Ativando o teste", `ativar ${id}`, () => req("POST", `/tests/${id}/activate`)),
+  pause:         (id)        => gravando("Pausando o teste", `pausar ${id}`, () => req("POST", `/tests/${id}/pause`), [], "Teste pausado"),
+  activate:      (id)        => gravando("Ativando o teste", `ativar ${id}`, () => req("POST", `/tests/${id}/activate`), [], "Teste ativado"),
   requestDelete:     (id, reason)   => gravando("Pedindo a exclusão do teste", `excluir ${id}`, () => req("POST",   `/tests/${id}/request-delete`, {reason})),
   listSuppressions:  (id)           => req("GET",    `/tests/${id}/suppressions`),
   createSuppression: (id, body)     => gravando("Vinculando o apontamento ao teste", `vinc ${id}`, () => req("POST",   `/tests/${id}/suppressions`, body), [body?.linked_entry_id].filter(Boolean)),

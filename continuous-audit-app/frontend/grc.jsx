@@ -56,23 +56,24 @@ function descreverOp(metodo, path, body) {
   const anexos = (b.anexos || []).length + ((b.controle_novo || {}).anexos || []).length;
   const novo = seg.length === 1;
   const A = { riscos: "risco", controles: "controle", processos: "processo", apontamentos: "apontamento" }[seg[0]];
-  let titulo = "Gravando", partes = [], tipo = novo ? "criar" : "editar";
-  if (metodo === "DELETE") { titulo = `Excluindo ${A || "item"}`; tipo = "excluir"; }
-  else if (seg[2] === "reavaliar") { titulo = "Registrando a reavaliação"; partes = ["assessment novo"]; tipo = "reavaliar"; }
-  else if (seg[2] === "alinhar") { titulo = "Alinhando a área dos vinculados"; }
-  else if (seg[2] === "decisao") { titulo = seg[0] === "extensoes" ? "Gravando a decisão do pedido de prazo" : "Gravando a decisão do plano proposto"; tipo = "decidir"; }
-  else if (seg[0] === "encerramento") { titulo = "Registrando a baixa"; tipo = "baixa";
+  const Cap = x => x ? x[0].toUpperCase() + x.slice(1) : "Item";
+  let titulo = "Gravando", feito = "Gravado", partes = [], tipo = novo ? "criar" : "editar";
+  if (metodo === "DELETE") { titulo = `Excluindo ${A || "item"}`; feito = `${Cap(A)} excluído`; tipo = "excluir"; }
+  else if (seg[2] === "reavaliar") { titulo = "Registrando a reavaliação"; feito = "Reavaliação registrada"; partes = ["assessment novo"]; tipo = "reavaliar"; }
+  else if (seg[2] === "alinhar") { titulo = "Alinhando a área dos vinculados"; feito = "Área alinhada"; }
+  else if (seg[2] === "decisao") { titulo = seg[0] === "extensoes" ? "Gravando a decisão do pedido de prazo" : "Gravando a decisão do plano proposto"; feito = "Decisão gravada"; tipo = "decidir"; }
+  else if (seg[0] === "encerramento") { titulo = "Registrando a baixa"; feito = "Baixa registrada"; tipo = "baixa";
     const nm = Object.keys(b.mudancas || {}).length, nn = (b.novos || []).length, ne = (b.evidencias || []).length;
     if (nm) partes.push(nItens(nm, "plano alterado", "planos alterados")); if (nn) partes.push(nItens(nn, "plano novo", "planos novos")); if (ne) partes.push(nItens(ne, "evidência", "evidências")); }
-  else if (seg[0] === "estrutura") { titulo = seg[1] === "mudancas" ? "Desfazendo a mudança na estrutura" : "Aplicando a mudança na estrutura"; }
-  else if (A) { titulo = `${novo ? "Criando" : "Salvando"} ${A}`;
+  else if (seg[0] === "estrutura") { const des = seg[1] === "mudancas"; titulo = des ? "Desfazendo a mudança na estrutura" : "Aplicando a mudança na estrutura"; feito = des ? "Mudança desfeita" : "Mudança aplicada"; }
+  else if (A) { titulo = `${novo ? "Criando" : "Salvando"} ${A}`; feito = `${Cap(A)} ${novo ? "criado" : "salvo"}`;
     if (seg[0] === "riscos" && novo && b.mitigacao === "novo") partes.push("controle novo");
     if (seg[0] === "riscos" && novo && b.mitigacao === "existente") partes.push(nItens((b.controles || []).length, "controle ligado", "controles ligados"));
     if (b.alinhar) { const t = ["controles", "apontamentos", "planos"].reduce((s, k) => s + (b.alinhar[k] || []).length, 0); partes.push(nItens(t, "vinculado alinhado", "vinculados alinhados")); }
     if (seg[0] === "apontamentos" && b.motivo) partes.push("com justificativa"); }
   if (anexos) partes.push(nItens(anexos, "anexo", "anexos"));
   const chave = metodo + " " + p + (novo && metodo === "POST" ? " " + JSON.stringify(b).length + ":" + (b.titulo || b.descricao || "").slice(0, 40) : "");
-  return { titulo, partes, tipo, chave, alvo: seg.slice(0, 2).join("/") };
+  return { titulo, feito, partes, tipo, chave, alvo: seg.slice(0, 2).join("/") };
 }
 async function comProgresso(metodo, path, body, enviar, desc) {
   const d = desc ? { partes: [], tipo: "editar", alvo: null, ...desc } : descreverOp(metodo, path, body);
@@ -111,14 +112,14 @@ function CartaoOp({ op }) {
   const fechar = () => { OPS.lista = OPS.lista.filter(o => o !== op); opsMudou(); };
   const pulsa = op.pulso && Date.now() - op.pulso < 600;
   const sub = op.fase === "enviando" ? (seg < 6 ? "Enviando ao SharePoint…" : seg < 20 ? "Gravando no SharePoint… pode seguir usando a tela." : "Ainda gravando: o SharePoint está lento, não precisa repetir.")
-    : op.fase === "ok" ? `${op.resultado ? op.resultado + " · " : ""}gravado${op.amb === "beta" ? " no beta" : ""}. A lista atualiza em seguida.${op.aviso ? " " + op.aviso : ""}`
+    : op.fase === "ok" ? `${op.resultado ? op.resultado + " · " : ""}${op.tipo === "excluir" ? "excluído" : "gravado"}${op.amb === "beta" ? " no beta" : ""}. A lista atualiza em seguida.${op.aviso ? " " + op.aviso : ""}`
     : op.erro;
   return (
     <div className={`ag-op ${op.fase}${op.sai ? " sai" : ""}${pulsa ? " pulsa" : ""}`} role="status" aria-live="polite">
       <div className="ag-op-top">
         <span className="ag-op-ic" aria-hidden="true">{op.fase === "enviando" ? null : IC_OP[op.fase]}</span>
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div className="ag-op-tt">{op.fase === "erro" ? "Não gravou: " + op.titulo.toLowerCase() : op.fase === "ok" ? op.titulo.replace(/^(Criando|Salvando|Excluindo|Registrando|Gravando|Aplicando|Desfazendo|Alinhando)/, m => ({ Criando: "Criado:", Salvando: "Salvo:", Excluindo: "Excluído:", Registrando: "Registrado:", Gravando: "Gravado:", Aplicando: "Aplicado:", Desfazendo: "Desfeito:", Alinhando: "Alinhado:" }[m])) : op.titulo}</div>
+          <div className="ag-op-tt">{op.fase === "erro" ? "Não gravou: " + op.titulo.toLowerCase() : op.fase === "ok" ? (op.feito || "Gravado") : op.titulo}</div>
           <div className="ag-op-sub" style={op.fase === "erro" ? { color: "var(--danger)" } : null}>{sub}</div>
           {op.partes.length > 0 && <div className="ag-op-partes">{op.partes.map(x => <span key={x}>{x}</span>)}</div>}
           {op.fase === "erro" && <div className="ag-op-acoes"><span style={{ fontSize: 11.5, color: "var(--text-muted)", marginRight: "auto", alignSelf: "center" }}>O que foi digitado continua no formulário.</span>
@@ -142,7 +143,8 @@ async function grcGet(path) {
   if (!r.ok) throw new Error(j.detail || ("HTTP " + r.status));
   return j;
 }
-async function grcDelete(path) { return comProgresso("DELETE", path, null, () => grcDelete0(path)); }
+// rotulo: código do item (ex.: GRCAP-1966), mostrado no cartão no lugar do número interno.
+async function grcDelete(path, rotulo) { return comProgresso("DELETE", path, null, () => grcDelete0(path).then(r => ({ ...r, id: rotulo || r.id }))); }
 async function grcDelete0(path) {
   const r = await fetch("/api/grc/" + comAmb(path), { method: "DELETE", credentials: "same-origin" });
   const t = await r.text();
@@ -949,7 +951,7 @@ function RiscoPicker({ riscos, value, onChange, disabled, umSo }) {
       </div>
       {!disabled && <div style={{ position: "relative" }}>
         <input className="filter-input" style={{ width: "100%" }} placeholder={umSo && value.length ? "Buscar outro risco para trocar" : "Buscar risco por código, título ou categoria"} value={q} onChange={e => setQ(e.target.value)} />
-        {opts.length > 0 && <div style={{ position: "absolute", zIndex: 5, left: 0, right: 0, background: "var(--surface)", border: "1px solid var(--border)",
+        {opts.length > 0 && <div style={{ position: "absolute", zIndex: 5, left: 0, right: 0, background: "var(--surface-solid)", border: "1px solid var(--border)",
           borderRadius: 8, boxShadow: "0 8px 24px rgba(0,0,0,.12)", maxHeight: 260, overflow: "auto" }}>
           {opts.map(r => <div key={r.id} className="grc-br" style={{ gridTemplateColumns: "70px 1fr 60px" }} onClick={() => { onChange(umSo ? [r.id] : [...value, r.id]); setQ(""); }}>
             <span className="cell-mono">{r.codigo}</span><span className="l" title={r.titulo}>{r.titulo}</span>
@@ -996,7 +998,7 @@ function FormApontamento({ ap, rf: ref, gravacao, onClose, onSaved, toast }) {
   async function excluir() {
     if (!confirm(`Excluir ${ap.id} do SharePoint beta? Isso não pode ser desfeito.`)) return;
     setSaving(true);
-    try { await grcDelete(`apontamentos/${ap.item_id}`); onSaved({ id: ap.id, excluido: true }); }
+    try { await grcDelete(`apontamentos/${ap.item_id}`, ap.id); onSaved({ id: ap.id, excluido: true }); }
     catch (e) { setErroSrv(e.message); }
     finally { setSaving(false); }
   }
