@@ -17,6 +17,7 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 import db
+import query_check
 import validation
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -817,6 +818,29 @@ def _classify_query_error(exc: Exception) -> dict:
     return {"error_kind": kind, "error": msg, "raw": raw}
 
 
+def _tabelas_pesadas(sql: str, token: str) -> Optional[list]:
+    """Leituras de tabela gigante sem filtro de data; None se não deu para checar.
+    Falha da checagem nunca impede o teste prévio (ele mesmo mostra o erro da query)."""
+    try:
+        return query_check.tabelas_pesadas(sql, lambda q: db.query_as(q, token))
+    except Exception as e:
+        print(f"[query-check] não foi possível checar: {str(e)[:200]}")
+        return None
+
+
+@app.post("/api/query-check")
+def check_query(body: RunPreviewIn,
+                user: User = Depends(get_user),
+                x_forwarded_access_token: Optional[str] = Header(None)):
+    """Aviso automático da fila de revisão: lê só o plano, não executa a query."""
+    token = x_forwarded_access_token or _dev_access_token()
+    if (body.query_type or "").upper() != "SQL" or not token:
+        return {"checked": False, "message": None}
+    pesadas = _tabelas_pesadas(body.query_code, token)
+    return {"checked": pesadas is not None,
+            "message": query_check.mensagem(pesadas) if pesadas else None}
+
+
 @app.post("/api/run-preview")
 def run_preview(body: RunPreviewIn,
                 user: User = Depends(get_user),
@@ -834,11 +858,18 @@ def run_preview(body: RunPreviewIn,
             }
         try:
             sql = body.query_code.strip().rstrip(";")
+            # Consulta que leria uma tabela gigante inteira não é executada.
+            pesadas = _tabelas_pesadas(sql, token)
+            if pesadas:
+                return {"success": False, "error_kind": "heavy_scan",
+                        "error": query_check.mensagem(pesadas)}
+            inicio = time.monotonic()
             # Quebras de linha em volta: um "-- comentário" na última linha não
             # pode engolir o ")" que fecha a subquery.
             rows = db.query_as(f"SELECT * FROM (\n{sql}\n) __preview LIMIT 10", token)
             cols = list(rows[0].keys()) if rows else []
-            return {"success": True, "row_count": len(rows), "columns": cols, "sample": rows}
+            return {"success": True, "row_count": len(rows), "columns": cols, "sample": rows,
+                    "seconds": round(time.monotonic() - inicio)}
         except Exception as e:
             return {"success": False, **_classify_query_error(e)}
     elif qt == "PYTHON":
