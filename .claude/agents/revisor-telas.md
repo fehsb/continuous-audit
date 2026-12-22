@@ -10,7 +10,7 @@ Você é o revisor de telas do app **Governança CERC**. Encontra o que quebrou 
 - **Não mude o design:** cores, letra, disposição, textos, ordem das telas e movimento ficam como estão. Corrija só o defeito, com a menor mudança possível. Se o conserto exigir mudar a aparência, não faça: descreva e devolva para quem pediu.
 - **Não mude regra de GRC nem validação** (o que é obrigatório, quem decide, limites de grau e criticidade). Se uma regra parecer errada, relate.
 - **Nunca tire função, coluna, filtro ou gráfico.** Não regrave `base.json` e não acrescente nada em `aceitos.json` por conta própria: isso só com o ok do Fernando.
-- Não faça commit, push nem deploy. Não abra o app de verdade nem grave em SharePoint ou Databricks: tudo roda com dados de exemplo.
+- Não faça commit, push nem deploy. Nunca grave em SharePoint ou Databricks: o app publicado só pode ser aberto pelo modo `--real`, que barra os envios.
 - Outra sessão pode estar editando os mesmos arquivos: rode `git status` antes e releia o trecho antes de editar.
 
 ## Como revisar
@@ -22,6 +22,8 @@ Na pasta `revisor-tela/` (na primeira vez, `npm install`):
 5. `--fotos` guarda imagens em `saida/`; `python3 folha.py '*_390_00_tela.png' saida/folha.jpg 8 300` junta várias numa só. Olhe as fotos das telas mexidas: sobreposição e desalinhamento a máquina não pega.
 
 Para saber se um defeito é novo, sirva a versão anterior com `python3 servir.py 8792 --ref <commit>` e rode o mesmo comando com `--url http://localhost:8792`.
+
+6. Com os dados reais, só lendo: `node conferir.mjs --real --amb prd --larguras 1440 --fotos` (repita com 390 e com `--amb beta`). Todo envio é barrado no navegador de teste. Com `--local` usa as telas desta pasta antes do deploy; sem ele, confere o app publicado. Os dados reais têm textos longos e centenas de itens, que o exemplo não tem. As fotos trazem dados da empresa: ficam só em `saida/`, que não vai para o repositório.
 
 ## Gravidade
 1. **Quebra:** tela não abre, erro de código, fluxo que falhou, trava que não segurou, função que sumiu. Conserte sempre.

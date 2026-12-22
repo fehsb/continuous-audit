@@ -1,16 +1,20 @@
 // Percorre as telas reais do app (com dados de exemplo), clica no que não grava e acusa o que quebrou.
 //   node conferir.mjs                 confere e compara com base.json (funções que sumiram)
 //   node conferir.mjs --gravar-base   guarda o que existe hoje como referência (só com aprovação do dono do app)
+//   node conferir.mjs --real --amb prd  percorre o app publicado com os dados reais, SÓ LENDO: todo envio é barrado
+//                                     aqui no navegador. Com --local (e servir.py 8791 no ar) usa as telas desta pasta, antes do deploy.
+//                                     Usa o login do Databricks CLI (perfil sandbox) e não compara com base.json.
 //   opções: --url http://localhost:8791  --telas Riscos,Matriz  --fotos  --larguras 1440,390  --temas light,dark
 import { chromium } from "playwright-core";
 import fs from "node:fs";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i < 0 ? d : (process.argv[i + 1] || "").startsWith("--") || !process.argv[i + 1] ? true : process.argv[i + 1]; };
-const URL_ = arg("url", "http://localhost:8791"), FOTOS = !!arg("fotos", false), GRAVAR = !!arg("gravar-base", false);
+const REAL = !!arg("real", false), AMB = String(arg("amb", "prd")), LOCAL = !!arg("local", false);
+const URL_ = String(arg("url", REAL ? "https://continuous-audit-4061355422303323.gcp.databricksapps.com" : "http://localhost:8791")), FOTOS = !!arg("fotos", false), GRAVAR = !!arg("gravar-base", false);
 const LARG = String(arg("larguras", GRAVAR ? "1440" : "1440,1180,390")).split(",").map(Number), TEMAS = String(arg("temas", "light")).split(",");
 const SAIDA = path.join(AQUI, "saida"), BASE = path.join(AQUI, "base.json");
 fs.mkdirSync(SAIDA, { recursive: true });
@@ -69,7 +73,10 @@ const COLHER = (mob) => {
   return { inv: [...inv], prob };
 };
 
+const TOKEN = REAL ? JSON.parse(execFileSync(fs.existsSync(process.env.HOME + "/.local/bin/databricks") ? process.env.HOME + "/.local/bin/databricks" : "databricks", ["-p", "sandbox", "auth", "token"], { encoding: "utf8" })).access_token : "";
+const barrados = [], tempos = {};
 async function subir() {
+  if (REAL) return null;
   try { await fetch(URL_); return null; } catch { /* sobe abaixo */ }
   const p = spawn("python3", [path.join(AQUI, "servir.py"), new URL(URL_).port], { stdio: "ignore" });
   for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 250)); try { await fetch(URL_); return p; } catch { /* espera */ } }
@@ -95,19 +102,30 @@ for (const tema of TEMAS) for (const w of LARG) {
   const mob = w < 761;
   await Promise.all(Array.from({ length: 5 }, async (_, k) => {
     for (const tela of TELAS.filter((_, i) => i % 5 === k)) {
-      const ctx = await nav.newContext({ viewport: { width: w, height: mob ? 844 : 900 }, reducedMotion: "reduce", hasTouch: mob, isMobile: mob });
+      const ctx = await nav.newContext({ viewport: { width: w, height: mob ? 844 : 900 }, reducedMotion: "reduce", hasTouch: mob, isMobile: mob, serviceWorkers: "block" });
       await ctx.addInitScript(t => { localStorage.setItem("ca.theme", JSON.stringify(t)); window.confirm = () => true; }, tema);
-      await ctx.route(u => !/localhost|127\.0\.0\.1/.test(u.hostname), daRede);
+      if (REAL) {
+        await ctx.addInitScript(a => localStorage.setItem("grc_amb", a), AMB);
+        // O login vai só para o app, nunca para as bibliotecas da internet; e nada que grave sai daqui.
+        await ctx.route(u => u.origin === new URL(URL_).origin, rota => { const q = rota.request();
+          if (q.method() !== "GET" && !/\/api\/query-check$/.test(q.url())) { barrados.push(q.method() + " " + new URL(q.url()).pathname); return rota.fulfill({ status: 423, contentType: "application/json", body: '{"detail":"barrado pela conferência"}' }); }
+          // --local: telas desta pasta (ainda não publicadas) com os dados do app publicado
+          if (LOCAL && !new URL(q.url()).pathname.startsWith("/api/")) return rota.fetch({ url: q.url().replace(new URL(URL_).origin, "http://localhost:8791") }).then(async x => { const b = await x.body(); return rota.fulfill({ response: x, body: /html/.test(x.headers()["content-type"]) ? b.toString().replace(/<script src="\/_exemplo[^>]*><\/script>/g, "") : b }); }, () => rota.abort());
+          return rota.continue({ headers: { ...q.headers(), authorization: "Bearer " + TOKEN } }); });
+      }
+      await ctx.route(u => u.origin !== new URL(URL_).origin && !/localhost|127\.0\.0\.1/.test(u.hostname), daRede);
       const pg = await ctx.newPage(), onde = `${tela} · ${w}px${tema === "dark" ? " · escuro" : ""}`;
       const inv = new Set(), vistos = new Set(); let passo = "abrir";
       const anota = (tipo, det) => { const ch = tipo + "|" + det; if (!vistos.has(ch)) { vistos.add(ch); erros.push({ onde, passo, tipo, det }); } };
       pg.on("pageerror", e => anota("ERRO DE CÓDIGO", e.message.slice(0, 200)));
+      if (REAL) pg.on("response", x => x.status() >= 400 && x.status() !== 423 && x.url().startsWith(URL_) && anota("RESPOSTA COM ERRO", x.status() + " " + new URL(x.url()).pathname));
       pg.on("console", m => m.type() === "error" && !/Failed to load|manifest|ERR_/.test(m.text()) && anota("erro no console", m.text().slice(0, 200)));
       let nf = 0;
       const colhe = async nome => {
         passo = nome; await pg.waitForTimeout(350);
+        if (REAL) await pg.waitForFunction(() => ![...document.querySelectorAll(".spinner,.ag-skel,.loading")].some(e => e.getBoundingClientRect().height > 1), null, { timeout: 60000 }).then(() => pg.waitForTimeout(500), () => anota("CARREGANDO SEM FIM", nome));
         const r = await pg.evaluate(COLHER, mob); r.inv.forEach(x => inv.add(x)); r.prob.forEach(p => anota(p[0], p[1]));
-        if (FOTOS) await pg.screenshot({ path: path.join(SAIDA, `${tela.replace(/\W+/g, "-")}_${w}${tema === "dark" ? "_escuro" : ""}_${String(nf++).padStart(2, "0")}_${nome.replace(/[^\wÀ-ú]+/g, "-").slice(0, 30)}.png`) });
+        if (FOTOS) await pg.screenshot({ path: path.join(SAIDA, `${REAL ? "real_" + AMB + "_" : ""}${tela.replace(/\W+/g, "-")}_${w}${tema === "dark" ? "_escuro" : ""}_${String(nf++).padStart(2, "0")}_${nome.replace(/[^\wÀ-ú]+/g, "-").slice(0, 30)}.png`) });
       };
       const aberta = () => pg.evaluate(s => [...document.querySelectorAll(s)].filter(e => e.getBoundingClientRect().height > 1 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).length, JANELA);
       const fecha = async () => { for (let i = 0; i < 4 && await aberta(); i++) { await pg.keyboard.press("Escape"); await pg.waitForTimeout(260); if (await aberta()) { const x = pg.locator(`:is(${JANELA}) :is(button[aria-label*="echar"],.sh-x,.modal-close,.modal-head button)`).last(); if (await x.isVisible().catch(() => 0)) await x.click({ timeout: 800 }).catch(() => 0); await pg.waitForTimeout(200); } }
@@ -116,7 +134,9 @@ for (const tema of TEMAS) for (const w of LARG) {
         await pg.goto(URL_ + "/"); await pg.waitForSelector(mob ? ".mnav-b" : ".nav-item", { timeout: 20000 });
         if (mob) { await pg.locator(".mnav-b", { hasText: "Mais" }).click(); await pg.locator(".msheet-it").filter({ hasText: new RegExp("^\\s*\\d*\\s*" + tela.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$") }).first().click(); }
         else await pg.locator(`.nav-item[aria-label^="${tela}"]`).first().click();
-        await pg.waitForTimeout(1300);
+        if (REAL) { const t0 = Date.now(); await pg.waitForLoadState("networkidle", { timeout: 40000 }).catch(() => 0);
+          await pg.waitForFunction(() => !document.querySelector(".content .spinner,.content .ag-skel"), null, { timeout: 60000 }).catch(() => anota("CARREGANDO SEM FIM", "mais de 60 s")); tempos[tela + " " + w] ||= Date.now() - t0; }
+        await pg.waitForTimeout(REAL ? 500 : 1300);
       };
       try {
         await ir(); await colhe("tela");
@@ -135,7 +155,7 @@ for (const tema of TEMAS) for (const w of LARG) {
         if (alvo) {
           await pg.locator('[data-revisor="1"]').first().click({ timeout: 2000, position: { x: 40, y: 12 } }).catch(e => anota("não deu para clicar", "primeiro item: " + e.message.split("\n")[0])); await pg.waitForTimeout(500); await colhe("detalhe");
           const ab2 = await pg.evaluate(s => [...document.querySelectorAll(`:is(${s},.content) :is([role=tab],.sh-tab,.estr-tabs button)`)].filter(e => !e.closest(".ab,.ds,.ag-vtabs,.ov")).map(e => e.innerText.trim()).filter(Boolean), JANELA);
-          for (const a of [...new Set(ab2)].slice(0, 9)) { const b = pg.locator(`:is([role=tab],.sh-tab,.estr-tabs button)`, { hasText: a }).last(); if (await b.isVisible().catch(() => 0)) { await b.click({ timeout: 1500 }).catch(() => 0); await colhe("detalhe, aba " + a); } }
+          for (const a of [...new Set(ab2)].slice(0, 9)) { const b = pg.locator(`:is([role=tab],.sh-tab,.estr-tabs button)`, { hasText: a.split("\n")[0] }).last(); if (await b.isVisible().catch(() => 0)) { await b.click({ timeout: 1500 }).catch(() => 0); await colhe("detalhe, aba " + a); } }
           const bs = await pg.evaluate(s => [...([...document.querySelectorAll(s)].filter(e => e.getBoundingClientRect().height > 1 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).pop() || document).querySelectorAll("button")].filter(e => e.getBoundingClientRect().height > 1 && !e.disabled && !e.closest(".sidebar,.topbar,.mnav,tbody")).map(e => e.innerText.trim()), JANELA);
           for (const b of [...new Set(bs)].filter(x => ABRE.test(x) && !NUNCA.test(x)).slice(0, 10)) {
             const el = pg.getByRole("button", { name: b, exact: true }).last(); if (!await el.isVisible().catch(() => 0)) continue;
@@ -164,10 +184,11 @@ await nav.close(); if (srv) srv.kill();
 if (GRAVAR) { fs.writeFileSync(BASE, JSON.stringify({ ...base, ...atual }, null, 1)); console.log("base gravada:", Object.entries(atual).map(([k, v]) => k + " " + v.length).join(", ")); }
 // aceitos.json: o que mudou de forma de propósito ("tela": {"item": "onde está agora"}).
 const ACEITOS = fs.existsSync(path.join(AQUI, "aceitos.json")) ? JSON.parse(fs.readFileSync(path.join(AQUI, "aceitos.json"), "utf8")) : {};
-const sumiu = GRAVAR || Math.max(...LARG) < 761 ? [] : TELAS.flatMap(t => (base[t] || []).filter(x => !(atual[t] || []).includes(x) && !(ACEITOS[t] || {})[x]).map(x => ({ tela: t, item: x })));
-const novo = GRAVAR ? [] : TELAS.flatMap(t => (atual[t] || []).filter(x => !(base[t] || []).includes(x)).map(x => ({ tela: t, item: x })));
-fs.writeFileSync(path.join(SAIDA, "resultado.json"), JSON.stringify({ sumiu, novo, erros }, null, 1));
+const sumiu = GRAVAR || REAL || Math.max(...LARG) < 761 ? [] : TELAS.flatMap(t => (base[t] || []).filter(x => !(atual[t] || []).includes(x) && !(ACEITOS[t] || {})[x]).map(x => ({ tela: t, item: x })));
+const novo = GRAVAR || REAL ? [] : TELAS.flatMap(t => (atual[t] || []).filter(x => !(base[t] || []).includes(x)).map(x => ({ tela: t, item: x })));
+fs.writeFileSync(path.join(SAIDA, REAL ? `real_${AMB}_${LARG.join("-")}.json` : "resultado.json"), JSON.stringify({ sumiu, novo, erros }, null, 1));
 const grupo = {}; erros.forEach(e => { (grupo[e.tipo] ||= []).push(e); });
+if (REAL) { console.log("app publicado, " + AMB + " · envios barrados: " + ([...new Set(barrados)].join(", ") || "nenhum")); console.log("carregar (ms):", Object.entries(tempos).map(([k, v]) => k + " " + v).join(", ")); }
 console.log("\n== FUNÇÕES QUE SUMIRAM (" + sumiu.length + ") =="); const ps = {}; sumiu.forEach(s => (ps[s.tela] ||= []).push(s.item)); Object.entries(ps).forEach(([t, l]) => console.log("• " + t + "\n   " + l.join("\n   ")));
 for (const [t, l] of Object.entries(grupo).sort((a, b) => /[A-Z]{4}/.test(b[0]) - /[A-Z]{4}/.test(a[0]) || b[1].length - a[1].length)) { console.log(`\n== ${t} (${l.length}) ==`); l.slice(0, 25).forEach(e => console.log(`• ${e.onde} [${e.passo}] ${e.det}`)); if (l.length > 25) console.log(`  … e mais ${l.length - 25} (saida/resultado.json)`); }
 if (!erros.length && !sumiu.length) console.log("\nNada quebrado.");

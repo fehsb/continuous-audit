@@ -9,4 +9,4 @@ for f in sorted(glob.glob("saida/" + pad)):
 h = max(m.height for m in ims) + 8
 W = Image.new("RGB", (col * (w + 8), h * -(-len(ims) // col)), "#888")
 for i, m in enumerate(ims): W.paste(m, ((i % col) * (w + 8), (i // col) * h))
-W.save(out, quality=82)
+W.save(out, quality=82); print(W.size)
