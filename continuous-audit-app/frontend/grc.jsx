@@ -243,31 +243,25 @@ function StatusBar({ st, onReload, toast }) {
   const busy = st && (st.refreshing || st.loading || !!(c && c.atualizando));
   return (
     <>
-      <div className="alert" style={{ position: "relative", display: "flex", alignItems: "center", gap: 10, marginBottom: amb === "beta" ? 0 : 14, flexWrap: "wrap",
-        background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text-muted)", fontSize: 12.5,
-        borderRadius: amb === "beta" ? "10px 10px 0 0" : undefined }}>
+      <div className="sp-bar">
         <div style={{ display: "flex", gap: 3, background: "var(--surface-alt)", padding: 3, borderRadius: 8 }}>
           {[["prd", "Produção"], ["beta", "SharePoint beta"]].map(([k, l]) =>
             <button key={k} className={`btn btn-sm ${amb === k ? (k === "beta" ? "btn-warning" : "btn-primary") : "btn-ghost"}`}
-              style={{ border: "none", ...(amb === k && k === "beta" ? { background: "var(--warning)", color: "#fff" } : {}) }}
+              style={{ border: "none", ...(amb === k && k === "beta" ? { background: "#8a6000", color: "#fff" } : {}) }} aria-pressed={amb === k}
               onClick={() => setAmb(k)} title={k === "beta" ? "Site de teste BETAFerramentaGRC: lê e grava direto nele, sem notificações" : "SharePoint GovernancaCERC ao vivo"}>{l}</button>)}
         </div>
-        <span style={{ width: 9, height: 9, borderRadius: "50%", background: s ? (s.ok ? "var(--success)" : "var(--danger)") : "var(--border-strong)" }} />
-        <span>{s ? (s.ok ? `site ${s.site}` : (s.error || "indisponível")) : "verificando…"}</span>
+        <span className="sp-dot" style={{ width: 9, height: 9, borderRadius: "50%", background: s ? (s.ok ? "var(--success)" : "var(--danger)") : "var(--border-strong)" }} />
+        <span className="sp-site">{s ? (s.ok ? `site ${s.site}` : (s.error || "indisponível")) : "verificando…"}</span>
         {s && <span className="badge" style={{ background: s.gravacao ? "var(--warning-soft)" : "var(--surface-alt)" }}>
           {s.gravacao ? "gravação ligada" : "modo leitura"}</span>}
-        <span style={{ flex: 1 }} />
+        {amb === "beta" ? <span className="sp-beta" title="Dados do site BETAFerramentaGRC (cópia do PRD). O que você gravar fica só nele; o PRD não é afetado e não há fluxo de notificação.">
+          <span>Dados do site BETAFerramentaGRC (cópia do PRD). O que você gravar fica só nele; o PRD não é afetado e não há fluxo de notificação.</span></span>
+          : <span style={{ flex: 1 }} />}
         {c && <span title={c.erro_atualizacao || ""}>dados de {hhmm(c.gerado_em)}{c.erro_atualizacao ? " · última atualização falhou" : ""}</span>}
         {busy && <span className="grc-pulse" style={{ color: "var(--primary)" }}>● atualizando</span>}
         {busy && <span className="ag-faixa" aria-hidden="true"><i /></span>}
         {onReload && <button className="btn btn-ghost btn-sm" onClick={() => onReload()} disabled={st && (st.refreshing || st.loading)}>Recarregar</button>}
       </div>
-      {amb === "beta" && <div style={{ display: "flex", gap: 10, alignItems: "center", padding: "7px 13px", marginBottom: 14, fontSize: 12.5,
-        background: "var(--warning-soft)", border: "1px solid var(--warning-b)", borderTop: "none", borderRadius: "0 0 10px 10px", color: "var(--text)" }}>
-        <strong style={{ color: "var(--warning)" }}>SHAREPOINT BETA</strong>
-        <span>Dados do site BETAFerramentaGRC (cópia do PRD). O que você gravar fica só nele; o PRD não é afetado e não há fluxo de notificação.</span>
-        <span style={{ flex: 1 }} />
-</div>}
     </>
   );
 }
@@ -275,8 +269,8 @@ function StatusBar({ st, onReload, toast }) {
 function Sel({ label, value, onChange, options, all = "Todos" }) {
   return (
     <div className="filter-group">
-      <span className="filter-label" style={{ fontSize: 10, color: "var(--text-muted)", fontFamily: "var(--mono)", textTransform: "uppercase" }}>{label}</span>
-      <select className="sel-filter" value={value} onChange={e => onChange(e.target.value)}>
+      <span className="filter-label">{label}</span>
+      <select className="sel-filter" aria-label={label} value={value} onChange={e => onChange(e.target.value)}>
         <option value="">{all}</option>
         {options.map(o => <option key={o} value={o}>{o}</option>)}
       </select>
@@ -284,9 +278,72 @@ function Sel({ label, value, onChange, options, all = "Todos" }) {
   );
 }
 
+// Cartões clicáveis também respondem ao teclado (Enter ou espaço).
+const tecla = fn => fn ? { role: "button", tabIndex: 0, onKeyDown: e => { if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); fn(e); } } } : {};
+
+// Largura da tela (muda sozinho ao girar o celular ou redimensionar).
+function useLargura(max) {
+  const mq = useMemo(() => matchMedia(`(max-width:${max}px)`), [max]);
+  const [m, setM] = useState(mq.matches);
+  useEffect(() => { const f = () => setM(mq.matches); f(); mq.addEventListener("change", f); return () => mq.removeEventListener("change", f); }, [mq]);
+  return m;
+}
+
+// No celular os filtros ficam atrás de um botão, para não empurrar o conteúdo; no computador aparecem direto.
+function Filtros({ ativos = 0, children }) {
+  const cel = useLargura(760), [on, setOn] = useState(false);
+  if (!cel) return <>{children}</>;
+  return <><button type="button" className="btn btn-ghost btn-sm" aria-expanded={on} onClick={() => setOn(!on)}>{on ? "Fechar filtros" : `Filtros${ativos ? ` (${ativos})` : ""}`}</button>
+    {on && <div className="filt">{children}</div>}</>;
+}
+
+// Peça de destaque em azul: uma por tela, com o que a pessoa precisa ver primeiro.
+function Faixa({ titulo, sub, acao, children, cls = "" }) {
+  return <section className={"fx " + cls}>
+    {(titulo || acao) && <div className="fx-hd"><div>{titulo && <h3>{titulo}</h3>}{sub && <p>{sub}</p>}</div>{acao}</div>}
+    {children}</section>;
+}
+function Bloco({ n, l, cor, on, dim, onClick, title }) {
+  return <button type="button" className={`fx-t${on ? " on" : dim ? " dim" : ""}`} aria-pressed={!!on} onClick={onClick} title={title}>
+    <b>{n}</b><span>{cor && <i style={{ "--c": cor }} />}{l}</span></button>;
+}
+// Barra dividida por grau, para comparar antes e depois dos controles.
+const GRAU_FUNDO = { "Baixo": "#c9e8da", "Médio": "#fbe3a0", "Alto": "#f9b982", "Crítico": "#f08a9c" };
+function Fluxo({ titulo, sub, data, sel, onPick }) {
+  return <div className="fx-fl"><h4>{titulo}<small>{sub}</small></h4>
+    <div className="fx-seg">{data.map(x => <button key={x.k} type="button" className={sel === x.k ? "on" : sel ? "dim" : ""} aria-pressed={sel === x.k} title={`${titulo} · ${x.k}: ${x.n} · clique para filtrar`}
+      style={{ flex: `${x.n} 1 0`, "--f": GRAU_FUNDO[x.k] || "#d6deef" }} onClick={() => onPick(sel === x.k ? "" : x.k)}><b>{x.n}</b><span>{x.k}</span></button>)}
+      {!data.length && <span style={{ fontSize: 12.5 }}>Sem dados com esses filtros</span>}</div></div>;
+}
+// Várias distribuições num cartão só: uma por vez, ou todas abertas. A escolha fica guardada por tela.
+// itens = [chave, rótulo, gráfico, filtrando?]
+function Distribuicoes({ id, itens }) {
+  const ch = "grc_ds_" + id, ler = () => { try { return localStorage.getItem(ch) || ""; } catch { return ""; } };
+  const [aba, setAba] = useState(ler);
+  const ir = k => { setAba(k); try { localStorage.setItem(ch, k); } catch { /* sem armazenamento, vale só agora */ } };
+  const todas = aba === "*", at = itens.find(x => x[0] === aba) || itens[0];
+  return <section className="ds" aria-label="Distribuições">
+    <div className="ds-hd"><div className="ds-tabs" role="tablist" aria-label="Ver por">{itens.map(([k, l, , f]) =>
+      <button key={k} type="button" role="tab" aria-selected={!todas && at[0] === k} className={!todas && at[0] === k ? "on" : ""} onClick={() => ir(k)}>{l}{f && <i title="com filtro" />}</button>)}</div>
+      <button type="button" className="ds-all" aria-pressed={todas} onClick={() => ir(todas ? itens[0][0] : "*")}>{todas ? "Ver uma" : "Ver todas"}</button></div>
+    {todas ? <div className="grc-charts" style={{ marginBottom: 0 }}>{itens.map(([k, , g]) => <React.Fragment key={k}>{g}</React.Fragment>)}</div> : <div className="ds-c" key={at[0]}>{at[2]}</div>}
+  </section>;
+}
+// Listas em cartões: 30 por vez, para a página não ficar enorme com a base inteira. Volta ao começo quando o filtro muda.
+function useParte(lista, chave, passo = 30) {
+  const [n, setN] = useState(passo);
+  useEffect(() => { setN(passo); }, [chave]);
+  const resta = lista.length - n;
+  return [lista.slice(0, n), resta > 0 && <button type="button" className="btn btn-ghost" onClick={() => setN(n + passo)}>Mostrar mais {Math.min(passo, resta)} de {resta}</button>];
+}
+function Abas({ itens, valor, onChange, rotulo }) {
+  return <div className="ab" role="tablist" aria-label={rotulo}>{itens.map(([k, l]) =>
+    <button key={k} type="button" role="tab" aria-selected={valor === k} className={valor === k ? "on" : ""} onClick={() => onChange(k)}>{l}</button>)}</div>;
+}
+
 function Kpi({ label, val, cls, onClick, active }) {
   return (
-    <div className={`kpi-card ${cls}${active ? " on" : ""}`} onClick={onClick}
+    <div className={`kpi-card ${cls}${active ? " on" : ""}`} onClick={onClick} {...tecla(onClick)} aria-pressed={onClick ? !!active : undefined}
       style={{ cursor: onClick ? "pointer" : "default" }}>
       <div className="kpi-label">{label}</div>
       <div className="kpi-val">{val}</div>
@@ -318,10 +375,10 @@ function Modal({ title, sub, onClose, children, foot, fixo, oculto }) {
   if (oculto) return null;
   // Sempre no <body>: aberta de dentro de outra janela ou de um cartão com efeito de vidro, ficava presa e cortada.
   return ReactDOM.createPortal(
-    <div className="overlay" onMouseDown={e => !fixo && e.target === e.currentTarget && onClose()}>
-      <div className="modal modal-lg">
-        <div className="modal-head"><div><div className="modal-title">{title}</div>{sub && <div className="modal-sub">{sub}</div>}</div>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}><Icon name="x" size={15}/></button></div>
+    <div className="overlay gaveta" onMouseDown={e => !fixo && e.target === e.currentTarget && onClose()}>
+      <div className="modal modal-lg" role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined}>
+        <div className="modal-head"><div style={{ flex: 1, minWidth: 0 }}><h2 className="modal-title">{title}</h2>{sub && <div className="modal-sub">{sub}</div>}</div>
+          <button className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Fechar" title="Fechar"><Icon name="x" size={15}/></button></div>
         <div className="modal-body">{children}</div>
         {foot && <div className="modal-foot">{foot}</div>}
       </div>
@@ -358,7 +415,7 @@ function BarList({ title, sub, data, sel, onPick, cor, max = 8 }) {
     <div className="grc-ch">
       <h4>{title}<small>{sub}</small></h4>
       {d.map(x => (
-        <div key={x.k} className={`grc-br ${sel === x.k ? "on" : sel ? "dim" : ""}`} title={`${x.k}: ${x.n} · clique para filtrar`}
+        <div key={x.k} className={`grc-br ${sel === x.k ? "on" : sel ? "dim" : ""}`} title={`${x.k}: ${x.n} · clique para filtrar`} {...tecla(() => onPick(sel === x.k ? "" : x.k))}
           onClick={() => onPick(sel === x.k ? "" : x.k)}>
           <span className="l">{x.k}</span>
           <span className="t"><span className="b" style={{ display: "block", width: `${(x.n / top) * 100}%`, "--bc": (cor && cor(x.k)) || "var(--s1)" }} /></span>
@@ -377,7 +434,7 @@ function Colunas({ title, sub, data, sel, onPick, cor, rotulo }) {
       <h4>{title}<small>{sub}</small></h4>
       <div className="grc-cols">
         {data.map(x => (
-          <div key={x.k} className={`grc-col ${sel === x.k ? "on" : sel ? "dim" : ""}`} title={`${rotulo ? rotulo(x.k) : x.k}: ${x.n} · clique para filtrar`}
+          <div key={x.k} className={`grc-col ${sel === x.k ? "on" : sel ? "dim" : ""}`} title={`${rotulo ? rotulo(x.k) : x.k}: ${x.n} · clique para filtrar`} {...tecla(() => onPick(sel === x.k ? "" : x.k))}
             onClick={() => onPick(sel === x.k ? "" : x.k)}>
             <span className="v">{x.n || ""}</span>
             <span className="b" style={{ height: `${(x.n / top) * 100}%`, "--bc": (cor && cor(x.k)) || "var(--s1)" }} />
@@ -418,7 +475,7 @@ function Empilhada({ title, sub, linhas, series, cor, sel, onPick, pct, max = 8,
           <span className="grc-st" style={{ width: pct ? "100%" : `${Math.max(2, (x.n / top) * 100)}%`, background: "transparent" }}>
             {series.filter(s => x.v[s]).map(s => {
               const w = 100 * x.v[s] / x.n;
-              return <span key={s} style={{ width: `${w}%`, background: cor(s) }}>{w >= (pct ? 14 : 18) && (x.n / top > .25 || pct) ? (pct ? Math.round(w) + "%" : x.v[s]) : ""}</span>;
+              return <span key={s} style={{ width: `${w}%`, background: cor(s), ...(/amber|warning|c-err/.test(cor(s) || "") ? { color: "#2b1d00", textShadow: "none" } : {}) }}>{w >= (pct ? 14 : 18) && (x.n / top > .25 || pct) ? (pct ? Math.round(w) + "%" : x.v[s]) : ""}</span>;
             })}
           </span>
           <span className="v">{fmt ? fmt(x) : pct ? "" : x.n}</span>
@@ -499,6 +556,26 @@ function PainelApontamentos({ toast }) {
     <>
       <StatusBar st={st} onReload={reload} toast={toast} />
       {st.err && <div className="alert alert-warn">{st.err}</div>}
+      {st.data && <div className="dupla">
+        <Faixa titulo={`${abertos.length} apontamentos abertos de ${total}`} sub={acima > 0 ? `${acima} acima da RAS (limite de tolerância ao risco)` : "Nenhum acima da RAS"}
+          acao={<button className="btn btn-primary btn-sm" onClick={() => tgl("status", "Em atraso")}>{f.status === "Em atraso" ? "Ver todos" : "Ver os atrasados"}</button>}>
+          <div className="fx-n" style={{ marginBottom: 10 }}><b>{n("Em atraso")}</b><span>em atraso</span></div>
+          <Colunas title="Vencimento do prazo vigente" sub="abertos · por mês" data={vencData} sel={f.venc} onPick={set("venc")} rotulo={mesRot}
+            cor={k => k === "vencido" ? "var(--danger)" : "var(--s1)"} />
+        </Faixa>
+        <Distribuicoes id="painel" itens={[
+          ["dire", "Diretoria", <Empilhada title="Diretoria por criticidade" sub="clique para filtrar" linhas={dirs.linhas} series={dirs.series} cor={corCrit} sel={f.dire} onPick={set("dire")} />, f.dire],
+          ["status", "Status", <BarList title="Status" sub="clique para filtrar" data={contar(by("status"), DIMS.status, ["Em atraso", "Prazo replanejado", "Em andamento", "Concluído"])}
+            sel={f.status} onPick={set("status")} cor={COR_STATUS} />, f.status],
+          ["cat", "Follow-up", <BarList title="Categoria do follow-up" sub="só abertos" data={contar(by("cat"), DIMS.cat, st.data?.categorias)} sel={f.cat} onPick={set("cat")} cor={COR_CAT} />, f.cat],
+          ["ras", "RAS", <BarList title="Status RAS" sub="regra do PBI" data={contar(by("ras"), DIMS.ras, ["Acima dos limites da RAS", "Plano de ação em atraso",
+            "Prazo estendido (com aprovação)", "Dentro dos limites da RAS"])} sel={f.ras} onPick={set("ras")} cor={COR_RAS} />, f.ras],
+          ["aging", "Atraso", <Empilhada title="Aging do atraso por criticidade" sub="só em atraso" linhas={ags.linhas} series={ags.series} cor={corCrit} sel={f.aging} onPick={set("aging")} />, f.aging],
+          ["origem", "Origem", <BarList title="Origem" data={contar(by("origem"), DIMS.origem)} sel={f.origem} onPick={set("origem")} />, f.origem],
+          ["crit", "Criticidade", <BarList title="Criticidade" data={contar(by("crit"), DIMS.crit, ["Alta", "Média", "Baixa", "Externo"])} sel={f.crit} onPick={set("crit")} />, f.crit],
+          ["top5", "Top 5", <Empilhada title="Top 5 Risks em aberto" sub="por criticidade" linhas={top5.linhas} series={top5.series} cor={corCrit} sel={f.top5} onPick={set("top5")} />, f.top5],
+        ]} />
+      </div>}
       <div className="kpi-grid">
         <Kpi label="Abertos" val={abertos.length} cls="c-indigo" onClick={() => set("status")("")} active={!f.status} />
         <Kpi label="No total" val={total} cls="c-slate" onClick={() => setF(p => ({ ...p, visao: "todos", status: "" }))} active={f.visao === "todos" && !f.status} />
@@ -510,30 +587,13 @@ function PainelApontamentos({ toast }) {
         <Kpi label="Acima da RAS" val={acima} cls="c-red" onClick={() => tgl("ras", "Acima dos limites da RAS")} active={f.ras === "Acima dos limites da RAS"} />
       </div>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 12 }}>
-        <div style={{ display: "flex", gap: 4 }}>{[["abertos", "Abertos"], ["concluidos", "Concluídos"], ["auditoria", "Visão Auditoria"], ["todos", "Todos"]].map(([k, l]) =>
-          <button key={k} className={`btn btn-sm ${f.visao === k ? "btn-primary" : "btn-ghost"}`} onClick={() => set("visao")(k)}>{l}</button>)}</div>
+        <Abas rotulo="Visão" valor={f.visao} onChange={set("visao")} itens={[["abertos", "Abertos"], ["concluidos", "Concluídos"], ["auditoria", "Visão Auditoria"], ["todos", "Todos"]]} />
         <input className="filter-input" style={{ minWidth: 260 }} placeholder="Buscar ID, título, responsável, risco" value={f.q} onChange={e => set("q")(e.target.value)} />
-        <Sel label="Ciclo" value={f.ciclo} onChange={set("ciclo")} options={uniq(A.map(a => a.ciclo))} />
-        <Sel label="Área" value={f.area} onChange={set("area")} options={uniq(by("area").map(a => a.area))} />
+        <Filtros ativos={[f.ciclo, f.area].filter(Boolean).length}><Sel label="Ciclo" value={f.ciclo} onChange={set("ciclo")} options={uniq(A.map(a => a.ciclo))} />
+        <Sel label="Área" value={f.area} onChange={set("area")} options={uniq(by("area").map(a => a.area))} /></Filtros>
       </div>
       <Chips f={f} labels={LBL_AP} onClear={k => set(k)("")} onClearAll={() => setF(p => ({ ...VAZIO_AP, visao: p.visao, q: p.q }))} />
       {st.loading && !st.data ? <div className="loading" style={{ padding: 30 }}><div className="spinner" /></div> : <>
-        <div className="grc-charts">
-          <BarList title="Status" sub="clique para filtrar" data={contar(by("status"), DIMS.status, ["Em atraso", "Prazo replanejado", "Em andamento", "Concluído"])}
-            sel={f.status} onPick={set("status")} cor={COR_STATUS} />
-          <BarList title="Categoria do follow-up" sub="só abertos" data={contar(by("cat"), DIMS.cat, st.data?.categorias)} sel={f.cat} onPick={set("cat")} cor={COR_CAT} />
-          <BarList title="Status RAS" sub="regra do PBI" data={contar(by("ras"), DIMS.ras, ["Acima dos limites da RAS", "Plano de ação em atraso",
-            "Prazo estendido (com aprovação)", "Dentro dos limites da RAS"])} sel={f.ras} onPick={set("ras")} cor={COR_RAS} />
-          <Empilhada title="Diretoria por criticidade" sub="clique para filtrar" linhas={dirs.linhas} series={dirs.series} cor={corCrit} sel={f.dire} onPick={set("dire")} />
-          <Empilhada title="Top 5 Risks em aberto" sub="por criticidade" linhas={top5.linhas} series={top5.series} cor={corCrit} sel={f.top5} onPick={set("top5")} />
-          <BarList title="Origem" data={contar(by("origem"), DIMS.origem)} sel={f.origem} onPick={set("origem")} />
-          <BarList title="Criticidade" data={contar(by("crit"), DIMS.crit, ["Alta", "Média", "Baixa", "Externo"])} sel={f.crit} onPick={set("crit")} />
-          <div style={{ gridColumn: "span 2", minWidth: 0 }}>
-            <Colunas title="Vencimento do prazo vigente" sub="abertos · por mês" data={vencData} sel={f.venc} onPick={set("venc")} rotulo={mesRot}
-              cor={k => k === "vencido" ? "var(--danger)" : "var(--primary)"} />
-          </div>
-          <Empilhada title="Aging do atraso por criticidade" sub="só em atraso" linhas={ags.linhas} series={ags.series} cor={corCrit} sel={f.aging} onPick={set("aging")} />
-        </div>
         <div className="table-card">
           <div style={{ overflow: "auto", maxHeight: "62vh" }}>
             <table className="grc-t">
@@ -583,12 +643,14 @@ function PainelApontamentos({ toast }) {
   );
 }
 
+const COR_PED = { "Avaliação pendente": "var(--c-err)", "Pendente aprovação": "var(--c-trt)", "Em deliberação comitê": "var(--c-slate)", "Aprovado": "var(--success)", "Reprovado": "var(--danger)" };
 // ── Fila de pedidos de prazo (3.6) ──────────────────────────────────────────
 function FilaExtensoes({ toast }) {
   const [st, reload] = useGrc("extensoes");
   const [gst] = useGrc("status");
   const VAZIO = { q: "", status: "", origem: "", crit: "", aprov: "", mes: "", repact: "", dire: "" };
   const [f, setF] = useState(VAZIO);
+  const [vis, setVis] = useState("fila");
   const [sel, setSel] = useState(null);
   const [form, setForm] = useState({});
   const [erroExt, setErroExt] = useState(null);   // resposta do SharePoint quando a decisão não grava
@@ -601,6 +663,7 @@ function FilaExtensoes({ toast }) {
   const base = P.filter(p => !f.q || norm(`${p.extensao_id} ${p.apontamento} ${p.plano} ${p.titulo} ${p.area}`).includes(norm(f.q)));
   const by = k => cross(base, DIMS, f, k);
   const rows = by(null);
+  const [parte, maisPed] = useParte(rows, JSON.stringify(f));
   const cnt = s => by("status").filter(p => p.status === s).length;
   const meses12 = useMemo(() => { const h = (st.data?.hoje || new Date().toISOString()).slice(0, 7); const y = +h.slice(0, 4), m = +h.slice(5, 7) - 1;
     return Array.from({ length: 12 }, (_, i) => { const d = new Date(y, m - 11 + i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }); }, [st.data?.hoje]);
@@ -620,23 +683,17 @@ function FilaExtensoes({ toast }) {
     <>
       <StatusBar st={st} onReload={reload} toast={toast} />
       {st.err && <div className="alert alert-warn">{st.err}</div>}
-      <div className="kpi-grid">
-        {(st.data?.status || []).map((s, i) => <Kpi key={s} label={s} val={cnt(s)} cls={["c-amber", "c-indigo", "c-slate", "c-green", "c-red"][i]}
-          onClick={() => set("status")(f.status === s ? "" : s)} active={f.status === s} />)}
-        <Kpi label="Total" val={by("status").length} cls="c-blue" onClick={() => set("status")("")} active={!f.status} />
-      </div>
-      {(() => { const ST = st.data?.status || [], pend = ST.slice(0, 3), n = P.filter(p => pend.includes(p.status)).length;
-        return st.data && <div className={`alert ${n ? "alert-warn" : "alert-info"}`} style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
-          {n ? <><strong>{n} pedido(s) esperando o GRC</strong><span style={{ fontSize: 12.5 }}>(avaliação, aprovação ou deliberação do comitê)</span>
-            {pend.map(s => <button key={s} className="btn btn-ghost btn-sm" onClick={() => setF(p => ({ ...VAZIO, q: p.q, status: s }))}>{s}</button>)}</>
-            : <span>Nenhum pedido esperando o GRC agora. Abaixo, o histórico de todos os pedidos.</span>}
-        </div>; })()}
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 12 }}>
-        <input className="filter-input" style={{ minWidth: 260 }} placeholder="Buscar GRCEX, GRCAP, GRCPL, título" value={f.q} onChange={e => set("q")(e.target.value)} />
+      {st.data && (() => { const ST = st.data.status || [], pend = ST.slice(0, 3), n = P.filter(p => pend.includes(p.status)).length, COR = ["var(--c-err)", "var(--c-trt)", "var(--c-slate)", "var(--c-ok)", "var(--c-new)"];
+        return <Faixa titulo={n ? `${n} pedido(s) esperando o GRC` : "Nenhum pedido esperando o GRC agora"} sub={n ? "Avaliação, aprovação ou deliberação do comitê. Clique numa situação para ver só esses pedidos." : "Abaixo, o histórico de todos os pedidos."}>
+          <div className="fx-tiles">{ST.map((s, i) => <Bloco key={s} n={cnt(s)} l={s} cor={COR[i]} on={f.status === s} dim={!!f.status} onClick={() => set("status")(f.status === s ? "" : s)} />)}
+            <Bloco n={by("status").length} l="Total" on={!f.status} dim={!!f.status} onClick={() => set("status")("")} /></div></Faixa>; })()}
+      <div className="barra">
+        <Abas rotulo="Visão" valor={vis} onChange={setVis} itens={[["fila", "Fila"], ["numeros", "Números"]]} />
+        <input className="filter-input" style={{ flex: "0 1 320px" }} placeholder="Buscar GRCEX, GRCAP, GRCPL, título" value={f.q} onChange={e => set("q")(e.target.value)} />
       </div>
       <Chips f={f} labels={{ status: "Status", origem: "Origem", crit: "Criticidade", aprov: "Aprovador", mes: "Pedido em", repact: "Repactuações", dire: "Diretoria" }}
         onClear={k => set(k)("")} onClearAll={() => setF(p => ({ ...VAZIO, q: p.q }))} />
-      {st.data && <div className="grc-charts">
+      {vis === "numeros" && st.data && <div className="grc-charts">
         <BarList title="Status do pedido" data={contar(by("status"), DIMS.status, st.data.status)} sel={f.status} onPick={set("status")}
           cor={k => ({ "Aprovado": "var(--success)", "Reprovado": "var(--danger)", "Avaliação pendente": "var(--warning)" })[k]} />
         <BarList title="Instância aprovadora" data={contar(by("aprov"), DIMS.aprov)} sel={f.aprov} onPick={set("aprov")} />
@@ -648,29 +705,21 @@ function FilaExtensoes({ toast }) {
         </div>
         <BarList title="Origem do apontamento" data={contar(by("origem"), DIMS.origem)} sel={f.origem} onPick={set("origem")} />
       </div>}
-      <div className="table-card">
-        {st.loading && !st.data ? <div className="loading" style={{ padding: 30 }}><div className="spinner" /></div> : (
-          <div style={{ overflow: "auto", maxHeight: "62vh" }}>
-            <table className="grc-t">
-              <thead className="sticky"><tr><th>Pedido</th><th>Apontamento</th><th>Plano</th><th>Origem</th><th>Crit.</th><th>Prazo atual</th>
-                <th>Prazo desejado</th><th>Repact.</th><th>RAS</th><th>Aprovador</th><th>Status</th></tr></thead>
-              <tbody>{rows.map(p => (
-                <tr key={p.item_id} onClick={() => { if (!livre()) return; setSel(p); setForm({}); setErroExt(null); }} style={{ cursor: "pointer" }}>
-                  <td className="cell-mono">{p.extensao_id}</td>
-                  <td className="w"><div className="cell-mono">{p.apontamento}</div><div className="cell-sub clip" title={p.titulo}>{p.titulo}</div></td>
-                  <td className="cell-mono">{p.plano}</td><td>{p.origem}</td><td>{p.criticidade}</td>
-                  <td className="cell-mono">{fmtD(p.prazo_atual)}</td><td className="cell-mono">{fmtD(p.prazo_desejado)}</td>
-                  <td className="cell-mono">{p.repactuacoes}</td>
-                  <td style={{ fontSize: 12, color: p.ras === "Acima da RAS" ? "var(--danger)" : "inherit" }} title="regra do pedido (REQ_EXT_PRAZO): prazo desejado × limite de autoaprovação">{p.ras}</td>
-                  <td>{p.aprovador || "—"}</td><td><span className="badge">{p.status}</span></td>
-                </tr>))}
-                {!rows.length && <tr><td colSpan={11} style={{ textAlign: "center", padding: 24, color: "var(--text-muted)" }}>Nenhum pedido com esses filtros</td></tr>}
-              </tbody>
-            </table>
-          </div>)}
-        <div style={{ padding: "8px 13px", fontSize: 11, color: "var(--text-muted)", borderTop: "1px solid var(--border)" }}>
-          {rows.length} de {P.length} pedidos · REQUISICAO_DE_PRAZOS ao vivo</div>
-      </div>
+      {st.loading && !st.data ? <div className="loading" style={{ padding: 30 }}><div className="spinner" /></div> : <div className="fila">
+        {parte.map(p => { const dias = p.prazo_atual && p.prazo_desejado ? Math.round((new Date(p.prazo_desejado) - new Date(p.prazo_atual)) / 864e5) : null;
+          return <button key={p.item_id} type="button" className="fc" data-abrir onClick={() => { if (!livre()) return; setSel(p); setForm({}); setErroExt(null); }}>
+            <div className="fc-h"><div><div className="fc-l"><span className="badge" style={{ color: COR_PED[p.status] || "var(--text-muted)", background: `color-mix(in srgb,${COR_PED[p.status] || "var(--text-muted)"} 11%,transparent)` }}>{p.status}</span>
+              <span>{p.extensao_id} · {p.apontamento} · {p.plano}</span><span>{p.area}</span></div>
+              <h5>{p.titulo}</h5><small className="fc-ds">{p.plano_descricao}</small></div>
+              <div className="fc-pz"><span><small>Prazo atual</small><br />{fmtD(p.prazo_atual)}</span><span aria-hidden="true">→</span><span><small>Prazo desejado</small><br /><b>{fmtD(p.prazo_desejado)}</b></span>
+                {dias != null && <span className="badge" style={{ color: "var(--primary)", background: "var(--primary-soft)" }}>{dias > 0 ? "+" : dias < 0 ? "−" : ""}{Math.abs(dias)} dias</span>}</div></div>
+            <div className="fc-m"><span><em>Criticidade</em><span style={{ color: CRIT_COR[p.criticidade], fontWeight: 500 }}>{p.criticidade}</span></span><span><em>Origem</em>{p.origem}</span><span><em>Repactuações</em>{p.repactuacoes}</span>
+              <span title="regra do pedido (REQ_EXT_PRAZO): prazo desejado × limite de autoaprovação"><em>RAS</em><span style={{ color: p.ras === "Acima da RAS" ? "var(--danger)" : "inherit" }}>{p.ras}</span></span><span><em>Aprovador</em>{p.aprovador || "—"}</span></div>
+          </button>; })}
+        {!rows.length && <div className="fc" style={{ textAlign: "center", cursor: "default", color: "var(--text-muted)" }}>Nenhum pedido com esses filtros</div>}
+        {maisPed}
+        <div style={{ padding: "0 6px", fontSize: 12, color: "var(--text-muted)" }}>{rows.length} de {P.length} pedidos · REQUISICAO_DE_PRAZOS ao vivo</div>
+      </div>}
       {sel && <Modal fixo oculto={saving} title={`${sel.extensao_id} · ${sel.apontamento} · ${sel.plano}`} sub={`${sel.status} · ${sel.origem} · ${sel.criticidade} · ${sel.area}`}
         onClose={() => setSel(null)}
         foot={<>
@@ -951,6 +1000,7 @@ function MatrizRiscos({ toast }) {
     ["Controles reduziram o grau (residual < inerente)", reduziu],
     ["Residual igual ao inerente", R.filter(r => NIV[r.grau_residual] && r.grau_residual === r.grau_inerente)],
   ];
+  const maisAltos = [...R].sort((a, b) => (NIV[b.grau_residual] || 0) - (NIV[a.grau_residual] || 0) || (NIV[b.grau_inerente] || 0) - (NIV[a.grau_inerente] || 0) || b.apontamentos_abertos - a.apontamentos_abertos).slice(0, 8);
   const sel = lista || (cel ? { titulo: `${cel[0] === "inerente" ? "Inerente" : "Residual"}: ${cel[1]} × ${cel[2]}`, itens: conta(cel[0], cel[1], cel[2]) } : null);
   const Heat = ([t, titulo, sub]) => (
     <div key={t} className="table-card" style={{ padding: 16 }}>
@@ -986,65 +1036,68 @@ function MatrizRiscos({ toast }) {
         <Kpi label="Controles mapeados" val={D.totais.controles} cls="c-blue" />
       </div>}
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 12 }}>
-        <Sel label="Diretoria (via processo)" value={xf.dire} onChange={v => setXf(p => ({ ...p, dire: v }))} options={uniq((D.riscos || []).flatMap(r => r.diretorias || []))} />
+        <Filtros ativos={[xf.dire, xf.area, xf.semproc, xf.top5, f.sub, f.cat].filter(Boolean).length}><Sel label="Diretoria (via processo)" value={xf.dire} onChange={v => setXf(p => ({ ...p, dire: v }))} options={uniq((D.riscos || []).flatMap(r => r.diretorias || []))} />
         <Sel label="Área (via processo)" value={xf.area} onChange={v => setXf(p => ({ ...p, area: v }))} options={uniq((D.riscos || []).flatMap(r => r.areas || []))} />
         <Sel label="Top 5 Risks" value={xf.top5} onChange={v => setXf(p => ({ ...p, top5: v }))}
           options={uniq((D.riscos || []).map(r => r.subcategoria || "").filter(x => x.startsWith("(Top-5) ")).map(x => x.replace("(Top-5) ", "")))} />
         <Sel label="Subcategoria (R1)" value={f.sub} onChange={pick("sub")} options={uniq(by("sub").map(r => r.subcategoria))} />
         <Sel label="Categoria (R0)" value={f.cat} onChange={pick("cat")} options={uniq(by("cat").map(r => r.categoria))} />
         <Sel label="Sem processos?" value={xf.semproc} onChange={v => setXf(p => ({ ...p, semproc: v }))} options={["Sim", "Não"]} />
-        {(xf.dire || xf.area || xf.semproc || xf.top5) && <button className="btn btn-ghost btn-sm" onClick={() => setXf({ dire: "", area: "", semproc: "", top5: "" })}>Limpar filtros</button>}
+        {(xf.dire || xf.area || xf.semproc || xf.top5) && <button className="btn btn-ghost btn-sm" onClick={() => setXf({ dire: "", area: "", semproc: "", top5: "" })}>Limpar filtros</button>}</Filtros>
       </div>
       <Chips f={f} labels={{ cat: "Categoria", gi: "Grau inerente", gr: "Grau residual", fonte: "Fonte", ctrl: "Controles", aps: "Apontamentos", sub: "Subcategoria" }}
         onClear={k => pick(k)("")} onClearAll={() => { setF(VZ); setCel(null); setLista(null); }} />
       <div className="mz-vis">
-        <div className="r1m-seg" role="group" aria-label="Visão">{[["matriz", "Matriz"], ["r1", "Mapa dos R1"]].map(([k, l]) =>
+        <div className="ab" role="group" aria-label="Visão">{[["matriz", "Matriz"], ["r1", "Mapa dos R1"], ["evo", "Evolução"]].map(([k, l]) =>
           <button key={k} aria-pressed={vis === k} className={vis === k ? "on" : ""} onClick={() => setVis(k)}>{l}</button>)}</div>
         {vis === "matriz" && <label className="mz-tog"><input type="checkbox" checked={camada} onChange={e => ligarCamada(e.target.checked)} /><i aria-hidden="true" />Apontamentos abertos na matriz</label>}
       </div>
       {vis === "r1" && st.data && <MapaR1 riscos={R} painel={pn.data} onRisco={setFicha} />}
       {ficha && <FichaRisco itemId={ficha} cad={cad.data} painel={pn.data} onClose={() => setFicha(null)} />}
       {vis === "matriz" && <>
-      {st.data && <div className="grc-charts">
-        <BarList title="Categoria (R0)" data={contar(by("cat"), DIMS.cat)} sel={f.cat} onPick={pick("cat")} />
-        <BarList title="Grau inerente" data={contar(by("gi"), DIMS.gi, ["Crítico", "Alto", "Médio", "Baixo"])} sel={f.gi} onPick={pick("gi")}
-          cor={k => GRAU_COR[k] || "var(--text-subtle)"} />
-        <BarList title="Grau residual" data={contar(by("gr"), DIMS.gr, ["Crítico", "Alto", "Médio", "Baixo"])} sel={f.gr} onPick={pick("gr")}
-          cor={k => GRAU_COR[k] || "var(--text-subtle)"} />
-        <BarList title="Controles por risco" data={contar(by("ctrl"), ctrlG, ["0", "1", "2", "3 ou mais"])} sel={f.ctrl} onPick={pick("ctrl")}
-          cor={k => k === "0" ? "var(--danger)" : "var(--primary)"} />
-        <BarList title="Fonte do valor vigente" data={contar(by("fonte"), DIMS.fonte)} sel={f.fonte} onPick={pick("fonte")}
-          cor={k => k.startsWith("Cadastro") ? "var(--warning)" : "var(--primary)"} />
-        <BarList title="Apontamentos abertos" data={contar(by("aps"), DIMS.aps)} sel={f.aps} onPick={pick("aps")}
-          cor={k => k.startsWith("Com") ? "var(--danger)" : "var(--primary)"} />
-      </div>}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", gap: 16, marginBottom: 16 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(380px,100%), 1fr))", gap: 14, marginBottom: 14 }}>
         {TIPOS.map(Heat)}
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(380px, 1fr) minmax(300px, 1fr)", gap: 16 }}>
+      <div className="dupla igual">
+        <div style={{ minWidth: 0 }}>
+        <Distribuicoes id="matriz" itens={[
+          ["cat", "Categoria", <BarList title="Categoria (R0)" data={contar(by("cat"), DIMS.cat)} sel={f.cat} onPick={pick("cat")} />, f.cat],
+          ["gi", "Inerente", <BarList title="Grau inerente" data={contar(by("gi"), DIMS.gi, ["Crítico", "Alto", "Médio", "Baixo"])} sel={f.gi} onPick={pick("gi")}
+          cor={k => GRAU_COR[k] || "var(--text-subtle)"} />, f.gi],
+          ["gr", "Residual", <BarList title="Grau residual" data={contar(by("gr"), DIMS.gr, ["Crítico", "Alto", "Médio", "Baixo"])} sel={f.gr} onPick={pick("gr")}
+          cor={k => GRAU_COR[k] || "var(--text-subtle)"} />, f.gr],
+          ["ctrl", "Controles", <BarList title="Controles por risco" data={contar(by("ctrl"), ctrlG, ["0", "1", "2", "3 ou mais"])} sel={f.ctrl} onPick={pick("ctrl")}
+          cor={k => k === "0" ? "var(--danger)" : "var(--primary)"} />, f.ctrl],
+          ["fonte", "Fonte", <BarList title="Fonte do valor vigente" data={contar(by("fonte"), DIMS.fonte)} sel={f.fonte} onPick={pick("fonte")}
+          cor={k => k.startsWith("Cadastro") ? "var(--warning)" : "var(--primary)"} />, f.fonte],
+          ["aps", "Apontamentos", <BarList title="Apontamentos abertos" data={contar(by("aps"), DIMS.aps)} sel={f.aps} onPick={pick("aps")}
+          cor={k => k.startsWith("Com") ? "var(--danger)" : "var(--primary)"} />, f.aps],
+        ]} />
         <div className="table-card" style={{ padding: 16 }}>
           <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>Valor vigente = último assessment; sem assessment, o cadastro.
             {foraMatriz.length > 0 && <> · <a href="#" onClick={e => { e.preventDefault(); setLista({ titulo: "Fora da matriz (valores vazios ou fora da tabela)", itens: foraMatriz }); setCel(null); }}>{foraMatriz.length} fora da matriz</a></>}</div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 14 }}>
-            {cob.map(([l, it]) => <div key={l} className="kpi-card c-slate" style={{ cursor: "pointer" }} onClick={() => { setLista({ titulo: l, itens: it }); setCel(null); }}>
+            {cob.map(([l, it]) => <div key={l} className="kpi-card c-slate" style={{ cursor: "pointer" }} {...tecla(() => { setLista({ titulo: l, itens: it }); setCel(null); })} onClick={() => { setLista({ titulo: l, itens: it }); setCel(null); }}>
               <div className="kpi-label">{l}</div><div className="kpi-val">{it.length}</div></div>)}
           </div>
         </div>
-        <div className="table-card">
-          <div style={{ padding: "10px 13px", fontWeight: 600, borderBottom: "1px solid var(--border)" }}>{sel ? `${sel.titulo} · ${sel.itens.length} · clique num risco para ver a ficha` : "Clique numa célula ou num indicador"}</div>
+        </div>
+        <Faixa titulo={sel ? `${sel.titulo} · ${sel.itens.length}` : "Riscos com maior grau residual"} sub={sel ? "Clique num risco para ver a ficha" : "Clique numa célula da matriz ou num indicador para trocar esta lista"}
+          acao={sel && <button className="btn btn-ghost btn-sm" onClick={() => { setCel(null); setLista(null); }}>Limpar</button>}>
           <div style={{ overflow: "auto", maxHeight: "60vh" }}>
-            {sel && <table className="grc-t"><thead><tr><th>Risco</th><th>Título</th><th>Inerente → Residual</th><th>Ctrl</th><th>Apont.</th></tr></thead>
-              <tbody>{sel.itens.map(r => <tr key={r.id} onClick={() => setFicha(r.item_id)} tabIndex={0} onKeyDown={e => { if (e.key === "Enter") setFicha(r.item_id); }} style={{ cursor: "pointer" }} title="Abrir a ficha do risco"><td className="cell-mono">{r.id}</td>
+            {st.data && <table className="grc-t"><thead><tr><th>Risco</th><th>Título</th><th>Inerente → Residual</th><th>Ctrl</th><th>Apont.</th></tr></thead>
+              <tbody>{(sel ? sel.itens : maisAltos).map(r => <tr key={r.id} onClick={() => setFicha(r.item_id)} tabIndex={0} onKeyDown={e => { if (e.key === "Enter") setFicha(r.item_id); }} style={{ cursor: "pointer" }} title="Abrir a ficha do risco"><td className="cell-mono">{r.id}</td>
                 <td className="w">{r.titulo}<div className="cell-sub">{r.categoria}{r.data_assessment ? ` · avaliado em ${fmtD(r.data_assessment)}` : " · cadastro"}</div></td>
                 <td style={{ whiteSpace: "nowrap" }}><span style={{ color: GRAU_COR[r.grau_inerente] || "inherit", fontWeight: 600 }}>{r.grau_inerente || "—"}</span>
                   {" → "}<span style={{ color: GRAU_COR[r.grau_residual] || "inherit", fontWeight: 600 }}>{r.grau_residual || "—"}</span></td>
-                <td className="cell-mono">{r.controles}</td><td className="cell-mono">{r.apontamentos_abertos}</td></tr>)}</tbody></table>}
+                <td className="cell-mono">{r.controles}</td><td className="cell-mono">{r.apontamentos_abertos}</td></tr>)}
+                {!(sel ? sel.itens : maisAltos).length && <tr><td colSpan={5}>Nenhum risco aqui</td></tr>}</tbody></table>}
           </div>
-        </div>
+        </Faixa>
       </div>
       <RelacaoMatriz riscos={sel ? sel.itens : R} titulo={sel ? sel.titulo : null} cad={cad.data} aba={aba} setAba={setAba} />
       </>}
-      {vis === "matriz" && D.processos && <>
+      {vis === "evo" && D.processos && <>
         <div style={{ display: "flex", gap: 10, alignItems: "flex-end", margin: "18px 0 10px", flexWrap: "wrap" }}>
           <div style={{ fontWeight: 600, fontSize: 13, marginRight: 8 }}>Processos avaliados</div>
           <Sel label="Ciclo" value={ano} onChange={setAno} options={anos} all="—" />
@@ -1127,7 +1180,7 @@ function RiscoPicker({ riscos, value, onChange, disabled, umSo }) {
 function Campo({ label, children, span, dica }) {
   return (
     <div style={{ gridColumn: span ? "1 / -1" : undefined, display: "flex", flexDirection: "column", gap: 4 }}>
-      <span style={{ fontSize: 11, color: "var(--text-muted)", fontFamily: "var(--mono)", textTransform: "uppercase" }}>{label}</span>
+      <span className="field-label" style={{ margin: 0 }}>{label}</span>
       {children}
       {dica && <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{dica}</span>}
     </div>
@@ -1270,13 +1323,18 @@ function ApontamentosPlanos({ toast }) {
     <>
       <StatusBar st={st} onReload={() => { reload(); reloadRef(); }} toast={toast} />
       {st.err && <div className="alert alert-warn">{st.err}</div>}
+      {st.data && (() => { const ab = A.filter(a => !a.fechamento), cs = CRIT_ORDEM.filter(c => ab.some(a => a.criticidade === c));
+        return <Faixa titulo="Apontamentos em aberto" sub="Clique numa criticidade para ver só esses">
+          <div style={{ display: "flex", gap: "14px 28px", flexWrap: "wrap", alignItems: "center" }}><div className="fx-n"><b>{ab.length}</b><span>de {A.length}</span></div>
+            <div className="fx-tiles" style={{ flex: "1 1 420px" }}>{cs.map(c => <Bloco key={c} n={ab.filter(a => a.criticidade === c).length} l={c} cor={CRIT_COR[c]} on={f.crit === c && f.fech !== "Fechado"} dim={!!f.crit}
+              onClick={() => setF(p => ({ ...p, fech: "Em aberto", crit: p.crit === c && p.fech !== "Fechado" ? "" : c }))} />)}</div></div></Faixa>; })()}
       <div className="table-card">
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", padding: 12 }}>
           <input className="filter-input" style={{ minWidth: 240 }} placeholder="Buscar ID, título, risco" value={f.q} onChange={e => set("q")(e.target.value)} />
-          <Sel label="Origem" value={f.origem} onChange={set("origem")} options={uniq(A.map(a => a.origem))} />
+          <Filtros ativos={[f.origem, f.crit, f.area, f.fech].filter(Boolean).length}><Sel label="Origem" value={f.origem} onChange={set("origem")} options={uniq(A.map(a => a.origem))} />
           <Sel label="Criticidade" value={f.crit} onChange={set("crit")} options={uniq(A.map(a => a.criticidade))} />
           <Sel label="Área" value={f.area} onChange={set("area")} options={uniq(A.map(a => a.area))} />
-          <Sel label="Fechamento" value={f.fech} onChange={set("fech")} options={["Em aberto", "Fechado"]} />
+          <Sel label="Fechamento" value={f.fech} onChange={set("fech")} options={["Em aberto", "Fechado"]} /></Filtros>
           <span style={{ flex: 1 }} />
           <button className="btn btn-primary btn-sm" disabled={!gravacao || !ref} title={!gs.data?.gravacao ? "Produção em modo leitura: use o SharePoint beta" : ""}
             onClick={() => livre() && setForm("novo")}>+ Novo apontamento</button>
@@ -1334,7 +1392,7 @@ const wrap = C => props => <GrcBoundary><C {...props} /></GrcBoundary>;
 const irPara = (aba, p) => window.GrcIr && window.GrcIr(aba, p);
 const lerParam = aba => { const p = window.GrcParam; if (p && p.aba === aba) { window.GrcParam = null; return p; } return null; };
 // Peças compartilhadas com as abas de frontend/grc_cadastros.jsx (Riscos, Controles, Processos, Planos propostos).
-window.GrcKit = { MsgLeitura, useGravando, BotaoEditar, livre, useGrc, useAmb, getAmb: () => AMB, grcGet, grcPost, StatusBar, Sel, Kpi, Modal, KV, Campo, BarList, Colunas, Chips,
+window.GrcKit = { useParte, Filtros, Faixa, Bloco, Fluxo, Distribuicoes, Abas, useLargura, tecla, MsgLeitura, useGravando, BotaoEditar, livre, useGrc, useAmb, getAmb: () => AMB, grcGet, grcPost, StatusBar, Sel, Kpi, Modal, KV, Campo, BarList, Colunas, Chips,
   cross, contar, fmtD, uniq, norm, wrap, irPara, lerParam, GRAU_COR, MATRIZ, PESO, hojeISO, Empilhada, empilhar, Legenda, CRIT_ORDEM, CRIT_COR, StBadge, ST_COR };
 window.GrcPages = {
   painel: { label: "Painel de Apontamentos", titulo: "Painel de Apontamentos", icon: "pie", grupo: "Acompanhar", ordem: 1, C: wrap(PainelApontamentos) },

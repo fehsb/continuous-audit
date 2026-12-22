@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
-  <meta name="theme-color" content="#f2f4f9"/>
+  <meta name="theme-color" content="#eef2fa"/>
   <meta name="mobile-web-app-capable" content="yes"/>
   <meta name="apple-mobile-web-app-capable" content="yes"/>
   <meta name="apple-mobile-web-app-status-bar-style" content="default"/>
   <meta name="apple-mobile-web-app-title" content="Governança"/>
   <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"/>
-  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-v3.png"/>
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-v4.png"/>
   <title>Governança CERC</title>
   <script>
     // Tema: claro por padrão; escuro só se o usuário escolheu. Aplicado antes do
@@ -19,10 +19,10 @@
       document.documentElement.dataset.theme = (__t === "dark") ? "dark" : "light";
     } catch (e) { document.documentElement.dataset.theme = "light"; }
   </script>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Cdefs%3E%3ClinearGradient%20id='g'%20x1='0'%20y1='0'%20x2='1'%20y2='1'%3E%3Cstop%20offset='0'%20stop-color='%236366f1'/%3E%3Cstop%20offset='1'%20stop-color='%234f46e5'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath%20d='M16%202%2028%207v9c0%207.2-5.1%2012.3-12%2014C9.1%2028.3%204%2023.2%204%2016V7z'%20fill='url(%23g)'/%3E%3Cpath%20d='M8%2017h4l2-5%203%208%202-4h5'%20fill='none'%20stroke='white'%20stroke-width='2.2'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E"/>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Cdefs%3E%3ClinearGradient%20id='g'%20x1='0'%20y1='0'%20x2='1'%20y2='1'%3E%3Cstop%20offset='0'%20stop-color='%233d7dff'/%3E%3Cstop%20offset='1'%20stop-color='%231538b8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath%20d='M16%202%2028%207v9c0%207.2-5.1%2012.3-12%2014C9.1%2028.3%204%2023.2%204%2016V7z'%20fill='url(%23g)'/%3E%3Cpath%20d='M8%2017h4l2-5%203%208%202-4h5'%20fill='none'%20stroke='white'%20stroke-width='2.2'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E"/>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
   <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
@@ -48,7 +48,7 @@
       --code-bg:#fafbff;--code-focus:#f0f9ff;--code-imp:#6d28d9;--code-qry:#065f46;
       --chart-grid:rgba(0,0,0,.05);--chart-tick:#64748b;
       --sidebar:#1e1b4b;--sidebar-w:220px;--sidebar-w-collapsed:52px;
-      --font:'Inter',system-ui,sans-serif;--mono:'JetBrains Mono',monospace;
+      --font:'Poppins',system-ui,sans-serif;--mono:'JetBrains Mono',monospace;
       --r:10px;--rs:6px;--rl:14px;
       --sh-sm:0 1px 3px rgba(0,0,0,.07);--sh:0 4px 16px rgba(0,0,0,.09);--sh-lg:0 12px 40px rgba(0,0,0,.13);
     }
@@ -584,7 +584,7 @@ const fmtNum = n => (n==null || isNaN(n)) ? (n??0) : Number(n).toLocaleString("p
 function riskLevelClass(label) {
   const s = (label||"").toLowerCase();
   if (!s) return null;
-  if (/crit|alt|high|sever|extrem/.test(s)) return "alto";
+  if (/cr[ií]t|alt|high|sever|extrem/.test(s)) return "alto";
   if (/m[eé]d|moder/.test(s))               return "medio";
   if (/baix|low|min/.test(s))               return "baixo";
   return "baixo";
@@ -681,7 +681,7 @@ const BrandMark = ({size=26}) => (
   <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" style={{flexShrink:0}}>
     <defs>
       <linearGradient id="bm-g" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stopColor="#818cf8"/><stop offset="1" stopColor="#4f46e5"/>
+        <stop offset="0" stopColor="#3d7dff"/><stop offset="1" stopColor="#1538b8"/>
       </linearGradient>
     </defs>
     <path d="M16 2 28 7v9c0 7.2-5.1 12.3-12 14C9.1 28.3 4 23.2 4 16V7z" fill="url(#bm-g)"/>
@@ -725,12 +725,12 @@ const TypeBadge   = ({t}) => <span className={`badge badge-${(t||"").toLowerCase
 
 // ── Color Palettes (for custom dashboard views) ──────────────────────────────
 const PALETTE_COLORS = {
-  blue:  ["#5b5bd6","#1fa7c7","#8d5be8","#3b6fe0","#18a57b","#d23f87","#e5a51a","#ef6c1a"],
+  blue:  ["#1f4fd8","#5b9dff","#0c2f94","#8fb8ff","#2c9c78","#c23c80","#e3a21a","#e07a26"],
   warm:  ["#e5484d","#ef6c1a","#e5a51a","#d23f87","#c2410c","#f59e9e","#b45309","#8d5be8"],
-  earth: ["#18a57b","#1fa7c7","#0f766e","#3b6fe0","#65a30d","#5b5bd6","#0891b2","#e5a51a"],
+  earth: ["#18a57b","#1fa7c7","#0f766e","#3b6fe0","#65a30d","#1f4fd8","#0891b2","#e5a51a"],
 };
 const PALETTE_META = [
-  {value:"blue",  label:"Vidro (índigo e ciano)", colors:PALETTE_COLORS.blue.slice(0,4)},
+  {value:"blue",  label:"Azul CERC", colors:PALETTE_COLORS.blue.slice(0,4)},
   {value:"warm",  label:"Quente (vermelho e âmbar)", colors:PALETTE_COLORS.warm.slice(0,4)},
   {value:"earth", label:"Natural (verde e azul)", colors:PALETTE_COLORS.earth.slice(0,4)},
 ];
@@ -995,13 +995,13 @@ function TestEditor({test, risks, areas, onClose, onSave, saving}) {
 
   return (
     <div className="overlay" onMouseDown={e=>e.target===e.currentTarget&&attemptClose()}>
-      <div className="modal modal-lg">
+      <div className="modal modal-lg" role="dialog" aria-modal="true">
         <div className="modal-head">
           <div>
             <div className="modal-title">{isEdit?"Editar Teste":"Novo Teste de Auditoria"}</div>
             <div className="modal-sub">{isEdit?`v${form.version} · ${form.test_id}`:"Configure o teste e valide a query antes de submeter"}</div>
           </div>
-          <button className="btn btn-ghost btn-sm" onClick={attemptClose}><Icon name="x" size={15}/></button>
+          <button className="btn btn-ghost btn-sm" aria-label="Fechar" title="Fechar" onClick={attemptClose}><Icon name="x" size={15}/></button>
         </div>
 
         <div className="modal-body">
@@ -1407,13 +1407,13 @@ function FPMarkModal({row, columns, onConfirm, onClose}) {
 
   return (
     <div className="overlay" style={{zIndex:300}} onMouseDown={e=>e.target===e.currentTarget&&onClose()}>
-      <div className="modal" style={{width:580,maxHeight:"92vh",display:"flex",flexDirection:"column"}}>
+      <div className="modal" role="dialog" aria-modal="true" style={{width:580,maxHeight:"92vh",display:"flex",flexDirection:"column"}}>
         <div className="modal-head">
           <div>
             <div className="modal-title">Marcar como falso positivo</div>
             <div className="modal-sub">Escolha de 1 a 3 campos que identificam este falso positivo</div>
           </div>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}><Icon name="x" size={15}/></button>
+          <button className="btn btn-ghost btn-sm" aria-label="Fechar" title="Fechar" onClick={onClose}><Icon name="x" size={15}/></button>
         </div>
 
         <div className="modal-body" style={{overflowY:"auto"}}>
@@ -1496,10 +1496,10 @@ function FPUnmarkConfirm({onConfirm, onClose}) {
   useEscToClose(onClose);
   return (
     <div className="overlay" style={{zIndex:300}} onMouseDown={e=>e.target===e.currentTarget&&onClose()}>
-      <div className="modal" style={{width:400}}>
+      <div className="modal" role="dialog" aria-modal="true" style={{width:400}}>
         <div className="modal-head">
-          <div className="modal-title">Remover marcação de FP?</div>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}><Icon name="x" size={15}/></button>
+          <div className="modal-title">Remover a marcação de falso positivo?</div>
+          <button className="btn btn-ghost btn-sm" aria-label="Fechar" title="Fechar" onClick={onClose}><Icon name="x" size={15}/></button>
         </div>
         <div className="modal-body">
           <p style={{fontSize:13,color:"var(--text-muted)"}}>
@@ -1509,7 +1509,7 @@ function FPUnmarkConfirm({onConfirm, onClose}) {
         </div>
         <div className="modal-foot">
           <button className="btn btn-ghost" onClick={onClose}>Cancelar</button>
-          <button className="btn btn-danger" onClick={onConfirm}>Remover FP</button>
+          <button className="btn btn-danger" onClick={onConfirm}>Remover falso positivo</button>
         </div>
       </div>
     </div>
@@ -1608,7 +1608,7 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
   return ReactDOM.createPortal(
     <>
     <div className="overlay" onMouseDown={e=>e.target===e.currentTarget&&onClose()} style={{zIndex:200}}>
-      <div className="modal modal-xl" style={{maxHeight:"95vh"}}>
+      <div className="modal modal-xl" role="dialog" aria-modal="true" style={{maxHeight:"95vh"}}>
         <div className="modal-head">
           <div style={{flex:1}}>
             <div className="modal-title">Achados — {testName}</div>
@@ -1619,13 +1619,13 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
               {fp_count>0 && ` · ${fp_count} FP excluído${fp_count>1?"s":""}`}
             </div>
           </div>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}><Icon name="x" size={15}/></button>
+          <button className="btn btn-ghost btn-sm" aria-label="Fechar" title="Fechar" onClick={onClose}><Icon name="x" size={15}/></button>
         </div>
 
         {/* Filters bar */}
         <div style={{display:"flex",gap:12,padding:"12px 22px",borderBottom:"1px solid var(--border)",background:"var(--surface-alt)",flexWrap:"wrap",alignItems:"flex-end"}}>
           <div style={{display:"flex",flexDirection:"column",gap:4}}>
-            <span style={{fontFamily:"var(--mono)",fontSize:10,textTransform:"uppercase",letterSpacing:".6px",color:"var(--text-muted)"}}>Execução</span>
+            <span style={{fontSize:12,color:"var(--text-muted)"}}>Execução</span>
             <select className="field-select" style={{minWidth:170}} value={dateSel}
               onChange={e=>{ const v=e.target.value; setDateSel(v); setDateFrom(""); setDateTo(""); loadData({dateSel:v, dateFrom:"", dateTo:""}); }}>
               <option value="latest">Última execução</option>
@@ -1634,11 +1634,11 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
             </select>
           </div>
           <div style={{display:"flex",flexDirection:"column",gap:4}}>
-            <span style={{fontFamily:"var(--mono)",fontSize:10,textTransform:"uppercase",letterSpacing:".6px",color:"var(--text-muted)"}}>De</span>
+            <span style={{fontSize:12,color:"var(--text-muted)"}}>De</span>
             <input type="date" className="field-input" style={{width:140}} value={dateFrom} onChange={e=>setDateFrom(e.target.value)}/>
           </div>
           <div style={{display:"flex",flexDirection:"column",gap:4}}>
-            <span style={{fontFamily:"var(--mono)",fontSize:10,textTransform:"uppercase",letterSpacing:".6px",color:"var(--text-muted)"}}>Até</span>
+            <span style={{fontSize:12,color:"var(--text-muted)"}}>Até</span>
             <input type="date" className="field-input" style={{width:140}} value={dateTo} onChange={e=>setDateTo(e.target.value)}/>
           </div>
           <button className="btn btn-primary btn-sm" onClick={()=>loadData()} disabled={loading}>
@@ -2331,13 +2331,13 @@ function TestDetail({test, user, risks, onClose, onEdit, onPause, onActivate, on
     {confirmDelete&&<ConfirmDeleteDialog test={test} onConfirm={reason=>{setConfirmDelete(false);onRequestDelete(test,reason);}} onCancel={()=>setConfirmDelete(false)}/>}
     {restoreH&&(
       <div className="overlay" style={{zIndex:300}} onMouseDown={e=>e.target===e.currentTarget&&setRestoreH(null)}>
-        <div className="modal" style={{width:640}}>
+        <div className="modal" role="dialog" aria-modal="true" style={{width:640}}>
           <div className="modal-head">
             <div>
               <div className="modal-title">Restaurar versão {restoreH.version}</div>
               <div className="modal-sub">{["ACTIVE","PAUSED"].includes(test.status)?"A restauração vira uma alteração pendente e passa pela revisão normal.":"A query será substituída pela versão selecionada."}</div>
             </div>
-            <button className="btn btn-ghost btn-sm" onClick={()=>setRestoreH(null)}><Icon name="x" size={15}/></button>
+            <button className="btn btn-ghost btn-sm" aria-label="Fechar" title="Fechar" onClick={()=>setRestoreH(null)}><Icon name="x" size={15}/></button>
           </div>
           <div className="modal-body">
             <div style={{fontSize:11,color:"var(--text-subtle)",marginBottom:6,fontFamily:"var(--mono)"}}>Diff (atual → v{restoreH.version})</div>
@@ -2362,7 +2362,7 @@ function ConfirmDeleteDialog({test, onConfirm, onCancel}) {
 
   return (
     <div className="overlay" style={{zIndex:300}} onMouseDown={e=>e.target===e.currentTarget&&onCancel()}>
-      <div className="modal" style={{width:480}}>
+      <div className="modal" role="dialog" aria-modal="true" style={{width:480}}>
         <div className="modal-head">
           <div>
             <div className="modal-title" style={{color:"var(--danger)"}}>
@@ -2370,7 +2370,7 @@ function ConfirmDeleteDialog({test, onConfirm, onCancel}) {
             </div>
             <div className="modal-sub">{test.test_name}</div>
           </div>
-          <button className="btn btn-ghost btn-sm" onClick={onCancel}><Icon name="x" size={15}/></button>
+          <button className="btn btn-ghost btn-sm" aria-label="Fechar" title="Fechar" onClick={onCancel}><Icon name="x" size={15}/></button>
         </div>
         <div className="modal-body">
           {needsApproval ? (
@@ -2652,17 +2652,19 @@ function FalsePositivesPage({onOpenTest, toast=()=>{}}) {
   }
 
   const items = data?.items || [];
+  const grupos = Object.values(items.reduce((g,fp)=>{ const k=fp.test_id||fp.test_name; (g[k]=g[k]||{k,nome:fp.test_name,desc:fp.test_description,l:[]}).l.push(fp); return g; },{}));
 
   return (
     <div>
-      <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:16}}>
-        <div>
-          <div style={{fontWeight:600,fontSize:15}}>Falsos Positivos</div>
-          <div style={{fontSize:12,color:"var(--text-muted)",marginTop:2}}>
-            Linhas excluídas da contagem de achados e do threshold de alerta.
+      <div className="fx" style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"12px 22px"}}>
+        <div className="fx-n"><b>{data?.count ?? items.length}</b></div>
+        <div style={{flex:"1 1 260px"}}>
+          <div style={{fontSize:16}}>{items.length===1?"exceção ativa":"exceções ativas"} em {grupos.length} teste{grupos.length===1?"":"s"}</div>
+          <div style={{fontSize:12.5,color:"var(--text-muted)",marginTop:2}}>
+            Linhas excluídas da contagem de achados e do limite de alerta. Confira se ainda fazem sentido.
           </div>
         </div>
-        <button className="btn btn-ghost btn-sm" style={{marginLeft:"auto"}}
+        <button className="btn btn-ghost btn-sm"
                 onClick={()=>{ loadActive(); if(tab==="history") loadHistory(); }}
                 disabled={loading||histLoad}>
           {loading||histLoad?<div className="spinner" style={{width:12,height:12,borderWidth:1.5}}/>:<Icon name="refresh" size={13}/>} Atualizar
@@ -2670,19 +2672,14 @@ function FalsePositivesPage({onOpenTest, toast=()=>{}}) {
       </div>
 
       {/* Tabs */}
-      <div style={{display:"flex",gap:0,borderBottom:"1px solid var(--border)",marginBottom:18}}>
+      <div style={{marginBottom:14}}><div className="ab" role="tablist" aria-label="Falsos positivos">
         {[
           {id:"active",  label:`Ativos${data?.count!=null?" ("+data.count+")":""}`},
           {id:"history", label:"Histórico"},
         ].map(t=>(
-          <button key={t.id} onClick={()=>setTab(t.id)}
-            style={{padding:"8px 18px",border:"none",background:"none",cursor:"pointer",fontSize:13,
-              borderBottom: tab===t.id?"2px solid var(--primary)":"2px solid transparent",
-              color: tab===t.id?"var(--primary)":"var(--text-muted)",fontWeight:tab===t.id?600:400}}>
-            {t.label}
-          </button>
+          <button key={t.id} type="button" role="tab" aria-selected={tab===t.id} className={tab===t.id?"on":""} onClick={()=>setTab(t.id)}>{t.label}</button>
         ))}
-      </div>
+      </div></div>
 
       {/* ── Tab: Ativos ── */}
       {tab==="active" && (
@@ -2692,63 +2689,26 @@ function FalsePositivesPage({onOpenTest, toast=()=>{}}) {
           <div className="empty">
             <div className="empty-icon"><Icon name="check" size={30}/></div>
             <div className="empty-title">Nenhum falso positivo ativo</div>
-            <div className="empty-sub">Marque linhas como FP em "Analisar Achados" para que apareçam aqui.</div>
+            <div className="empty-sub">Marque linhas como falso positivo em "Analisar Achados" para que apareçam aqui.</div>
           </div>
         ) : (
-          <div style={{overflowX:"auto",border:"1px solid var(--border)",borderRadius:"var(--rs)"}}>
-            <table>
-              <thead>
-                <tr>
-                  <th style={{width:28}}/>
-                  <th style={{minWidth:160}}>Teste</th>
-                  <th style={{minWidth:220}}>Critérios</th>
-                  <th style={{minWidth:180}}>Comentário</th>
-                  <th style={{minWidth:140}}>Marcado por</th>
-                  <th style={{minWidth:120}}>Data</th>
-                  <th style={{width:100}}/>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map(fp => (
-                  <React.Fragment key={fp.fp_id}>
-                    <tr style={{opacity: acting===fp.fp_id ? 0.4 : 1, cursor:"pointer"}}
-                        onClick={()=>setExpanded(expanded===fp.fp_id ? null : fp.fp_id)}>
-                      <td style={{textAlign:"center",color:"var(--text-subtle)",fontSize:11,padding:"6px 4px"}}>
-                        {expanded===fp.fp_id?"▾":"▸"}
-                      </td>
-                      <td>
-                        <div style={{fontWeight:500,fontSize:13}}>{fp.test_name}</div>
-                        {fp.test_description && (
-                          <div style={{fontSize:11,color:"var(--text-muted)",marginTop:2,maxWidth:200,
-                                       overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}
-                               title={fp.test_description}>{fp.test_description}</div>
-                        )}
-                      </td>
-                      <td style={{padding:"8px 12px"}}>
-                        <CriteriaChips criteria={fp.match_criteria}/>
-                      </td>
-                      <td style={{fontSize:13,color:"var(--text-muted)",fontStyle:fp.note?"normal":"italic"}}>
-                        {fp.note||"—"}
-                      </td>
-                      <td className="cell-mono" style={{fontSize:12}}>{fp.marked_by||"—"}</td>
-                      <td className="cell-mono" style={{fontSize:12,whiteSpace:"nowrap"}}>
-                        {fp.marked_at?fmt(fp.marked_at):"—"}
-                      </td>
-                      <td style={{textAlign:"right",padding:"6px 12px",whiteSpace:"nowrap"}}
-                          onClick={e=>e.stopPropagation()}>
-                        <button className="btn btn-danger btn-xs"
-                                disabled={acting===fp.fp_id}
-                                onClick={()=>setRem(fp.fp_id)}>
-                          {acting===fp.fp_id?"Removendo…":"Remover"}
-                        </button>
-                      </td>
-                    </tr>
-                    {expanded===fp.fp_id && <RowExpandPanel criteria={fp.match_criteria} rowDataStr={fp.row_data} colSpan={7}/>}
-                  </React.Fragment>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <div>{grupos.map(g=>(
+            <section className="fp-g" key={g.k}>
+              <h4>{g.nome}{g.desc&&<small>{g.desc}</small>}</h4>
+              {g.l.map(fp=>(
+                <div className="fp-i" key={fp.fp_id} style={{opacity:acting===fp.fp_id?.4:1}}>
+                  <div className="fp-r">
+                    <div><CriteriaChips criteria={fp.match_criteria}/>
+                      <p style={{fontStyle:fp.note?"normal":"italic"}}>{fp.note||"Sem comentário"}</p>
+                      <small>Marcado por {fp.marked_by||"—"} · {fp.marked_at?fmt(fp.marked_at):"—"}</small></div>
+                    <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+                      <button className="btn btn-ghost btn-sm" aria-expanded={expanded===fp.fp_id} onClick={()=>setExpanded(expanded===fp.fp_id?null:fp.fp_id)}>{expanded===fp.fp_id?"Esconder achado":"Ver achado de origem"}</button>
+                      <button className="btn btn-danger btn-sm" disabled={acting===fp.fp_id} onClick={()=>setRem(fp.fp_id)}>{acting===fp.fp_id?"Removendo…":"Remover"}</button>
+                    </div>
+                  </div>
+                  {expanded===fp.fp_id && <div style={{overflowX:"auto",marginTop:10}}><table><tbody><RowExpandPanel criteria={fp.match_criteria} rowDataStr={fp.row_data} colSpan={1}/></tbody></table></div>}
+                </div>))}
+            </section>))}</div>
         )
       )}
 
@@ -2759,7 +2719,7 @@ function FalsePositivesPage({onOpenTest, toast=()=>{}}) {
           <div className="empty">
             <div className="empty-icon"><Icon name="list" size={30}/></div>
             <div className="empty-title">Nenhuma movimentação registrada ainda</div>
-            <div className="empty-sub">Cada marcação e remoção de FP aparece aqui.</div>
+            <div className="empty-sub">Cada marcação e remoção de falso positivo aparece aqui.</div>
           </div>
         ) : (
           <div style={{overflowX:"auto",border:"1px solid var(--border)",borderRadius:"var(--rs)"}}>
@@ -2809,10 +2769,10 @@ function FalsePositivesPage({onOpenTest, toast=()=>{}}) {
       {/* Confirm remove dialog */}
       {removing && (
         <div className="overlay" style={{zIndex:300}} onMouseDown={e=>e.target===e.currentTarget&&setRem(null)}>
-          <div className="modal" style={{width:400}}>
+          <div className="modal" role="dialog" aria-modal="true" style={{width:400}}>
             <div className="modal-head">
-              <div className="modal-title">Remover marcação de FP?</div>
-              <button className="btn btn-ghost btn-sm" onClick={()=>setRem(null)}><Icon name="x" size={15}/></button>
+              <div className="modal-title">Remover a marcação de falso positivo?</div>
+              <button className="btn btn-ghost btn-sm" aria-label="Fechar" title="Fechar" onClick={()=>setRem(null)}><Icon name="x" size={15}/></button>
             </div>
             <div className="modal-body">
               <p style={{fontSize:13,color:"var(--text-muted)"}}>
@@ -2822,7 +2782,7 @@ function FalsePositivesPage({onOpenTest, toast=()=>{}}) {
             </div>
             <div className="modal-foot">
               <button className="btn btn-ghost" onClick={()=>setRem(null)}>Cancelar</button>
-              <button className="btn btn-danger" onClick={()=>doRemove(removing)}>Remover FP</button>
+              <button className="btn btn-danger" onClick={()=>doRemove(removing)}>Remover falso positivo</button>
             </div>
           </div>
         </div>
@@ -2929,6 +2889,13 @@ const PENDING_FIELDS = [
 const normVal = v => (typeof v === "boolean" ? String(v) : String(v ?? "").trim());
 const dispVal = x => (x === null || x === undefined || x === "") ? "—" : String(x);   // 0 é valor válido
 
+// Verdadeiro enquanto a janela tiver até "max" pixels de largura.
+function useLarguraMax(max) {
+  const mq = useMemo(()=>matchMedia(`(max-width:${max}px)`),[max]);
+  const [m, setM] = useState(mq.matches);
+  useEffect(()=>{ const f=()=>setM(mq.matches); f(); mq.addEventListener("change",f); return ()=>mq.removeEventListener("change",f); },[mq]);
+  return m;
+}
 function ReviewQueue({tests, user, risks, onApprove, onReject, loading}) {
   const [rejectId, setRid] = useState(null);
   const [reason, setReason]= useState("");
@@ -2939,11 +2906,17 @@ function ReviewQueue({tests, user, risks, onApprove, onReject, loading}) {
   risksArr.forEach(r => { riskMap[r.RiskId] = r; });
   const riskLabel = id => { const r = riskMap[id]; return id ? (r?.RiskTitle ? `${id} — ${r.RiskTitle}` : id) : "—"; };
   const queue = tests.filter(t=>["UNDER_REVIEW","PENDING_DELETE"].includes(t.status) || t.has_pending_review);
+  const [selRev, setSelRev] = useState(null);
+  const larga = !useLarguraMax(1000);
+  const atual = queue.find(t=>t.test_id===selRev) || queue[0];
+  const escolher = t => { setSelRev(t.test_id); setRid(null); setReason(""); };
+  const tipoRev = t => t.status==="PENDING_DELETE" ? "Pedido de exclusão" : t.has_pending_review ? "Alteração em teste ativo" : "Teste novo";
+  const quemRev = t => t.status==="PENDING_DELETE" ? (t.delete_requested_by||t.created_by) : t.has_pending_review ? (t.pending_submitted_by||t.created_by) : t.created_by;
 
   async function doApprove(t){setActing(t.test_id);await onApprove(t);setActing(null);}
   async function doReject(t){if(!reason.trim())return;setActing(t.test_id);await onReject(t,reason);setRid(null);setReason("");setActing(null);}
 
-  if(loading) return <div className="loading"><div className="spinner"/>Carregando...</div>;
+  if(loading&&!queue.length) return <div className="loading"><div className="spinner"/>Carregando...</div>;
   if(!queue.length) return <div className="empty" style={{marginTop:40}}><div className="empty-icon"><Icon name="check" size={30}/></div><div className="empty-title">Fila vazia</div><div className="empty-sub">Nenhum teste aguardando revisão.</div></div>;
 
   const lbl = {marginBottom:3};
@@ -2951,8 +2924,12 @@ function ReviewQueue({tests, user, risks, onApprove, onReject, loading}) {
   const warn = {fontSize:12.5,color:"var(--warning)"};
 
   return (
-    <div>
-      {queue.map(t=>{
+    <div className={larga?"ld rv":""}>
+      {larga && <div className="ld-l" data-lista aria-label="Fila de revisão">{queue.map(t=>(
+        <button key={t.test_id} type="button" className={`ld-i${t===atual?" on":""}`} aria-pressed={t===atual} onClick={()=>escolher(t)}>
+          <small>{tipoRev(t)}</small><b>{t.test_name}</b><small>{quemRev(t)||"—"}</small></button>))}</div>}
+      <div className={larga?"ld-d":""} key={larga?atual.test_id:"todos"}>
+      {(larga?[atual]:queue).map(t=>{
         const isDel     = t.status==="PENDING_DELETE";
         // Numa solicitação de exclusão o card mostra a versão ATIVA (a edição pendente será descartada).
         const isPending = !!t.has_pending_review && !isDel;
@@ -3061,6 +3038,7 @@ function ReviewQueue({tests, user, risks, onApprove, onReject, loading}) {
           </div>
         );
       })}
+      </div>
     </div>
   );
 }
@@ -3280,8 +3258,7 @@ function TestList({tests, loading, onSelect, onNew, risks, alertSel="", onClearA
   return (
     <div className="table-card">
       <div className="table-toolbar">
-        <span className="table-title">Testes de Auditoria</span>
-        <input className="inp-search" placeholder="Buscar..." value={search} onChange={e=>setSearch(e.target.value)}/>
+        <input className="inp-search" placeholder="Buscar teste, área ou categoria" aria-label="Buscar teste" value={search} onChange={e=>setSearch(e.target.value)}/>
         {alertSel ? (
           <button className="ag-fchip" style={{"--c":ALERT_COR[alertSel]||"var(--primary)"}} onClick={onClearAlert}
                   title="Mostrando só os testes ativos nesta situação · clique para limpar">
@@ -3299,7 +3276,6 @@ function TestList({tests, loading, onSelect, onNew, risks, alertSel="", onClearA
                 title="Agrupar as linhas por categoria de teste">
           <Icon name="list" size={13}/> Agrupar
         </button>
-        <button className="btn btn-primary" onClick={onNew}>+ Novo Teste</button>
       </div>
       {loading?<div className="loading"><div className="spinner"/>Carregando...</div>:
        sorted.length===0?<div className="empty"><div className="empty-icon"><Icon name="search" size={30}/></div><div className="empty-title">Nenhum teste encontrado</div></div>:(
@@ -3352,14 +3328,14 @@ function TestList({tests, loading, onSelect, onNew, risks, alertSel="", onClearA
 // ── BarChart ──────────────────────────────────────────────────────────────────
 // Paleta e preenchimentos dos gráficos (vidro): cor do tema + degradê suave.
 const hexA = (c, a) => {
-  c = (c||"#5b5bd6").trim();
-  if (c.startsWith("var(")) c = cssVar(c.slice(4,-1)) || "#5b5bd6";
+  c = (c||"#1f4fd8").trim();
+  if (c.startsWith("var(")) c = cssVar(c.slice(4,-1)) || "#1f4fd8";
   if (c.startsWith("#")) { let h=c.slice(1); if(h.length===3) h=h.split("").map(x=>x+x).join("");
     const n=parseInt(h.slice(0,6),16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`; }
   return c;
 };
 const palColors = name => name==="blue"||!PALETTE_COLORS[name]
-  ? ["--s1","--s2","--s3","--s7","--s4","--s6","--s5","--s8"].map(v=>cssVar(v)||"#5b5bd6")
+  ? ["--s1","--s2","--s3","--s7","--s4","--s6","--s5","--s8"].map(v=>cssVar(v)||"#1f4fd8")
   : PALETTE_COLORS[name];
 const agFill = (c, horiz=false, a0=.95, a1=.30) => ctx => {
   const {chart} = ctx; const r = chart.chartArea; if (!r) return hexA(c, a0);
@@ -3604,10 +3580,10 @@ function ConfirmModal({title, message, confirmLabel="Excluir", danger=true, onCo
   useEscToClose(onClose);
   return (
     <div className="overlay" style={{zIndex:300}} onMouseDown={e=>e.target===e.currentTarget&&onClose()}>
-      <div className="modal" style={{width:420}}>
+      <div className="modal" role="dialog" aria-modal="true" style={{width:420}}>
         <div className="modal-head">
           <div className="modal-title" style={danger?{color:"var(--danger)"}:{}}>{title}</div>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}><Icon name="x" size={15}/></button>
+          <button className="btn btn-ghost btn-sm" aria-label="Fechar" title="Fechar" onClick={onClose}><Icon name="x" size={15}/></button>
         </div>
         <div className="modal-body"><p style={{fontSize:13,color:"var(--text-muted)",lineHeight:1.6}}>{message}</p></div>
         <div className="modal-foot">
@@ -3731,10 +3707,10 @@ function ViewNameModal({initialTitle, isRename, onClose, onSave}) {
 
   return (
     <div className="overlay" onMouseDown={e=>e.target===e.currentTarget&&onClose()}>
-      <div className="modal" style={{maxWidth:440}}>
+      <div className="modal" role="dialog" aria-modal="true" style={{maxWidth:440}}>
         <div className="modal-head">
           <div className="modal-title">{isRename ? "Renomear View" : "Nova View"}</div>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}><Icon name="x" size={15}/></button>
+          <button className="btn btn-ghost btn-sm" aria-label="Fechar" title="Fechar" onClick={onClose}><Icon name="x" size={15}/></button>
         </div>
         <div className="modal-body">
           <div className="field">
@@ -3839,13 +3815,13 @@ function ChartEditorModal({tests, chart, onClose, onSave}) {
 
   return (
     <div className="overlay" onMouseDown={e=>e.target===e.currentTarget&&attemptClose()}>
-      <div className="modal modal-lg">
+      <div className="modal modal-lg" role="dialog" aria-modal="true">
         <div className="modal-head">
           <div>
             <div className="modal-title">{isEdit ? "Editar Gráfico" : "Novo Gráfico"}</div>
             <div className="modal-sub">{isEdit ? "Altere as configurações do gráfico" : "Configure e adicione à view atual"}</div>
           </div>
-          <button className="btn btn-ghost btn-sm" onClick={attemptClose}><Icon name="x" size={15}/></button>
+          <button className="btn btn-ghost btn-sm" aria-label="Fechar" title="Fechar" onClick={attemptClose}><Icon name="x" size={15}/></button>
         </div>
 
         <div className="modal-body">
@@ -4019,6 +3995,7 @@ function Dashboard({tests, areas, toast=()=>{}}) {
   const [viewModal, setViewModal] = useState(null);
   const [confirmView, setConfirmView] = useState(null);  // view pending deletion
   const setF = (k,v) => setFilters(f=>({...f,[k]:v}));
+  const celDash = useLarguraMax(760), [verFilt, setVerFilt] = useState(false);
 
   function loadViews() {
     api.getDashViews()
@@ -4049,12 +4026,13 @@ function Dashboard({tests, areas, toast=()=>{}}) {
     {key:"runs_cleared", label:"Sem Achados",           cls:"c-green"},
     {key:"runs_flagged", label:"Com Achados",           cls:"c-red"},
   ];
-  const kpiGroupLabel = {fontFamily:"var(--mono)",fontSize:10,textTransform:"uppercase",letterSpacing:".7px",color:"var(--text-subtle)",marginBottom:8,display:"block"};
 
   return (
     <div>
       {/* Filters */}
-      <div className="dash-filters">
+      {celDash && <button type="button" className="btn btn-ghost btn-sm" style={{marginBottom:12}} aria-expanded={verFilt} onClick={()=>setVerFilt(v=>!v)}>
+        {verFilt?"Fechar filtros":`Filtros${Object.values(filters).filter(Boolean).length?` (${Object.values(filters).filter(Boolean).length})`:""}`}</button>}
+      <div className="dash-filters" hidden={celDash&&!verFilt}>
         <div className="filter-group">
           <span className="filter-label">Data de Execução — De</span>
           <input type="date" className="filter-input" value={filters.date_from} onChange={e=>setF("date_from",e.target.value)}/>
@@ -4103,25 +4081,13 @@ function Dashboard({tests, areas, toast=()=>{}}) {
       {loading ? <div className="loading"><div className="spinner"/>Carregando dashboard...</div> : (
         <>
           {/* KPIs — split so it's clear what's a current snapshot vs. filtered by period */}
-          <div style={{marginBottom:20}}>
-            <span style={kpiGroupLabel}>Cobertura · estado atual</span>
-            <div className="grid-3" style={{marginBottom:14}}>
-              {COVERAGE_KPIS.map(k=>(
+          <div className="dk">
+            {[["Cobertura · estado atual",COVERAGE_KPIS],["Execuções · no período filtrado",RUN_KPIS]].map(([t,l])=>(
+              <div key={t}><span>{t}</span><div className="grid-3">{l.map(k=>(
                 <div key={k.key} className={`kpi-card ${k.cls}`}>
                   <div className="kpi-label">{k.label}</div>
                   <div className="kpi-val">{fmtNum(kpi[k.key]??0)}</div>
-                </div>
-              ))}
-            </div>
-            <span style={kpiGroupLabel}>Execuções · no período filtrado</span>
-            <div className="grid-3" style={{marginBottom:0}}>
-              {RUN_KPIS.map(k=>(
-                <div key={k.key} className={`kpi-card ${k.cls}`}>
-                  <div className="kpi-label">{k.label}</div>
-                  <div className="kpi-val">{fmtNum(kpi[k.key]??0)}</div>
-                </div>
-              ))}
-            </div>
+                </div>))}</div></div>))}
           </div>
 
           {/* View tabs */}
@@ -4156,10 +4122,10 @@ function Dashboard({tests, areas, toast=()=>{}}) {
                     </button>
                     {active && (
                       <div style={{display:"flex",alignItems:"center",gap:1,paddingRight:6}}>
-                        <span title="Renomear view" onClick={e=>{e.stopPropagation();setViewModal({mode:"rename",view_id:v.view_id,title:v.title});}}
+                        <span title="Renomear visão" onClick={e=>{e.stopPropagation();setViewModal({mode:"rename",view_id:v.view_id,title:v.title});}}
                           style={{fontSize:11,color:"var(--text-subtle)",cursor:"pointer",padding:"2px 4px",
                                   borderRadius:3,lineHeight:1,display:"flex",alignItems:"center"}}><Icon name="edit" size={11}/></span>
-                        <span title="Excluir view" onClick={e=>{e.stopPropagation();setConfirmView(v);}}
+                        <span title="Excluir visão" onClick={e=>{e.stopPropagation();setConfirmView(v);}}
                           style={{fontSize:11,color:"var(--text-subtle)",cursor:"pointer",padding:"2px 4px",
                                   borderRadius:3,lineHeight:1,display:"flex",alignItems:"center"}}><Icon name="x" size={11}/></span>
                       </div>
@@ -4173,9 +4139,9 @@ function Dashboard({tests, areas, toast=()=>{}}) {
                   style={{padding:"10px 16px",border:"none",background:"none",fontSize:13,cursor:"pointer",
                     color:"var(--text-subtle)",borderBottom:"2px solid transparent",
                     transition:"all .15s",flexShrink:0,display:"flex",alignItems:"center",gap:5}}
-                  title="Criar nova view">
+                  title="Criar nova visão">
                   <span style={{fontSize:16,lineHeight:1}}>+</span>
-                  <span style={{fontSize:12}}>View</span>
+                  <span>Visão</span>
                 </button>
               )}
             </div>
@@ -4256,7 +4222,7 @@ function Dashboard({tests, areas, toast=()=>{}}) {
                           <thead>
                             <tr style={{borderBottom:"1px solid var(--border)",background:"var(--surface-alt)"}}>
                               {["Teste","Área","Última Exec.","Resultado","Achados","Com achados (período)"].map(h=>(
-                                <th key={h} style={{padding:"9px 13px",textAlign:["Achados","Com achados (período)"].includes(h)?"right":"left",fontFamily:"var(--mono)",fontSize:10,textTransform:"uppercase",letterSpacing:".6px",color:"var(--text-muted)"}}>{h}</th>
+                                <th key={h} style={{padding:"9px 13px",textAlign:["Achados","Com achados (período)"].includes(h)?"right":"left",fontSize:12,color:"var(--text-muted)"}}>{h}</th>
                               ))}
                             </tr>
                           </thead>
@@ -4304,7 +4270,7 @@ function Dashboard({tests, areas, toast=()=>{}}) {
             <div className="dash-card">
               <div className="dash-card-title" style={{display:"flex",alignItems:"center",gap:8}}><Icon name="alert" size={15} style={{color:"var(--c-err)"}}/> Testes com apontamentos em aberto</div>
               <table className="open-entries-table">
-                <thead><tr><th style={{padding:"6px 10px",textAlign:"left",fontFamily:"var(--mono)",fontSize:10,textTransform:"uppercase",letterSpacing:".6px",color:"var(--text-muted)"}}>Teste</th><th style={{padding:"6px 10px",textAlign:"left",fontFamily:"var(--mono)",fontSize:10,textTransform:"uppercase",letterSpacing:".6px",color:"var(--text-muted)"}}>Área</th><th style={{padding:"6px 10px",textAlign:"left",fontFamily:"var(--mono)",fontSize:10,textTransform:"uppercase",letterSpacing:".6px",color:"var(--text-muted)"}}>Risco</th><th style={{padding:"6px 10px",textAlign:"right",fontFamily:"var(--mono)",fontSize:10,textTransform:"uppercase",letterSpacing:".6px",color:"var(--text-muted)"}}>Em Aberto</th></tr></thead>
+                <thead><tr><th style={{padding:"6px 10px",textAlign:"left",fontSize:12,color:"var(--text-muted)"}}>Teste</th><th style={{padding:"6px 10px",textAlign:"left",fontSize:12,color:"var(--text-muted)"}}>Área</th><th style={{padding:"6px 10px",textAlign:"left",fontSize:12,color:"var(--text-muted)"}}>Risco</th><th style={{padding:"6px 10px",textAlign:"right",fontSize:12,color:"var(--text-muted)"}}>Em Aberto</th></tr></thead>
                 <tbody>
                   {dash.tests_with_open_entries.map((r,i)=>(
                     <tr key={i}>
@@ -4346,15 +4312,15 @@ function Dashboard({tests, areas, toast=()=>{}}) {
 
       {confirmView && (
         <ConfirmModal
-          title="Excluir view?"
-          message={`A view "${confirmView.title}" e todos os seus gráficos serão removidos. Esta ação não pode ser desfeita.`}
-          confirmLabel="Excluir view"
+          title="Excluir visão?"
+          message={`A visão "${confirmView.title}" e todos os seus gráficos serão removidos. Esta ação não pode ser desfeita.`}
+          confirmLabel="Excluir visão"
           onConfirm={()=>{
             const id = confirmView.view_id;
             setConfirmView(null);
             api.deleteDashView(id)
               .then(()=>{ setDashTab("execucoes"); loadViews(); })
-              .catch(e=>toast("Erro ao excluir view: " + (e.message || e), "error"));
+              .catch(e=>toast("Erro ao excluir visão: " + (e.message || e), "error"));
           }}
           onClose={()=>setConfirmView(null)}
         />
@@ -4635,7 +4601,7 @@ function App() {
               <NavBtn key={n.id} n={n} active={page===n.id} collapsed={collapsed} onClick={()=>setPage(n.id)}/>
             ))}
             {GRC_NAV.map((n,i)=>(<React.Fragment key={n.id}>
-              {(i===0||GRC_NAV[i-1].grupo!==n.grupo) && <div className="nav-label" style={{padding:"14px 12px 4px",fontSize:10,letterSpacing:".8px",textTransform:"uppercase",color:"rgba(255,255,255,.4)",fontFamily:"var(--mono)"}}>GRC · {n.grupo}</div>}
+              {(i===0||GRC_NAV[i-1].grupo!==n.grupo) && <div className="nav-label" style={{padding:"12px 12px 4px"}}>GRC · {n.grupo}</div>}
               <NavBtn key={n.id} n={n} active={page===n.id} collapsed={collapsed} onClick={()=>setPage(n.id)}/>
             </React.Fragment>))}
           </nav>

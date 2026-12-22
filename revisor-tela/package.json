@@ -1,0 +1,1 @@
+{ "name": "revisor-tela", "private": true, "type": "module", "scripts": { "conferir": "node conferir.mjs" }, "dependencies": { "playwright-core": "1.49.1" } }

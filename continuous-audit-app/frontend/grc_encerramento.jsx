@@ -6,7 +6,7 @@
 if (!window.GrcKit || !window.GrcPages) return;
 const { useState, useMemo } = React;
 const K = window.GrcKit;
-const { useGrc, grcPost, StatusBar, Sel, Modal, KV, Campo, fmtD, norm, uniq, hojeISO, CRIT_COR, GRAU_COR } = K;
+const { useGrc, grcPost, StatusBar, Sel, Modal, KV, Campo, fmtD, norm, uniq, hojeISO, CRIT_COR, GRAU_COR, Faixa } = K;
 
 const DEC_PLANOS = "Apenas cadastrar/cancelar planos de ação";
 const DEC_PARCIAL = "Concluir parte do apontamento (encerramento parcial)";
@@ -113,7 +113,7 @@ function NovoPlano({ det, d, decisao, hoje, onClose, onOk }) {
 }
 
 // ── Detalhe de um apontamento ──────────────────────────────────────────────
-function Baixa({ id, cad, cadReload, gravacao, toast, onBack, onDone }) {
+function Baixa({ id, cad, cadReload, gravacao, toast, onBack, onDone, sujo }) {
   const [sd, reloadDet] = useGrc(`encerramento/${id}`);
   const det = sd.data;
   const d = cad.data;
@@ -126,6 +126,8 @@ function Baixa({ id, cad, cadReload, gravacao, toast, onBack, onDone }) {
   const [janela, setJanela] = useState(null);     // "plano" | {ctrl} | {reav}
   const [res, setRes] = useState(null);
   const [reavaliados, setReavaliados] = useState({});
+  // avisa a lista ao lado que há algo começado e ainda não salvo nesta baixa
+  React.useEffect(() => { sujo.current = confirmada && !res; return () => { sujo.current = false; }; }, [confirmada, res]);
   if (!det || !d) return sd.err ? <div className="alert alert-warn">{sd.err}</div> : <div className="loading" style={{ padding: 30 }}><div className="spinner" /></div>;
   const hoje = det.hoje, ap = det.apontamento;
   const final = confirmada ? montar(det, decisao, mud, novos, hoje) : [];
@@ -184,12 +186,10 @@ function Baixa({ id, cad, cadReload, gravacao, toast, onBack, onDone }) {
   const opcoesStatus = decisao === DEC_ASSUMIR ? ["", CANC, ASSUM] : ["", CANC];
   return (
     <>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
-        <button className="btn btn-ghost btn-sm" onClick={onBack}>← Lista</button>
-        <strong>{ap.id}</strong><span style={{ color: "var(--text-muted)" }}>{ap.titulo}</span>
-        <span style={{ flex: 1 }} />
-        <button className="btn btn-ghost btn-sm" onClick={() => { reloadDet(); cadReload(); }}>Recarregar</button>
-      </div>
+      {(() => { const semPl = erros.filter(e => !/evid/i.test(e)).length, fase = !confirmada ? 0 : semPl ? 1 : erros.length ? 3 : 4;
+        return <Faixa titulo={ap.titulo} sub={ap.id} acao={<><button className="btn btn-ghost btn-sm" onClick={onBack}>← Lista</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => { reloadDet(); cadReload(); }}>Recarregar</button></>}>
+          <ol className="fx-ps">{["O que fazer", "Planos", "Controles (opcional)", "Evidência", "Salvar"].map((l, i) => <li key={l} className={i === fase ? "on" : i < fase ? "ok" : ""} aria-current={i === fase ? "step" : undefined}>{i + 1}. {l}</li>)}</ol></Faixa>; })()}
       <div className="grc-ch" style={{ marginBottom: 12 }}>
         <KV items={[["Criticidade", <span style={{ color: CRIT_COR[ap.criticidade], fontWeight: 600 }}>{ap.criticidade}</span>], ["Origem", ap.origem],
           ["Diretoria", ap.diretoria], ["Área", ap.area], ["Abertura", fmtD(ap.abertura)],
@@ -199,11 +199,10 @@ function Baixa({ id, cad, cadReload, gravacao, toast, onBack, onDone }) {
 
       <div className="grc-ch" style={{ marginBottom: 12 }}>
         <h4>1. O que fazer com o apontamento<small>{confirmada ? "escolha confirmada" : "escolha e confirme"}</small></h4>
-        {det.decisoes.map(o => (
-          <label key={o} style={{ display: "block", fontSize: 13, padding: "4px 0", opacity: confirmada && decisao !== o ? .45 : 1 }}>
-            <input type="radio" name="dec" disabled={confirmada} checked={decisao === o} onChange={() => setDecisao(o)} /> {o}
-            {decisao === o && <div style={{ fontSize: 12, color: "var(--text-muted)", marginLeft: 22 }}>{DICA[o]}</div>}
-          </label>))}
+        <div className="esc">{det.decisoes.map(o => (
+          <label key={o} className={decisao === o ? "on" : confirmada ? "off" : ""}>
+            <input type="radio" name="dec" disabled={confirmada} checked={decisao === o} onChange={() => setDecisao(o)} /><span>{o}<small>{DICA[o]}</small></span>
+          </label>))}</div>
         {det.decisoes.length < 4 && <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 4 }}>
           "Assumir o risco" não aparece: {!det.riscos.length ? "o apontamento não tem risco associado" : ap.criticidade === "Crítica" ? "a criticidade é Crítica" : "o primeiro risco é de Conformidade"}.</div>}
         {!confirmada && <button className="btn btn-primary" style={{ marginTop: 8 }} disabled={!decisao || !gravacao}
@@ -289,26 +288,32 @@ function Encerramento({ toast }) {
   const vis = useMemo(() => rows.filter(a => (!f.origem || a.origem === f.origem) && (!f.crit || a.criticidade === f.crit)
     && (!f.area || a.area === f.area) && (!f.q || norm(`${a.id} ${a.titulo}`).includes(norm(f.q)))), [rows, f]);
   const set = k => v => setF(p => ({ ...p, [k]: v }));
+  const sujo = React.useRef(false);
+  const trocar = id => { if (id === sel) return; if (sujo.current && !confirm("Esta baixa ainda não foi salva. Sair dela e descartar o que foi feito?")) return; setSel(id); };
   return (
     <>
       <StatusBar st={st} onReload={() => { reload(); cadReload(); }} toast={toast} />
-      {sel ? <Baixa key={sel} id={sel} cad={cad} cadReload={cadReload} gravacao={gravacao} toast={toast}
-        onBack={() => setSel(null)} onDone={reload} />
+      {sel ? <div className="ld">
+        <div className="ld-l" data-lista aria-label="Apontamentos em aberto"><input className="filter-input" style={{ width: "100%", marginBottom: 6 }} placeholder="Buscar ID ou título" value={f.q} onChange={e => set("q")(e.target.value)} />
+          {vis.map(a => <button key={a.item_id} type="button" className={`ld-i${String(a.item_id) === String(sel) ? " on" : ""}`} aria-pressed={String(a.item_id) === String(sel)} onClick={() => trocar(a.item_id)}>
+            <small>{a.id} · {a.criticidade} · {a.area}</small><b>{a.titulo}</b></button>)}</div>
+        <div className="ld-d" key={sel}><Baixa id={sel} cad={cad} cadReload={cadReload} gravacao={gravacao} toast={toast} sujo={sujo}
+          onBack={() => trocar(null)} onDone={reload} /></div></div>
       : <>
         <div className="filters" style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 12 }}>
-          <Sel label="Origem" value={f.origem} onChange={set("origem")} options={uniq(rows.map(a => a.origem))} />
+          <K.Filtros ativos={[f.origem, f.crit, f.area].filter(Boolean).length}><Sel label="Origem" value={f.origem} onChange={set("origem")} options={uniq(rows.map(a => a.origem))} />
           <Sel label="Criticidade" value={f.crit} onChange={set("crit")} options={uniq(rows.map(a => a.criticidade))} />
-          <Sel label="Área" value={f.area} onChange={set("area")} options={uniq(rows.map(a => a.area))} />
+          <Sel label="Área" value={f.area} onChange={set("area")} options={uniq(rows.map(a => a.area))} /></K.Filtros>
           <input className="filter-input" placeholder="Buscar ID ou título" value={f.q} onChange={e => set("q")(e.target.value)} style={{ width: 240 }} />
           <span style={{ fontSize: 12, color: "var(--text-muted)" }}>{vis.length} apontamento(s) em aberto</span>
         </div>
         {st.loading && !st.data ? <div className="loading" style={{ padding: 30 }}><div className="spinner" /></div> :
-        <table className="tbl"><thead><tr><th>ID</th><th>Título</th><th>Origem</th><th>Criticidade</th><th>Área</th><th>Abertura</th><th>Planos abertos</th></tr></thead>
+        <div className="table-card" style={{ overflowX: "auto" }}><table className="tbl"><thead><tr><th>ID</th><th>Título</th><th>Origem</th><th>Criticidade</th><th>Área</th><th>Abertura</th><th>Planos abertos</th></tr></thead>
           <tbody>{vis.map(a => <tr key={a.item_id} style={{ cursor: "pointer", background: a.sim ? "var(--warning-soft)" : undefined }} onClick={() => setSel(a.item_id)}>
-            <td className="cell-mono">{a.id}</td><td style={{ fontSize: 12.5, minWidth: 320 }}>{a.titulo}</td><td style={{ fontSize: 12 }}>{a.origem}</td>
+            <td className="cell-mono">{a.id}</td><td className="w" style={{ fontSize: 13, minWidth: 320, fontWeight: 500 }}>{a.titulo}</td><td style={{ fontSize: 12 }}>{a.origem}</td>
             <td style={{ color: CRIT_COR[a.criticidade], fontWeight: 600 }}>{a.criticidade}</td><td style={{ fontSize: 12 }}>{a.area}</td>
             <td className="cell-mono">{fmtD(a.abertura)}</td><td className="cell-mono">{a.planos_abertos} de {a.planos}</td></tr>)}
-            {!vis.length && <tr><td colSpan={7} style={{ textAlign: "center", color: "var(--text-muted)", padding: 16 }}>Nenhum apontamento em aberto com esses filtros</td></tr>}</tbody></table>}
+            {!vis.length && <tr><td colSpan={7} style={{ textAlign: "center", color: "var(--text-muted)", padding: 16 }}>Nenhum apontamento em aberto com esses filtros</td></tr>}</tbody></table></div>}
       </>}
     </>
   );

@@ -5,7 +5,7 @@
 if (!window.GrcKit || !window.GrcPages) return;
 const { useState, useMemo } = React;
 const K = window.GrcKit;
-const { useGrc, StatusBar, Sel, Modal, KV, fmtD, norm, Empilhada, Legenda, StBadge, CRIT_COR } = K;
+const { useGrc, StatusBar, Sel, Modal, KV, fmtD, norm, Empilhada, Legenda, StBadge, CRIT_COR, Faixa, Abas } = K;
 
 const ST5 = [["conc", "Concluído"], ["and", "Em andamento"], ["atr_cp", "Em atraso c/ plano"], ["atr_sp", "Em atraso s/ plano"], ["repl", "Prazo replanejado"]];
 const ST5_COR = { "Concluído": "var(--success)", "Em andamento": "var(--c-trt)", "Em atraso c/ plano": "var(--danger)",
@@ -23,7 +23,7 @@ const pp = x => { const v = Math.round(1000 * x) / 10; return `${v > 0 ? "+" : "
 function DataIn({ label, value, onChange }) {
   return (
     <div className="filter-group">
-      <span className="filter-label" style={{ fontSize: 10, color: "var(--text-muted)", fontFamily: "var(--mono)", textTransform: "uppercase" }}>{label}</span>
+      <span className="filter-label">{label}</span>
       <input type="date" className="filter-input" style={{ width: 140 }} value={value || ""} onChange={e => onChange(e.target.value)} />
     </div>
   );
@@ -120,6 +120,7 @@ function Diligencia({ toast }) {
   const [st, reload] = useGrc("diligencia" + (qs ? "?" + qs : ""));
   const [t, setT] = useState({ q: "", status: "", ras: "", plano: "" });
   const [sel, setSel] = useState(null);
+  const [vis, setVis] = useState("comp");
   const d = st.data;
   const set = k => v => setQ(p => ({ ...p, [k]: v }));
   const op = d?.opcoes || {};
@@ -133,18 +134,18 @@ function Diligencia({ toast }) {
       <StatusBar st={st} onReload={reload} toast={toast} />
       {st.err && <div className="alert alert-warn">{st.err}</div>}
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 12 }}>
-        <DataIn label="Data de corte (início)" value={q.corte || d?.corte} onChange={set("corte")} />
+        <K.Filtros ativos={Object.values(q).filter(Boolean).length}><DataIn label="Data de corte (início)" value={q.corte || d?.corte} onChange={set("corte")} />
         <DataIn label="Comparar de" value={q.d1 || d?.d1} onChange={set("d1")} />
         <DataIn label="até" value={q.d2 || d?.d2} onChange={set("d2")} />
         <Sel label="Origem" value={q.origem} onChange={set("origem")} options={op.origem || []} />
         <Sel label="Diretoria" value={q.diretoria} onChange={set("diretoria")} options={op.diretoria || []} />
         <Sel label="Área" value={q.area} onChange={set("area")} options={op.area || []} />
         <Sel label="Criticidade" value={q.criticidade} onChange={set("criticidade")} options={op.criticidade || []} />
-        {qs && <button className="btn btn-ghost btn-sm" onClick={() => setQ({ corte: "", d1: "", d2: "", ini: "", fim: "", origem: "", diretoria: "", area: "", criticidade: "" })}>Limpar</button>}
+        {qs && <button className="btn btn-ghost btn-sm" onClick={() => setQ({ corte: "", d1: "", d2: "", ini: "", fim: "", origem: "", diretoria: "", area: "", criticidade: "" })}>Limpar</button>}</K.Filtros>
       </div>
       {st.loading && !d ? <div className="loading" style={{ padding: 30 }}><div className="spinner" /></div> : d && <>
-        <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 8 }}>Comparativo de apontamentos: {fmtD(d.d1)} vs {fmtD(d.d2)}</div>
-        <div className="grc-charts" style={{ gridTemplateColumns: "repeat(4,minmax(0,1fr))" }}>
+        <Faixa titulo={`Comparativo de apontamentos: ${fmtD(d.d1)} vs ${fmtD(d.d2)}`} sub="O que mudou na carteira entre as duas datas">
+        <div className="dl-c">
           <Cartao titulo="Apontamentos concluídos no período" valor={sinal(k.concluidos)} extra={`${k.concluidos_fora} fora do prazo`}
             rodape={`${pp(k.pp_concluidos)} de concluídos em relação ao ciclo anterior`} />
           <Cartao titulo="Apontamentos em atraso" valor={sinal(k.atraso)} bomQuandoCai
@@ -152,7 +153,9 @@ function Diligencia({ toast }) {
             rodape={`${pp(k.pp_atraso)} em atraso em relação ao ciclo anterior`} />
           <Cartao titulo="Sem plano de ação" valor={sinal(k.sem_plano)} bomQuandoCai rodape={`${pp(k.pp_sem_plano)} sem plano em relação ao ciclo anterior`} />
           <Cartao titulo="Com prazo replanejado" valor={sinal(k.replanejados)} bomQuandoCai rodape="variação entre as duas datas" />
-        </div>
+        </div></Faixa>
+        <div style={{ marginBottom: 14 }}><Abas rotulo="Análise" valor={vis} onChange={setVis} itens={[["comp", "Trimestres e ciclos"], ["conc", "Concluídos"], ["ras", "Status RAS"], ["rel", `Relação (${tab.length})`]]} /></div>
+        {vis === "comp" && <>
         <div className="grc-charts" style={{ gridTemplateColumns: "repeat(2,minmax(0,1fr))" }}>
           <ColTri title="Apontamentos em atraso por trimestre" sub="foto no 1º dia de cada trimestre" pontos={d.trimestres}
             series={[["atraso", "Em atraso"]]} cor={() => "var(--danger)"} pctKey="pct_atraso" pctLabel="% em atraso sobre o total em aberto" />
@@ -161,8 +164,9 @@ function Diligencia({ toast }) {
         </div>
         <Ciclo titulo={`Ciclo mais recente (de ${fmtD(d.corte)} a ${fmtD(d.d2)})`} c={d.ciclo_atual} onDire={set("diretoria")} />
         <Ciclo titulo={`Ciclo anterior (de ${fmtD(d.corte)} a ${fmtD(d.d1)})`} c={d.ciclo_anterior} onDire={set("diretoria")} />
+        </>}
 
-        <div style={{ display: "flex", gap: 10, alignItems: "flex-end", margin: "8px 0 10px", flexWrap: "wrap" }}>
+        {vis === "conc" && <><div style={{ display: "flex", gap: 10, alignItems: "flex-end", margin: "8px 0 10px", flexWrap: "wrap" }}>
           <div style={{ fontWeight: 600, fontSize: 13, marginRight: 8 }}>Diligência dos concluídos · período de conclusão</div>
           <DataIn label="de" value={q.ini || d.conc_ini} onChange={set("ini")} />
           <DataIn label="até" value={q.fim || d.conc_fim} onChange={set("fim")} />
@@ -178,24 +182,23 @@ function Diligencia({ toast }) {
           <TabPct title={'Aging dos "Altos" concluídos fora do prazo'} sub="dias de atraso na conclusão" cols={[...d.aging_altos.buckets, "Total"]}
             linhas={d.aging_altos.linhas} cel={(l, c) => (c === "Total" ? l.total : l[c]) || ""}
             total={c => d.aging_altos.linhas.reduce((s, l) => s + (c === "Total" ? l.total : l[c]), 0)} />
-        </div>
+        </div></>}
 
-        <div style={{ fontWeight: 600, fontSize: 13, margin: "8px 0 10px" }}>Status RAS</div>
-        <div className="grc-charts" style={{ gridTemplateColumns: "repeat(2,minmax(0,1fr))" }}>
+        {vis === "ras" && <div className="grc-charts" style={{ gridTemplateColumns: "repeat(2,minmax(0,1fr))" }}>
           <Empilhada title="Aging dos apontamentos abertos acima da RAS" sub="dias além do limite da RAS"
             linhas={d.aging_ras.linhas.map(l => ({ k: l.diretoria, n: l.total, v: Object.fromEntries(d.aging_ras.buckets.map(b => [b, l[b]])) }))}
             series={d.aging_ras.buckets} cor={s => AGING_COR[s]} onPick={set("diretoria")} sel={q.diretoria} />
           <Empilhada title="% concluídos por diretoria e status RAS" sub={`fechados de ${fmtD(d.corte)} a ${fmtD(d.d2)}`} pct
             linhas={d.ras_concluidos.linhas.map(l => ({ k: l.diretoria, n: l.total, v: Object.fromEntries(d.ras_concluidos.grupos.map(g => [g, l[g]])) }))}
             series={d.ras_concluidos.grupos.filter(g => d.ras_concluidos.linhas.some(l => l[g]))} cor={s => RAS_COR[s]} onPick={set("diretoria")} sel={q.diretoria} />
-        </div>
+        </div>}
 
-        <div className="table-card">
+        {vis === "rel" && <div className="table-card">
           <div style={{ display: "flex", gap: 10, alignItems: "flex-end", padding: "10px 13px", flexWrap: "wrap", borderBottom: "1px solid var(--border)" }}>
             <div style={{ fontWeight: 600, marginRight: 8 }}>Relação de apontamentos · status RAS</div>
-            <Sel label="Status" value={t.status} onChange={v => setT(p => ({ ...p, status: v }))} options={["Em atraso", "Prazo replanejado", "Em andamento", "Concluído"]} />
+            <K.Filtros ativos={[t.status, t.ras, t.plano].filter(Boolean).length}><Sel label="Status" value={t.status} onChange={v => setT(p => ({ ...p, status: v }))} options={["Em atraso", "Prazo replanejado", "Em andamento", "Concluído"]} />
             <Sel label="Status RAS" value={t.ras} onChange={v => setT(p => ({ ...p, ras: v }))} options={["Dentro dos limites da RAS", "Prazo estendido", "Acima dos limites da RAS", "Plano de ação em atraso"]} />
-            <Sel label="Tem plano?" value={t.plano} onChange={v => setT(p => ({ ...p, plano: v }))} options={["Sim", "Não"]} />
+            <Sel label="Tem plano?" value={t.plano} onChange={v => setT(p => ({ ...p, plano: v }))} options={["Sim", "Não"]} /></K.Filtros>
             <input className="filter-input" style={{ minWidth: 220 }} placeholder="Título ou ID do apontamento" value={t.q} onChange={e => setT(p => ({ ...p, q: e.target.value }))} />
           </div>
           <div style={{ overflow: "auto", maxHeight: "60vh" }}>
@@ -219,7 +222,7 @@ function Diligencia({ toast }) {
           </div>
           <div style={{ padding: "8px 13px", fontSize: 11, color: "var(--text-muted)", borderTop: "1px solid var(--border)" }}>
             {tab.length} de {d.n} · regras da página "Diligência com Apontamentos" do PBI (dataset 861dbd6b) · concluído = Data de Fechamento gravada no apontamento · hoje {fmtD(d.hoje)}</div>
-        </div>
+        </div>}
       </>}
       {sel && <Modal title={`${sel.id} · ${sel.titulo}`} sub={`${sel.origem} · ${sel.criticidade} · ${sel.area}`} onClose={() => setSel(null)}>
         <KV items={[["Status", <StBadge s={sel.status} />], ["Status RAS", sel.ras], ["Desvio RAS (dias)", sel.desvio], ["Atraso (dias)", sel.tempo],

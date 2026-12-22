@@ -5,7 +5,7 @@ if (!window.GrcKit || !window.GrcPages) return;
 const { useState, useMemo } = React;
 const K = window.GrcKit;
 const { useGrc, useAmb, grcPost, StatusBar, Sel, Kpi, Modal, KV, Campo, BarList, Colunas, Chips, cross, contar, fmtD, uniq, norm,
-  GRAU_COR, MATRIZ, PESO, hojeISO } = K;
+  GRAU_COR, MATRIZ, PESO, hojeISO, Faixa, Bloco, Fluxo, Distribuicoes, Abas, useLargura, Empilhada, empilhar } = K;
 
 const IMPACTOS = ["Baixo", "Médio", "Alto", "Crítico"];
 const GRAUS = ["Baixo", "Médio", "Alto", "Crítico"];
@@ -406,15 +406,17 @@ function Riscos({ toast }) {
       <StatusBar st={st} onReload={reload} toast={toast} />
       {st.err && <div className="alert alert-warn">{st.err}</div>}
       {!d ? <Rodinha /> : <>
-        <div className="grc-charts">
-          <BarList title="Categoria R0" sub="riscos" data={contar(cross(base, dims, f, "r0"), dims.r0)} sel={f.r0} onPick={set("r0")} />
-          <Colunas title="Grau residual vigente" sub="última avaliação" data={contar(cross(base, dims, f, "gr"), dims.gr, GRAUS).filter(x => GRAUS.includes(x.k))}
-            sel={f.gr} onPick={set("gr")} cor={k => GRAU_COR[k]} />
-          <Colunas title="Grau inerente vigente" sub="último assessment" data={contar(cross(base, dims, f, "gi"), dims.gi, GRAUS).filter(x => GRAUS.includes(x.k))}
-            sel={f.gi} onPick={set("gi")} cor={k => GRAU_COR[k]} />
-          <BarList title="Subcategoria R1" sub="riscos" data={contar(cross(base, dims, f, "r1"), dims.r1)} sel={f.r1} onPick={set("r1")} max={6} />
-          <BarList title="Mitigação" sub="controle relacionado" data={contar(cross(base, dims, f, "ctrl"), dims.ctrl)} sel={f.ctrl} onPick={set("ctrl")}
-            cor={k => k === "Sem controle" ? "var(--danger)" : "var(--success)"} />
+        <div className="dupla">
+          <Faixa titulo="O que os controles estão segurando" sub="Clique num grau para ver só esses riscos">
+            <Fluxo titulo="Grau inerente vigente" sub="antes dos controles" data={contar(cross(base, dims, f, "gi"), dims.gi, GRAUS).filter(x => GRAUS.includes(x.k)).reverse()} sel={f.gi} onPick={set("gi")} />
+            <Fluxo titulo="Grau residual vigente" sub="depois dos controles" data={contar(cross(base, dims, f, "gr"), dims.gr, GRAUS).filter(x => GRAUS.includes(x.k)).reverse()} sel={f.gr} onPick={set("gr")} />
+          </Faixa>
+          <Distribuicoes id="riscos" itens={[
+            ["r0", "Categoria", <BarList title="Categoria R0" sub="riscos" data={contar(cross(base, dims, f, "r0"), dims.r0)} sel={f.r0} onPick={set("r0")} />, f.r0],
+            ["r1", "Subcategoria", <BarList title="Subcategoria R1" sub="riscos" data={contar(cross(base, dims, f, "r1"), dims.r1)} sel={f.r1} onPick={set("r1")} max={6} />, f.r1],
+            ["ctrl", "Mitigação", <BarList title="Mitigação" sub="controle relacionado" data={contar(cross(base, dims, f, "ctrl"), dims.ctrl)} sel={f.ctrl} onPick={set("ctrl")}
+              cor={k => k === "Sem controle" ? "var(--danger)" : "var(--success)"} />, f.ctrl],
+          ]} />
         </div>
         <Chips f={f} labels={LBL_R} onClear={k => set(k)("")} onClearAll={() => setF({ ...f, r0: "", r1: "", gi: "", gr: "", ctrl: "" })} />
         <div className="table-card">
@@ -472,12 +474,17 @@ function Controles({ toast }) {
       <StatusBar st={st} onReload={reload} toast={toast} />
       {st.err && <div className="alert alert-warn">{st.err}</div>}
       {!d ? <Rodinha /> : <>
-        <div className="grc-charts">
-          <BarList title="Efetividade vigente" sub="última avaliação" data={contar(cross(base, dims, f, "ef"), dims.ef, d.ref.efetividade)} sel={f.ef} onPick={set("ef")} cor={k => EF_COR[k]} />
-          <BarList title="Área" sub="controles" data={contar(cross(base, dims, f, "area"), dims.area)} sel={f.area} onPick={set("area")} max={6} />
-          <BarList title="Frequência" sub="vigente" data={contar(cross(base, dims, f, "freq"), dims.freq)} sel={f.freq} onPick={set("freq")} max={6} />
-          <BarList title="Tipologia" sub="vigente" data={contar(cross(base, dims, f, "tip"), dims.tip)} sel={f.tip} onPick={set("tip")} />
-          <BarList title="Operacionalização" sub="vigente" data={contar(cross(base, dims, f, "op"), dims.op)} sel={f.op} onPick={set("op")} />
+        <div className="dupla">
+          {(() => { const efs = contar(cross(base, dims, f, "ef"), dims.ef, d.ref.efetividade), pa = empilhar(cross(base, dims, f, "area"), dims.area, dims.ef, d.ref.efetividade);
+            return <Faixa titulo="Quais áreas têm controle que funciona" sub="Efetividade vigente, pela última avaliação. Clique para filtrar.">
+              <div className="fx-tiles" style={{ marginBottom: 14 }}>{efs.map(x => <Bloco key={x.k} n={x.n} l={x.k} cor={EF_COR[x.k]} on={f.ef === x.k} dim={!!f.ef} onClick={() => set("ef")(f.ef === x.k ? "" : x.k)} />)}</div>
+              <Empilhada title="Área" sub="controles por efetividade" linhas={pa.linhas} series={pa.series} cor={k => EF_COR[k] || "var(--c-neutral)"} sel={f.area} onPick={set("area")} max={6} />
+            </Faixa>; })()}
+          <Distribuicoes id="controles" itens={[
+            ["freq", "Frequência", <BarList title="Frequência" sub="vigente" data={contar(cross(base, dims, f, "freq"), dims.freq)} sel={f.freq} onPick={set("freq")} max={6} />, f.freq],
+            ["tip", "Tipologia", <BarList title="Tipologia" sub="vigente" data={contar(cross(base, dims, f, "tip"), dims.tip)} sel={f.tip} onPick={set("tip")} />, f.tip],
+            ["op", "Operacionalização", <BarList title="Operacionalização" sub="vigente" data={contar(cross(base, dims, f, "op"), dims.op)} sel={f.op} onPick={set("op")} />, f.op],
+          ]} />
         </div>
         <Chips f={f} labels={LBL_C} onClear={k => set(k)("")} onClearAll={() => setF({ ...f, ef: "", area: "", freq: "", tip: "", op: "" })} />
         <div className="table-card">
@@ -595,6 +602,38 @@ function Alinhar({ p, cas, corpo, areaAntiga, gravacao, onClose, onDone, toast }
   );
 }
 
+// Mapa: macroprocesso → processo → riscos, controles e apontamentos ligados, sem abrir janela.
+function MapaProcessos({ d, base, dims, f, setMacro, onAbrir, onRisco, gravacao }) {
+  const macros = contar(cross(base, dims, f, "macro"), dims.macro), lista = cross(base, dims, f);
+  const [foco, setFoco] = useState(null);
+  const p = lista.find(x => x.item_id === foco) || lista[0];
+  const lig = useMemo(() => { if (!p) return null;
+    const rs = d.riscos.filter(r => r.processo_ids.includes(p.item_id)), rid = new Set(rs.map(r => r.item_id));
+    return { rs, cs: d.controles.filter(c => c.risco_ids.some(x => rid.has(x))), as: d.apontamentos.filter(a => a.aberto && a.risco_ids.some(x => rid.has(x))) }; }, [p, d]);
+  const graus = Object.fromEntries(d.riscos.map(r => [r.item_id, r.grau_residual]));
+  const COR_G = { "Baixo": "#6ee7c0", "Médio": "#fde38a", "Alto": "#ffb36b", "Crítico": "#ff8ba0", "Efetivo": "#6ee7c0", "Parcialmente efetivo": "#fde38a", "Inefetivo": "#ff8ba0", "Inexistente": "#ff8ba0",
+    "Baixa": "#6ee7c0", "Média": "#fde38a", "Alta": "#ffb36b", "Crítica": "#ff8ba0" };
+  const Col = ({ t, itens }) => <div><h5>{t} ({itens.length})</h5>{itens.map(x => <p key={x.id}><i style={{ "--c": COR_G[x.c] || "#c3cfea" }} /><span>{x.t}<small>{x.id} · {x.c || "—"}</small></span></p>)}
+    {!itens.length && <p>Nenhum</p>}</div>;
+  return <div className="mp">
+    <div className="ld-l" data-lista><h4>Macroprocessos</h4>
+      <button type="button" className={`ld-i${!f.macro ? " on" : ""}`} aria-pressed={!f.macro} onClick={() => setMacro("")}><b>Todos</b><small>{cross(base, dims, f, "macro").length} processos</small></button>
+      {macros.map(m => <button key={m.k} type="button" className={`ld-i${f.macro === m.k ? " on" : ""}`} aria-pressed={f.macro === m.k} onClick={() => setMacro(m.k)}><b>{m.k}</b><small>{m.n} processo{m.n === 1 ? "" : "s"}</small></button>)}</div>
+    <div className="ld-l" data-lista><h4>Processos</h4>
+      {lista.slice(0, 200).map(x => { const altos = x.risco_ids.filter(i => ["Alto", "Crítico"].includes(graus[i])).length;
+        return <button key={x.item_id} type="button" className={`ld-i${p && p.item_id === x.item_id ? " on" : ""}`} aria-pressed={!!p && p.item_id === x.item_id} onClick={() => setFoco(x.item_id)}><b>{x.processo}</b>
+          <small>{x.codigo} · {x.risco_ids.length} risco{x.risco_ids.length === 1 ? "" : "s"}{altos ? `, ${altos} alto${altos === 1 ? "" : "s"}` : ""}</small></button>; })}
+      {lista.length > 200 && <p style={{ fontSize: 12, padding: "6px 12px", color: "var(--text-muted)" }}>Mostrando 200 de {lista.length}. Use a busca para achar os outros.</p>}
+      {!lista.length && <p style={{ fontSize: 12.5, padding: "6px 12px", color: "var(--text-muted)" }}>Nenhum processo com esses filtros</p>}</div>
+    {p && lig && <Faixa titulo={p.processo} sub={`${p.codigo} · ${p.area || "—"} · ${p.diretoria || "—"}`} acao={<>
+      <button className="btn btn-primary btn-sm" onClick={() => onAbrir(p.item_id)}>Abrir processo</button>
+      <button className="btn btn-ghost btn-sm" disabled={!gravacao} onClick={() => onRisco(p.item_id)}>+ Risco para este processo</button></>}>
+      <div className="mp-c"><Col t="Riscos" itens={lig.rs.map(r => ({ id: r.codigo, t: r.titulo, c: r.grau_residual }))} />
+        <Col t="Controles" itens={lig.cs.map(c => ({ id: c.codigo, t: c.titulo, c: c.efetividade }))} />
+        <Col t="Apontamentos abertos" itens={lig.as.map(a => ({ id: a.codigo, t: a.titulo, c: a.criticidade }))} /></div></Faixa>}
+  </div>;
+}
+
 const LBL_P = { dire: "Diretoria", area: "Área", macro: "Macroprocesso" };
 function Processos({ toast }) {
   const [st, reload] = useCad();
@@ -604,6 +643,7 @@ function Processos({ toast }) {
   const [modo, setModo] = useState(null);
   React.useEffect(() => { const f = () => { const p = K.lerParam("processos"); if (p && p.item_id && K.livre()) { setSel(String(p.item_id)); setModo(null); } };
     window.addEventListener("grc-param", f); return () => window.removeEventListener("grc-param", f); }, []);
+  const [vis, setVis] = useState("mapa");
   const [alinhar, setAlinhar] = useState(null);        // corpo do formulário à espera do assistente
   const [alinharVolta, setAlinharVolta] = useState(null); // o que foi digitado, para voltar ao formulário
   const [verFech, setVerFech] = useState(false);
@@ -638,13 +678,18 @@ function Processos({ toast }) {
       <StatusBar st={st} onReload={reload} toast={toast} />
       {st.err && <div className="alert alert-warn">{st.err}</div>}
       {!d ? <Rodinha /> : <>
-        <div className="grc-charts">
-          <BarList title="Diretoria" sub="processos" data={contar(cross(base, dims, f, "dire"), dims.dire)} sel={f.dire} onPick={set("dire")} />
-          <BarList title="Área" sub="processos" data={contar(cross(base, dims, f, "area"), dims.area)} sel={f.area} onPick={set("area")} max={6} />
-          <BarList title="Macroprocesso" sub="processos" data={contar(cross(base, dims, f, "macro"), dims.macro)} sel={f.macro} onPick={set("macro")} max={6} />
-        </div>
+        <div className="barra"><Abas rotulo="Visão" valor={vis} onChange={setVis} itens={[["mapa", "Mapa"], ["lista", "Lista"]]} />
+          {vis === "mapa" && <><input className="filter-input" style={{ flex: "0 1 320px" }} placeholder="Buscar ID, macroprocesso ou processo" value={f.q} onChange={e => set("q")(e.target.value)} />
+            <span style={{ flex: 1 }} /><button className="btn btn-primary btn-sm" disabled={!gravacao} onClick={() => { if (!K.livre()) return; setSel(null); setModo("novo"); }}>+ Novo processo</button></>}</div>
+        {vis === "mapa" && <MapaProcessos d={d} base={base} dims={dims} f={f} setMacro={set("macro")} onAbrir={id => { if (!K.livre()) return; setSel(id); setModo(null); }}
+          onRisco={id => { if (!K.livre()) return; setSel(id); setModo("risco"); }} gravacao={gravacao} />}
+        {vis === "lista" && <Distribuicoes id="processos" itens={[
+          ["dire", "Diretoria", <BarList title="Diretoria" sub="processos" data={contar(cross(base, dims, f, "dire"), dims.dire)} sel={f.dire} onPick={set("dire")} />, f.dire],
+          ["area", "Área", <BarList title="Área" sub="processos" data={contar(cross(base, dims, f, "area"), dims.area)} sel={f.area} onPick={set("area")} max={6} />, f.area],
+          ["macro", "Macroprocesso", <BarList title="Macroprocesso" sub="processos" data={contar(cross(base, dims, f, "macro"), dims.macro)} sel={f.macro} onPick={set("macro")} max={6} />, f.macro],
+        ]} />}
         <Chips f={f} labels={LBL_P} onClear={k => set(k)("")} onClearAll={() => setF({ ...f, dire: "", area: "", macro: "" })} />
-        <div className="table-card">
+        {vis === "lista" && <div className="table-card">
           <div style={{ display: "flex", gap: 10, alignItems: "flex-end", padding: 12 }}>
             <input className="filter-input" style={{ minWidth: 260 }} placeholder="Buscar ID, macroprocesso ou processo" value={f.q} onChange={e => set("q")(e.target.value)} />
             <span style={{ flex: 1 }} />
@@ -661,7 +706,7 @@ function Processos({ toast }) {
             </table>
           </div>
           <div style={{ padding: "8px 13px", fontSize: 11, color: "var(--text-muted)", borderTop: "1px solid var(--border)" }}>{rows.length} de {d.processos.length}{rows.length > 400 ? " (mostrando 400)" : ""}</div>
-        </div>
+        </div>}
         {p && cas && !modo && !alinhar && <Modal title={`${p.codigo} · ${(p.processo || "").slice(0, 120)}`} sub={`${p.macro} · ${p.area} · ${p.diretoria}`} onClose={() => setSel(null)}
           foot={<><label style={{ marginRight: "auto", fontSize: 12 }}><input type="checkbox" checked={verFech} onChange={e => setVerFech(e.target.checked)} /> mostrar apontamentos e planos fechados</label>
             <button className="btn btn-ghost" disabled={!gravacao} onClick={() => setModo("risco")}>+ Risco para este processo</button>
@@ -709,6 +754,7 @@ function PlanosPropostos({ toast }) {
   const alerta = c => c.aviso ? "Apontamento não confere" : (c.plano && c.plano !== "ok") ? c.plano : null;
   const rows = C.filter(c => (!f.status || c.status === f.status) && (!f.alerta || alerta(c)) &&
     (!f.q || norm(`${c.apontamento} ${c.descricao} ${c.area} ${c.solicitante}`).includes(norm(f.q))));
+  const [parte, maisPl] = K.useParte(rows, JSON.stringify(f));
   const c = sel && C.find(x => x.item_id === sel);
   const conta = s => C.filter(x => x.status === s).length;
   const decidir = dec => gravar(`planos-propostos/${c.item_id}/decisao`, { etag: c.etag, decisao: dec, comentario: com }, toast, setSaving,
@@ -722,33 +768,30 @@ function PlanosPropostos({ toast }) {
       {amb === "beta" && <div className="alert" style={{ marginBottom: 14, fontSize: 12.5, background: "var(--surface)", border: "1px solid var(--border)" }}>
         No SharePoint beta a decisão grava só no site de teste. Em Produção, depois do ajuste, é o fluxo de cadastro de plano que cria o plano e manda o e-mail ao solicitante quando o status vira Aprovado ou Reprovado.</div>}
       {st.err && <div className="alert alert-warn">{st.err}</div>}
-      <div className="kpi-grid">
-        <Kpi label="Em análise" val={conta("Em análise")} cls="c-amber" onClick={() => setF({ ...f, status: "Em análise", alerta: "" })} active={f.status === "Em análise" && !f.alerta} />
-        <Kpi label="Aprovados" val={conta("Aprovado")} cls="c-green" onClick={() => setF({ ...f, status: "Aprovado", alerta: "" })} active={f.status === "Aprovado" && !f.alerta} />
-        <Kpi label="Reprovados" val={conta("Reprovado")} cls="c-slate" onClick={() => setF({ ...f, status: "Reprovado", alerta: "" })} active={f.status === "Reprovado"} />
-        <Kpi label="Para conferir" val={C.filter(alerta).length} cls="c-red" onClick={() => setF({ ...f, status: "", alerta: "1" })} active={!!f.alerta} />
+      {st.data && <Faixa titulo={conta("Em análise") ? `${conta("Em análise")} plano(s) esperando o aceite do GRC` : "Nenhum plano esperando o GRC agora"} sub="Planos de ação que as áreas sugeriram. Clique numa situação para trocar a lista.">
+        <div className="fx-tiles">
+          <Bloco n={conta("Em análise")} l="Em análise" cor="var(--c-err)" on={f.status === "Em análise" && !f.alerta} dim onClick={() => setF({ ...f, status: "Em análise", alerta: "" })} />
+          <Bloco n={conta("Aprovado")} l="Aprovados" cor="var(--c-ok)" on={f.status === "Aprovado" && !f.alerta} dim onClick={() => setF({ ...f, status: "Aprovado", alerta: "" })} />
+          <Bloco n={conta("Reprovado")} l="Reprovados" cor="var(--c-slate)" on={f.status === "Reprovado"} dim onClick={() => setF({ ...f, status: "Reprovado", alerta: "" })} />
+          <Bloco n={C.filter(alerta).length} l="Para conferir" cor="var(--c-new)" on={!!f.alerta} dim onClick={() => setF({ ...f, status: "", alerta: "1" })} />
+        </div></Faixa>}
+      <div className="barra">
+        <input className="filter-input" style={{ flex: "0 1 380px" }} placeholder="Buscar apontamento, descrição, área, solicitante" value={f.q} onChange={e => setF({ ...f, q: e.target.value })} />
+        <Sel label="Status" value={f.status} onChange={v => setF({ ...f, status: v })} options={["Em análise", "Aprovado", "Reprovado"]} />
       </div>
-      <div className="table-card">
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", padding: 12 }}>
-          <input className="filter-input" style={{ minWidth: 240 }} placeholder="Buscar apontamento, descrição, área, solicitante" value={f.q} onChange={e => setF({ ...f, q: e.target.value })} />
-          <Sel label="Status" value={f.status} onChange={v => setF({ ...f, status: v })} options={["Em análise", "Aprovado", "Reprovado"]} />
-        </div>
-        {st.loading && !st.data ? <Rodinha /> : (
-          <div style={{ overflow: "auto", maxHeight: "60vh" }}>
-            <table className="grc-t">
-              <thead className="sticky"><tr><th>Status</th><th>Apontamento</th><th>Plano proposto</th><th>Área</th><th>Prazo</th><th>Solicitante</th><th>Enviado</th><th>Conferência</th></tr></thead>
-              <tbody>{rows.map(x => tr(() => { if (!K.livre()) return; setSel(x.item_id); setCom(""); setErro(null); }, x.sim, <>
-                <td><span className="badge" style={{ color: COR_ST[x.status], border: `1px solid ${COR_ST[x.status]}`, background: "transparent" }}>{x.status}</span></td>
-                <td className="cell-mono">{x.apontamento}</td><td className="w"><div className="clip" title={x.descricao}>{x.descricao}</div></td>
-                <td>{x.area}</td><td className="cell-mono">{fmtD(x.prazo)}</td><td style={{ fontSize: 11.5 }}>{x.solicitante || "—"}</td>
-                <td className="cell-mono">{fmtD(x.criado)}</td>
-                <td style={{ fontSize: 11.5, color: alerta(x) ? "var(--danger)" : "var(--text-muted)" }}>{alerta(x) || (x.plano === "ok" ? x.planos_ids.join(", ") : "—")}</td></>, x.item_id))}
-                {!rows.length && vazio("Nenhum cadastro com esses filtros", 8)}</tbody>
-            </table>
-          </div>)}
-        <div style={{ padding: "8px 13px", fontSize: 11, color: "var(--text-muted)", borderTop: "1px solid var(--border)" }}>
+      {st.loading && !st.data ? <Rodinha /> : <>
+        <div className="fila g">{parte.map(x => { const al = alerta(x);
+          return <button key={x.item_id} type="button" data-abrir className={`fc${al ? " al" : ""}`} onClick={() => { if (!K.livre()) return; setSel(x.item_id); setCom(""); setErro(null); }}>
+            <div className="fc-l"><span className="badge" style={{ color: COR_ST[x.status], background: `color-mix(in srgb,${COR_ST[x.status]} 11%,transparent)` }}>{x.status}</span><span className="sp" /><span>enviado em {fmtD(x.criado)}</span></div>
+            <h5>{x.descricao}</h5><small>Responde a {x.apontamento}{x.ap_titulo ? ` · ${x.ap_titulo.slice(0, 90)}` : ""}</small>
+            <div className="fc-m"><span><em>Área</em>{x.area || "—"}</span><span><em>Prazo</em>{fmtD(x.prazo)}</span><span style={{ overflowWrap: "anywhere" }}><em>Solicitante</em>{x.solicitante || "—"}</span></div>
+            <div style={{ marginTop: 10, fontSize: 12.5, color: al ? "var(--danger)" : "var(--text-muted)" }}><small>Conferência: </small>{al || (x.plano === "ok" ? x.planos_ids.join(", ") : "—")}</div>
+          </button>; })}
+          {!rows.length && <div className="fc" style={{ cursor: "default", textAlign: "center", color: "var(--text-muted)" }}>Nenhum cadastro com esses filtros</div>}</div>
+        {maisPl && <div style={{ marginBottom: 10 }}>{maisPl}</div>}
+        <div style={{ padding: "0 6px", fontSize: 12, color: "var(--text-muted)" }}>
           {rows.length} de {C.length} · CADASTRO_PLANOS_DE_ACAO · "Conferência" compara cada aprovado com os planos do apontamento (mesma descrição)</div>
-      </div>
+      </>}
       {c && <Modal fixo oculto={saving} title={`Plano proposto para ${c.apontamento}`} sub={`${c.status} · enviado em ${fmtD(c.criado)} por ${c.solicitante || "—"}`} onClose={() => setSel(null)}
         foot={c.status !== "Em análise" ? <button className="btn btn-ghost" onClick={() => setSel(null)}>Fechar</button> : <>
           {!pode ? <span style={{ marginRight: "auto", fontSize: 12, color: "var(--text-muted)" }}>{amb === "prd" ? "Travado em Produção até o ajuste do fluxo de cadastro de plano." : "Aguarde a atualização terminar."}</span>

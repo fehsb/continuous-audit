@@ -1,0 +1,60 @@
+{
+ "Testes": {
+  "botão: Com erro # # A última execução falhou": "mesmo cartão; a explicação aparece ao passar o mouse e em telas menores",
+  "botão: Em tratamento # # Já têm apontamento aberto": "mesmo cartão; a explicação aparece ao passar o mouse e em telas menores",
+  "botão: Novo achado # # Encontraram algo pela primeira vez": "mesmo cartão; a explicação aparece ao passar o mouse e em telas menores",
+  "botão: Persistente # # Continuam encontrando o mesmo": "mesmo cartão; a explicação aparece ao passar o mouse e em telas menores",
+  "botão: Reincidente # # Voltaram depois de resolvidos": "mesmo cartão; a explicação aparece ao passar o mouse e em telas menores",
+  "botão: Sem achados # # Rodaram e não encontraram nada": "mesmo cartão; a explicação aparece ao passar o mouse e em telas menores",
+  "campo: Buscar...": "mesmo campo, com texto mais claro"
+ },
+ "Falsos Positivos": {
+  "botão na lista: Remover": "a tabela virou cartões por teste, com os mesmos dados",
+  "coluna: Critérios": "a tabela virou cartões por teste, com os mesmos dados",
+  "coluna: Data": "a tabela virou cartões por teste, com os mesmos dados",
+  "coluna: Marcado por": "a tabela virou cartões por teste, com os mesmos dados"
+ },
+ "Dashboard": {
+  "botão: + View": "só o nome mudou: Visão",
+  "botão: Vidro (índigo e ciano)": "só o nome mudou: Azul CERC"
+ },
+ "Pedidos de Prazo": {
+  "botão: Avaliação pendente": "blocos da faixa azul",
+  "botão: Em deliberação comitê": "blocos da faixa azul",
+  "botão: Pendente aprovação": "blocos da faixa azul",
+  "indicador: Aprovado": "blocos da faixa azul",
+  "indicador: Avaliação pendente": "blocos da faixa azul",
+  "indicador: Em deliberação comitê": "blocos da faixa azul",
+  "indicador: Pendente aprovação": "blocos da faixa azul",
+  "indicador: Reprovado": "blocos da faixa azul",
+  "indicador: Total": "blocos da faixa azul",
+  "coluna: Apontamento": "a tabela virou cartões, com os mesmos dados",
+  "coluna: Aprovador": "a tabela virou cartões, com os mesmos dados",
+  "coluna: Crit.": "a tabela virou cartões, com os mesmos dados",
+  "coluna: Origem": "a tabela virou cartões, com os mesmos dados",
+  "coluna: Pedido": "a tabela virou cartões, com os mesmos dados",
+  "coluna: Plano": "a tabela virou cartões, com os mesmos dados",
+  "coluna: Prazo atual": "a tabela virou cartões, com os mesmos dados",
+  "coluna: Prazo desejado": "a tabela virou cartões, com os mesmos dados",
+  "coluna: RAS": "a tabela virou cartões, com os mesmos dados",
+  "coluna: Repact.": "a tabela virou cartões, com os mesmos dados",
+  "coluna: Status": "a tabela virou cartões, com os mesmos dados"
+ },
+ "Planos propostos": {
+  "coluna: Apontamento": "a tabela virou cartões, com os mesmos dados",
+  "coluna: Conferência": "a tabela virou cartões, com os mesmos dados",
+  "coluna: Enviado": "a tabela virou cartões, com os mesmos dados",
+  "coluna: Plano proposto": "a tabela virou cartões, com os mesmos dados",
+  "coluna: Prazo": "a tabela virou cartões, com os mesmos dados",
+  "coluna: Solicitante": "a tabela virou cartões, com os mesmos dados",
+  "coluna: Status": "a tabela virou cartões, com os mesmos dados",
+  "coluna: Área": "a tabela virou cartões, com os mesmos dados",
+  "indicador: Aprovados": "blocos da faixa azul",
+  "indicador: Em análise": "blocos da faixa azul",
+  "indicador: Para conferir": "blocos da faixa azul",
+  "indicador: Reprovados": "blocos da faixa azul"
+ },
+ "Controles": {
+  "título: Efetividade vigente": "blocos da faixa azul: Efetivo, Parcialmente efetivo, Inefetivo"
+ }
+}

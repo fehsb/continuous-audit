@@ -23,7 +23,7 @@ const CSS = `.estr-grid{display:grid;grid-template-columns:minmax(300px,380px) 1
 .estr-list{max-height:calc(100vh - 290px);overflow:auto}.estr-it{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--border);background:none;padding:9px 12px;cursor:pointer;color:inherit;font:inherit}
 .estr-it:hover{background:var(--row-hover)}.estr-it.on{background:var(--primary-soft);box-shadow:inset 3px 0 0 var(--primary)}
 .estr-panel{border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--surface-alt)}
-.estr-panel h4{margin:0 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-subtle)}
+.estr-panel h4{margin:0 0 6px;font-size:12.5px;font-weight:500;color:var(--text-muted)}
 .estr-kv{display:grid;grid-template-columns:92px 1fr;gap:2px 8px;font-size:12.5px}.estr-kv>span:nth-child(odd){color:var(--text-muted)}
 .estr-tabs{display:flex;gap:2px;border-bottom:1px solid var(--border);margin-top:10px;overflow-x:auto}
 .estr-tabs button{border:0;background:none;padding:8px 12px;color:var(--text-muted);font:inherit;font-weight:600;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
@@ -507,6 +507,18 @@ function DetMud({ m, abrir, gravacao }) {
 }
 
 // ── Tela ────────────────────────────────────────────────────────────────────
+// Sem área escolhida: quem está em cada diretoria (a diretoria principal, deduzida dos itens vivos).
+function QuadroAreas({ ix, itens, onAbrir }) {
+  const g = {}; itens.forEach(a => { const k = ix.dirPrinc(a.i) || ""; (g[k] = g[k] || []).push(a); });
+  const ks = Object.keys(g).sort((x, y) => !x - !y || g[y].length - g[x].length);
+  return <><Nota style={{ marginBottom: 10 }}>Áreas por diretoria. Clique numa área para ver o detalhe e fazer mudanças.</Nota>
+    <div className="eo" data-lista>{ks.map(k => <div key={k || "-"}><h4>{k ? ix.D[k]?.n : "Sem diretoria"}<small>{g[k].length} área{g[k].length === 1 ? "" : "s"}</small></h4>
+      {g[k].map(a => { const ac = ix.achados(a.i), v = ix.vig(a.i);
+        return <button key={a.i} type="button" onClick={() => onAbrir(a.i)}><b>{a.n}</b><small>{a.dono?.nome || a.dono?.login || "sem dono"}</small><small>{v.proc} proc · {v.ctrl} ctrl · {v.apo} apont</small>
+          {ac[0] && <span style={{ display: "inline-block", marginTop: 6 }}><B k={ac[0][0]}>{ac[0][1]}</B></span>}</button>; })}</div>)}</div>
+    {!itens.length && <Nota style={{ padding: 24, textAlign: "center" }}>Nada com esse filtro.</Nota>}</>;
+}
+
 const FA = { todas: "Todas", dono: "Dono fora do RH", multi: "Em mais de 1 diretoria", depto: "Depto do dono ≠ diretoria", ctrl: "Controle fora do processo", nada: "Nada vigente", inativas: "Desativadas" };
 const FP = { todas: "Todas", fora: "Fora do RH", donos: "Donos de área ou diretoria", texto: "Só no texto do controle" };
 
@@ -543,9 +555,7 @@ function Estrutura({ toast }) {
     {!d.hr_ok && <div className="alert alert-warn">A tabela de funcionários não respondeu ({d.hr_erro}). Sem ela não há confronto com o RH e a troca de dono fica indisponível.</div>}
     {faltam.length > 0 && <div className="alert" style={{ fontSize: 12.5 }}>Falta a coluna Sim/Não <strong>Ativa</strong> (padrão Sim) em {faltam.join(", ")} neste site. Até lá não dá para desativar ou inativar itens dessas listas; mover e trocar dono funcionam.</div>}
     <Nota style={{ marginBottom: 10 }}>Bases: lista <strong>Áreas</strong> ({d.areas.length}), lista <strong>Diretorias</strong> ({d.dirs.length}) e tabela de funcionários do RH ({d.pessoas.length} pessoas), no site {d.site}.</Nota>
-    <div style={{ display: "flex", gap: 6, marginBottom: 12, flexWrap: "wrap" }}>
-      {views.map(([k, t, n]) => <button key={k} className={`btn btn-sm ${view === k ? "btn-primary" : "btn-ghost"}`} onClick={() => ir(k)}>{t} <span style={{ opacity: .75 }}>{n}</span></button>)}
-    </div>
+    <div style={{ marginBottom: 12 }}><K.Abas rotulo="Ver" valor={view} onChange={v => ir(v)} itens={views.map(([k, t, n]) => [k, `${t} ${n}`])} /></div>
     <div className="estr-grid">
       <div className="table-card" style={{ margin: 0 }}>
         <div style={{ padding: 10, borderBottom: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 8 }}>
@@ -553,7 +563,7 @@ function Estrutura({ toast }) {
           {view === "areas" && <select className="sel-filter" value={fd} onChange={e => setFd(e.target.value)}><option value="">Todas as diretorias</option>{d.dirs.map(x => <option key={x.i} value={x.i}>{x.n}</option>)}</select>}
           {(view === "areas" || view === "pessoas") && <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
             {Object.entries(view === "areas" ? FA : FP).map(([k, t]) => { const n = view === "areas" ? d.areas.filter(a => fa(a, k)).length : Object.values(ix.pes).filter(p => fp(p, k)).length;
-              return <button key={k} className={`btn btn-sm ${f === k ? "btn-primary" : "btn-ghost"}`} style={{ fontSize: 12, padding: "2px 9px" }} onClick={() => setF(k)}>{t} <span style={{ opacity: .7 }}>{n}</span></button>; })}
+              return <button key={k} className={`btn btn-sm ${f === k ? "btn-primary" : "btn-ghost"}`} style={{ fontSize: 12, padding: "2px 9px" }} onClick={() => setF(k)}>{t} <span style={{ opacity: .95 }}>{n}</span></button>; })}
           </div>}
         </div>
         <div className="estr-list">
@@ -580,7 +590,8 @@ function Estrutura({ toast }) {
           : sD ? <DetDir ix={ix} x={sD} abrir={setOp} ir={ir} gravacao={gravacao} />
           : sP ? <DetPessoa ix={ix} p={sP} abrir={setOp} gravacao={gravacao} />
           : sM ? <DetMud m={sM} abrir={setOp} gravacao={gravacao} />
-          : <Nota style={{ padding: 30, textAlign: "center" }}>Escolha {view === "areas" ? "uma área" : view === "dirs" ? "uma diretoria" : view === "pessoas" ? "uma pessoa" : "uma mudança"} na lista para ver o detalhe.</Nota>}
+          : view === "areas" ? <QuadroAreas ix={ix} itens={itens} onAbrir={setSel} />
+          : <Nota style={{ padding: 30, textAlign: "center" }}>Escolha {view === "dirs" ? "uma diretoria" : view === "pessoas" ? "uma pessoa" : "uma mudança"} na lista para ver o detalhe.</Nota>}
       </div>
     </div>
     {op?.op === "mover" && <OpMover ix={ix} {...op} {...pp} />}

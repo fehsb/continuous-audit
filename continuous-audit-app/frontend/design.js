@@ -7,7 +7,7 @@
   const norm = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
   const bg = document.createElement("div"); bg.className = "ag-bg"; bg.setAttribute("aria-hidden", "true");
-  bg.innerHTML = '<i class="ag-orb o1"></i><i class="ag-orb o2"></i><i class="ag-orb o3"></i><i class="ag-orb o4"></i>';
+  bg.innerHTML = '<i class="ag-fita f1"></i><i class="ag-fita f2"></i>';
   document.body.prepend(bg);
 
   // ── Pílula que desliza até o item ativo do menu ──
@@ -37,7 +37,7 @@
   function chartDefaults() {
     if (!window.Chart) return;
     const C = Chart.defaults;
-    C.font.family = "Inter, system-ui, sans-serif"; C.font.size = 12;
+    C.font.family = "Poppins, system-ui, sans-serif"; C.font.size = 12;
     C.animation.duration = RM ? 0 : 900; C.animation.easing = "easeOutQuart";
     C.elements.bar.borderRadius = 8; C.elements.line.tension = .4; C.elements.point.radius = 0;
     C.elements.arc.borderWidth = 0;
@@ -51,7 +51,7 @@
   chartDefaults();
 
   // Cor da barra do sistema no celular acompanha o tema
-  const corBarra = () => { const m = $('meta[name="theme-color"]'); if (m) m.content = document.documentElement.dataset.theme === "dark" ? "#06080f" : "#f2f4f9"; };
+  const corBarra = () => { const m = $('meta[name="theme-color"]'); if (m) m.content = document.documentElement.dataset.theme === "dark" ? "#040a1f" : "#eef2fa"; };
   corBarra();
   new MutationObserver(corBarra).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
