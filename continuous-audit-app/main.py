@@ -1764,6 +1764,22 @@ class FalsePositiveIn(BaseModel):
     row_data:       Optional[dict] = None   # business columns of the originating row
 
 
+class FalsePositiveItem(BaseModel):
+    match_criteria: Optional[list] = None
+    row_hash:       Optional[str] = None
+    row_data:       Optional[dict] = None
+
+
+class FalsePositiveBatchIn(BaseModel):
+    test_name: str
+    note:      Optional[str] = ""
+    items:     list[FalsePositiveItem] = []
+
+
+FP_LOTE_MAX = 500          # a tela de achados mostra no máximo 500 linhas
+_PARAM_MAX  = 400_000      # o Databricks recusa mais de ~1 milhão de caracteres em parâmetros
+
+
 def _normalize_criteria(raw) -> list:
     """Validate & normalize match_criteria into a list of 1–3 {column, value} predicates."""
     if not raw or not isinstance(raw, list):
@@ -1881,6 +1897,104 @@ def mark_false_positive(body: FalsePositiveIn, user: User = Depends(get_user)):
     return {"fp_id": fp_id}
 
 
+def _chave_criterios(criteria) -> str:
+    """Mesma regra = mesmos campos e valores, em qualquer ordem."""
+    return json.dumps(sorted([c["column"], "" if c.get("value") is None else str(c.get("value"))]
+                             for c in criteria), ensure_ascii=False)
+
+
+def _em_partes(itens: list, limite: int = _PARAM_MAX):
+    """Divide a lista em JSONs que cabem num parâmetro. Uma linha gigante vai sem os dados de referência."""
+    parte, tam = [], 0
+    for it in itens:
+        n = len(json.dumps(it, ensure_ascii=False))
+        if n > limite:
+            it = {**it, "rd": "{}"}
+            n = len(json.dumps(it, ensure_ascii=False))
+        if parte and tam + n > limite:
+            yield json.dumps(parte, ensure_ascii=False)
+            parte, tam = [], 0
+        parte.append(it); tam += n + 2
+    if parte:
+        yield json.dumps(parte, ensure_ascii=False)
+
+
+_FP_INSERT_LOTE = (
+    f"INSERT INTO {CATALOG}.{SCHEMA}.tb_false_positives "
+    "(fp_id, test_name, row_hash, match_criteria, marked_by, marked_at, note, active) "
+    "SELECT x.id, %(tn)s, x.rh, x.mc, %(by)s, %(now)s, %(note)s, true "
+    "FROM (SELECT explode(from_json(%(j)s, 'array<struct<id:string,rh:string,mc:string>>')) AS x)"
+)
+_FP_HISTORY_INSERT_LOTE = (
+    f"INSERT INTO {CATALOG}.{SCHEMA}.tb_false_positives_history "
+    "(fp_history_id, fp_id, event_type, test_name, row_hash, row_data, note, actor, event_at) "
+    "SELECT x.hid, x.id, 'marked', %(tn)s, x.rh, x.rd, %(note)s, %(by)s, %(now)s "
+    "FROM (SELECT explode(from_json(%(j)s, 'array<struct<hid:string,id:string,rh:string,rd:string>>')) AS x)"
+)
+
+
+@app.post("/api/false-positives/batch", status_code=201)
+def mark_false_positives_batch(body: FalsePositiveBatchIn, user: User = Depends(get_user)):
+    """Marca vários achados de uma vez. Cada regra gravada é igual à da marcação individual (o job não muda).
+
+    Tudo é validado antes e entra num comando só: ou grava todas as regras, ou nenhuma. Linhas que dão
+    a mesma regra viram uma só, e regra que já existe ativa neste teste não é duplicada."""
+    if not body.note or not body.note.strip():
+        raise HTTPException(400, "O comentário é obrigatório ao marcar um Falso Positivo")
+    if not body.items:
+        raise HTTPException(400, "Selecione ao menos um achado")
+    if len(body.items) > FP_LOTE_MAX:
+        raise HTTPException(400, f"Marque no máximo {FP_LOTE_MAX} achados por vez")
+    novos = {}
+    for it in body.items:
+        crit = _normalize_criteria(it.match_criteria)
+        novos.setdefault(_chave_criterios(crit), (it, crit))
+    try:
+        ativos = db.query(
+            f"SELECT match_criteria FROM {CATALOG}.{SCHEMA}.tb_false_positives "
+            "WHERE test_name = %(n)s AND active = true", {"n": body.test_name})
+    except Exception as e:
+        raise HTTPException(503, f"Não foi possível conferir os falsos positivos atuais. Nada foi gravado. ({str(e)[:150]})")
+    ja = set()
+    for a in ativos:
+        try:
+            ja.add(_chave_criterios(json.loads(a.get("match_criteria") or "[]")))
+        except Exception:
+            pass   # regra antiga em outro formato: não serve de comparação
+    gravar = [{"id": str(uuid.uuid4()), "hid": str(uuid.uuid4()), "rh": it.row_hash or "",
+               "mc": json.dumps(crit, ensure_ascii=False), "rd": json.dumps(it.row_data or {}, default=str, ensure_ascii=False)}
+              for k, (it, crit) in novos.items() if k not in ja]
+    repetidos = len(novos) - len(gravar)
+    if gravar:
+        base = {"tn": body.test_name, "by": user.email, "now": now_brt(), "note": body.note.strip()}
+        principal = json.dumps([{k: g[k] for k in ("id", "rh", "mc")} for g in gravar], ensure_ascii=False)
+        if len(principal) > _PARAM_MAX * 2:
+            raise HTTPException(400, "Os campos escolhidos têm textos longos demais para gravar de uma vez. Marque menos achados ou escolha outros campos.")
+        try:
+            db.execute(_FP_INSERT_LOTE, {**base, "j": principal})
+        except Exception as e:
+            raise HTTPException(400, f"Não foi possível marcar os falsos positivos: {str(e)[:300]}")
+        for parte in _em_partes([{k: g[k] for k in ("hid", "id", "rh", "rd")} for g in gravar]):
+            try:
+                db.execute(_FP_HISTORY_INSERT_LOTE, {**base, "j": parte})
+            except Exception as e:
+                print("[fp-lote] histórico não gravado:", str(e)[:200], flush=True)   # não desfaz a marcação
+    return {"criados": len(gravar), "ja_existiam": repetidos, "achados": len(body.items),
+            "fp_ids": [g["id"] for g in gravar]}
+
+
+def _execute_com_retentativa(sql_text: str, params: dict, tentativas: int = 4) -> None:
+    """Alterações quase juntas na mesma tabela fazem o Databricks recusar uma delas; repetir resolve.
+    Só para comandos que podem rodar duas vezes sem efeito a mais."""
+    for i in range(tentativas):
+        try:
+            return db.execute(sql_text, params)
+        except Exception as e:
+            if i == tentativas - 1 or not re.search(r"concurrent|conflict", str(e), re.I):
+                raise
+            time.sleep(0.4 * (i + 1))
+
+
 @app.delete("/api/false-positives/{fp_id}")
 def unmark_false_positive(fp_id: str, user: User = Depends(get_user)):
     # Fetch existing record so we can log it fully in history
@@ -1892,10 +2006,13 @@ def unmark_false_positive(fp_id: str, user: User = Depends(get_user)):
         fp = fp_rows[0] if fp_rows else {}
     except Exception:
         fp = {}
-    db.execute(
-        f"UPDATE {CATALOG}.{SCHEMA}.tb_false_positives SET active = false WHERE fp_id = %(id)s",
-        {"id": fp_id}
-    )
+    try:
+        _execute_com_retentativa(
+            f"UPDATE {CATALOG}.{SCHEMA}.tb_false_positives SET active = false WHERE fp_id = %(id)s",
+            {"id": fp_id}
+        )
+    except Exception as e:
+        raise HTTPException(400, f"Não foi possível remover o falso positivo: {str(e)[:300]}")
     _log_fp_history(
         fp_id,
         fp.get("test_name", ""),

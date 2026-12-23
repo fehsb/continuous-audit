@@ -369,6 +369,9 @@ const { useState, useEffect, useCallback, useRef, useMemo } = React;
 // ── Shared hooks ─────────────────────────────────────────────────────────────
 // Close a modal on Escape (#5). Uses a mount-ordered stack so Esc only closes
 // the TOPMOST open modal — a nested confirm no longer drags its parent along.
+// Toda janela vai direto no <body>. Dentro da página ela abria fora da área visível quando a lista era longa:
+// a tela escurecia e parecia travada.
+const Overlay = props => ReactDOM.createPortal(<div {...props}/>, document.body);
 const __escStack = [];
 function useEscToClose(onClose) {
   const cbRef = useRef(onClose);
@@ -463,6 +466,7 @@ const api = {
   searchEntries:     (q, openOnly)  => req("GET",    `/risk-entries?q=${encodeURIComponent(q||"")}&open_only=${openOnly!==false}`),
   getHashes:         (id)           => req("GET",    `/tests/${id}/hashes`),
   markFP:            (body)         => gravando("Marcando falso positivo", `fp ${body?.row_hash || JSON.stringify(body?.match_criteria || "")}`, () => req("POST",   "/false-positives", body)),
+  markFPs:           (body)         => gravando(`Marcando ${body.items.length} achados como falso positivo`, `fps ${body.test_name}`, () => req("POST", "/false-positives/batch", body), [], "Falsos positivos marcados"),
   unmarkFP:          (fp_id)        => gravando("Removendo o falso positivo", `unfp ${fp_id}`, () => req("DELETE",  `/false-positives/${fp_id}`)),
   listFPs:           (testId)       => req("GET",     `/tests/${testId}/false-positives`),
   getAllFPs:         ()             => req("GET",      "/false-positives"),
@@ -1386,9 +1390,17 @@ function AchadosTab({testId, testName, toast=()=>{}, drill=null, onDrillConsumed
 }
 
 // ── FPMarkModal ────────────────────────────────────────────────────────────────
-function FPMarkModal({row, columns, onConfirm, onClose}) {
-  useEscToClose(onClose);
-  const [selected, setSelected] = useState([]);   // column names, max 3
+// rows = achados escolhidos (um ou vários); outros = os demais na tela, para avisar se a regra pega mais do que o escolhido.
+function FPMarkModal({rows, outros=[], columns, sugeridos=[], onConfirm, onClose}) {
+  const row = rows[0], varios = rows.length > 1;
+  const [gravando_, setGravando_] = useState(false), [erro, setErro] = useState(null);
+  const fechar = () => { if (!gravando_) onClose(); };
+  async function confirmar() {
+    setGravando_(true); setErro(null);
+    try { await onConfirm(note.trim(), criterios); } catch(e) { setErro(e.message || String(e)); setGravando_(false); }
+  }
+  useEscToClose(fechar);
+  const [selected, setSelected] = useState(() => sugeridos.filter(c => (columns||[]).includes(c)).slice(0,3));   // column names, max 3
   const [note,     setNote]     = useState("");
 
   const cols = (columns || []).filter(c => c !== "ArchiveDate" && !c.startsWith("_"));
@@ -1400,24 +1412,31 @@ function FPMarkModal({row, columns, onConfirm, onClose}) {
   }
 
   // Preserve column order as it appears in the table
-  const criteria = cols
-    .filter(c => selected.includes(c))
-    .map(c => ({column: c, value: row[c] == null ? "" : String(row[c])}));
+  const marcadas = cols.filter(c => selected.includes(c));
+  const criterios = r => marcadas.map(c => ({column: c, value: r[c] == null ? "" : String(r[c])}));
+  const criteria = criterios(row);
   const canConfirm = criteria.length >= 1 && note.trim();
+  // Achados com os mesmos valores nos campos escolhidos viram uma regra só.
+  const chave = r => JSON.stringify(criterios(r).map(c => c.value));
+  const chaves = new Set(rows.map(chave));
+  const regras = [...new Map(rows.map(r => [chave(r), criterios(r)])).values()];
+  const aMais = marcadas.length ? outros.filter(r => chaves.has(chave(r))).length : 0;
+  const valores = c => new Set(rows.map(r => r[c] == null ? "" : String(r[c]))).size;
 
   return (
-    <div className="overlay" style={{zIndex:300}} onMouseDown={e=>e.target===e.currentTarget&&onClose()}>
+    <Overlay className="overlay" style={{zIndex:300}} onMouseDown={e=>e.target===e.currentTarget&&fechar()}>
       <div className="modal" role="dialog" aria-modal="true" style={{width:580,maxHeight:"92vh",display:"flex",flexDirection:"column"}}>
         <div className="modal-head">
           <div>
-            <div className="modal-title">Marcar como falso positivo</div>
-            <div className="modal-sub">Escolha de 1 a 3 campos que identificam este falso positivo</div>
+            <div className="modal-title">{varios ? `Marcar ${rows.length} achados como falso positivo` : "Marcar como falso positivo"}</div>
+            <div className="modal-sub">{varios ? "Escolha de 1 a 3 campos que identificam cada achado" : "Escolha de 1 a 3 campos que identificam este falso positivo"}</div>
           </div>
-          <button className="btn btn-ghost btn-sm" aria-label="Fechar" title="Fechar" onClick={onClose}><Icon name="x" size={15}/></button>
+          <button className="btn btn-ghost btn-sm" aria-label="Fechar" title="Fechar" disabled={gravando_} onClick={fechar}><Icon name="x" size={15}/></button>
         </div>
 
         <div className="modal-body" style={{overflowY:"auto"}}>
           <div style={{fontSize:12.5,color:"var(--text-muted)",marginBottom:12,lineHeight:1.55}}>
+            {varios && <>Os campos valem para todos: cada achado entra com os <strong>próprios valores</strong>. </>}
             Um achado futuro será tratado como este falso positivo quando <strong>todos</strong> os
             campos selecionados tiverem exatamente estes valores — independente da data de execução
             ou dos demais campos.
@@ -1442,7 +1461,7 @@ function FPMarkModal({row, columns, onConfirm, onClose}) {
                     <div style={{fontSize:10,fontFamily:"var(--mono)",color:"var(--text-muted)",
                                  textTransform:"uppercase",letterSpacing:".4px"}}>{c}</div>
                     <div style={{fontSize:13,color:"var(--text)",wordBreak:"break-word"}}>
-                      {val !== "" ? val : <em style={{color:"var(--text-subtle)"}}>(vazio)</em>}
+                      {varios && valores(c) > 1 ? <>{valores(c)} valores diferentes <span style={{color:"var(--text-muted)"}}>· ex.: {val || "(vazio)"}</span></> : val !== "" ? val : <em style={{color:"var(--text-subtle)"}}>(vazio)</em>}
                     </div>
                   </div>
                 </label>
@@ -1450,6 +1469,7 @@ function FPMarkModal({row, columns, onConfirm, onClose}) {
             })}
           </div>
           <div style={{fontSize:11,color:"var(--text-subtle)",marginBottom:14,textAlign:"right"}}>
+            {sugeridos.length > 0 && selected.length > 0 && selected.every(c => sugeridos.includes(c)) && <span style={{float:"left"}}>Já vieram os campos da última marcação deste teste</span>}
             {selected.length}/3 selecionados
           </div>
 
@@ -1457,7 +1477,8 @@ function FPMarkModal({row, columns, onConfirm, onClose}) {
           {criteria.length > 0 && (
             <div style={{background:"var(--surface-alt)",border:"1px solid var(--border)",
                          borderRadius:"var(--rs)",padding:"10px 12px",marginBottom:14,fontSize:12.5,lineHeight:1.7}}>
-              <span style={{color:"var(--text-muted)"}}>Regra: </span>
+              {varios && <div><strong>{regras.length} regra{regras.length>1?"s":""}</strong> para {rows.length} achados{regras.length < rows.length ? " (achados com valores iguais viram uma regra só)" : ""}</div>}
+              <span style={{color:"var(--text-muted)"}}>{varios ? "Exemplo: " : "Regra: "}</span>
               {criteria.map((c,i)=>(
                 <span key={c.column}>
                   {i>0 && <span style={{color:"var(--primary)",fontWeight:700}}> E </span>}
@@ -1471,23 +1492,30 @@ function FPMarkModal({row, columns, onConfirm, onClose}) {
             </div>
           )}
 
+          {aMais > 0 && (
+            <div className="alert alert-warn" role="status" style={{marginBottom:14,fontSize:12.5}}>
+              <Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/><strong>Esta escolha também marca {aMais} achado{aMais>1?"s":""} que você não selecionou.</strong> Se não for a intenção, escolha campos mais específicos.
+            </div>
+          )}
+
           {/* Note */}
           <div className="field">
             <label className="field-label">Comentário <span className="req">*</span></label>
             <textarea className="field-textarea" rows={3} value={note} onChange={e=>setNote(e.target.value)}
-              placeholder="Explique por que este achado é um falso positivo..."/>
+              placeholder={varios ? "Explique por que estes achados são falsos positivos (vale para todos)..." : "Explique por que este achado é um falso positivo..."}/>
           </div>
+          {erro && <div className="val-error" role="alert" style={{marginTop:10}}><strong>Não gravou.</strong> {erro}</div>}
         </div>
 
         <div className="modal-foot">
-          <button className="btn btn-ghost" onClick={onClose}>Cancelar</button>
-          <button className="btn btn-warning" disabled={!canConfirm}
-            onClick={()=>canConfirm && onConfirm(note.trim(), criteria)}>
-            <Icon name="flag" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>Confirmar FP
+          <button className="btn btn-ghost" disabled={gravando_} onClick={fechar}>Cancelar</button>
+          <button className="btn btn-warning" disabled={!canConfirm||gravando_}
+            onClick={()=>canConfirm && confirmar()}>
+            <Icon name="flag" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>{gravando_ ? "Gravando…" : varios ? `Marcar ${rows.length} achados` : "Confirmar falso positivo"}
           </button>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }
 
@@ -1495,7 +1523,7 @@ function FPMarkModal({row, columns, onConfirm, onClose}) {
 function FPUnmarkConfirm({onConfirm, onClose}) {
   useEscToClose(onClose);
   return (
-    <div className="overlay" style={{zIndex:300}} onMouseDown={e=>e.target===e.currentTarget&&onClose()}>
+    <Overlay className="overlay" style={{zIndex:300}} onMouseDown={e=>e.target===e.currentTarget&&onClose()}>
       <div className="modal" role="dialog" aria-modal="true" style={{width:400}}>
         <div className="modal-head">
           <div className="modal-title">Remover a marcação de falso positivo?</div>
@@ -1512,7 +1540,7 @@ function FPUnmarkConfirm({onConfirm, onClose}) {
           <button className="btn btn-danger" onClick={onConfirm}>Remover falso positivo</button>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }
 
@@ -1528,7 +1556,10 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
   const [expanded, setEx]       = useState(null);
   const [allDates, setAllDates] = useState(execDates);
   const [fpActing,    setFpActing]    = useState(null);
-  const [fpMarkRow,   setFpMarkRow]   = useState(null);
+  const [fpMarkRows,  setFpMarkRows]  = useState(null);   // achados na janela de marcação
+  const [marcados,    setMarcados]    = useState(() => new Set());   // linhas com a caixinha ligada
+  const ultimoClique = useRef(null);
+  const [fpCampos,    setFpCampos]    = useState([]);     // campos da última marcação deste teste
   const [fpUnmarkRow, setFpUnmarkRow] = useState(null);
 
   // Build the date params from the current mode. A custom De/Até range overrides
@@ -1550,13 +1581,17 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
     }
     const s = override?.search ?? search;
     if (s && s.trim()) p.search = s.trim();
-    setLoad(true); setEx(null);
+    setLoad(true); setEx(null); setMarcados(new Set()); ultimoClique.current = null;
     api.getIncidents(testId, p)
       .then(d=>{ setData(d); setAllDates(d.exec_dates||allDates); setLoad(false); })
       .catch(e=>{ setData({error:e.message}); setLoad(false); });
   }
 
-  useEffect(()=>{ loadData(); }, []);
+  const lerCampos = () => api.listFPs(testId).then(l => {
+    const u = (Array.isArray(l) ? l : []).find(f => f.active && f.match_criteria);
+    setFpCampos(u ? parseCriteria(u.match_criteria).map(c => c.column) : []);
+  }).catch(()=>{});
+  useEffect(()=>{ loadData(); lerCampos(); }, []);
   // Debounced server-side search — varre todo o histórico do teste (#10)
   const firstSearch = useRef(true);
   useEffect(() => {
@@ -1565,20 +1600,21 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
     return () => clearTimeout(t);
   }, [search]);
 
-  async function doMarkFP(row, note, criteria) {
-    setFpMarkRow(null);
-    setFpActing(row._row_hash);
-    // Strip internal fields — only send business data as row_data (reference)
-    const row_data = Object.fromEntries(
-      Object.entries(row).filter(([k]) => !k.startsWith("_") && k !== "ArchiveDate")
-    );
+  // Strip internal fields — only send business data as row_data (reference)
+  const dadosDe = row => Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith("_") && k !== "ArchiveDate"));
+  async function doMarkFP(rows, note, criterios) {
+    setFpActing(rows.length > 1 ? "lote" : rows[0]._row_hash);
     try {
-      await api.markFP({test_name: testName, match_criteria: criteria, note,
-                        row_hash: row._row_hash, row_data});
-      loadData();
-    } catch(e) {
-      toast(e.message || "Não foi possível marcar o falso positivo", "error");
-    } finally {
+      if (rows.length === 1) {
+        await api.markFP({test_name: testName, match_criteria: criterios(rows[0]), note,
+                          row_hash: rows[0]._row_hash, row_data: dadosDe(rows[0])});
+      } else {
+        const r = await api.markFPs({test_name: testName, note,
+          items: rows.map(x => ({match_criteria: criterios(x), row_hash: x._row_hash, row_data: dadosDe(x)}))});
+        toast(`${r.criados} regra${r.criados===1?"":"s"} de falso positivo criada${r.criados===1?"":"s"} para ${rows.length} achados` + (r.ja_existiam ? ` · ${r.ja_existiam} já existia${r.ja_existiam===1?"":"m"}` : ""));
+      }
+      setFpMarkRows(null); loadData(); lerCampos();
+    } finally {   // o erro aparece na própria janela, que continua aberta
       setFpActing(null);
     }
   }
@@ -1602,6 +1638,15 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
 
   // Search is server-side now (#10) — rows already reflect the query across all dates.
   const filtered = data?.rows || [];
+  // Seleção de vários: caixinha por linha, Shift + clique pega o intervalo, a do cabeçalho pega todas as livres.
+  const livres = filtered.map((r,i)=>i).filter(i=>!filtered[i]._is_false_positive);
+  const todos = livres.length>0 && livres.every(i=>marcados.has(i));
+  function marcar(i, e) {
+    const liga = !marcados.has(i), n = new Set(marcados), de = ultimoClique.current;
+    const alvo = e.shiftKey && de!=null ? livres.filter(x=>x>=Math.min(de,i)&&x<=Math.max(de,i)) : [i];
+    alvo.forEach(x=>liga?n.add(x):n.delete(x));
+    ultimoClique.current = i; setMarcados(n);
+  }
 
   // Portal no <body>: o painel do teste tem efeito de vidro (backdrop-filter), que prende
   // janelas "fixed" dentro dele e cortava o cabeçalho (filtros e Exportar CSV).
@@ -1692,6 +1737,10 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
               <table style={{minWidth:"max-content"}}>
                 <thead style={{position:"sticky",top:0,zIndex:10,background:"var(--surface-alt)"}}>
                   <tr>
+                    <th style={{width:44,textAlign:"center",background:"var(--surface-alt)"}}>
+                      <label className="ach-ck"><input type="checkbox" aria-label="Selecionar todos os achados da lista" title={todos?"Desmarcar todos":`Selecionar os ${livres.length} achados da lista`}
+                        disabled={!livres.length||!!fpActing} checked={todos} ref={el=>{ if(el) el.indeterminate = marcados.size>0 && !todos; }}
+                        onChange={()=>{ setMarcados(todos?new Set():new Set(livres)); ultimoClique.current=null; }}/></label></th>
                     <th style={{width:32}}/>
                     <th style={{whiteSpace:"nowrap",minWidth:90,background:"var(--surface-alt)"}}>FP</th>
                     <th style={{whiteSpace:"nowrap",minWidth:130,background:"var(--surface-alt)"}}>Data Execução</th>
@@ -1704,8 +1753,11 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
                   {filtered.map((row,i)=>(
                     <React.Fragment key={i}>
                       <tr className={`achados-row${expanded===i?" expanded":""}`}
-                          style={row._is_false_positive ? {opacity:0.5,background:"var(--fp-row)"} : {}}
+                          style={row._is_false_positive ? {opacity:0.5,background:"var(--fp-row)"} : marcados.has(i) ? {background:"var(--primary-soft)"} : {}}
                           onClick={()=>setEx(expanded===i?null:i)}>
+                        <td onClick={e=>e.stopPropagation()} style={{padding:"2px 6px",textAlign:"center"}}>
+                          {!row._is_false_positive && <label className="ach-ck"><input type="checkbox" aria-label={`Selecionar o achado ${i+1}`} checked={marcados.has(i)} disabled={!!fpActing}
+                            onChange={()=>{}} onClick={e=>marcar(i,e)}/></label>}</td>
                         <td style={{padding:"6px",textAlign:"center",color:"var(--text-subtle)",fontSize:11,cursor:"pointer"}}>{expanded===i?"▾":"▸"}</td>
                         <td onClick={e=>e.stopPropagation()} style={{textAlign:"center",padding:"4px 8px",whiteSpace:"nowrap"}}>
                           {row._is_false_positive ? (
@@ -1722,7 +1774,7 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
                               className="btn btn-xs btn-ghost"
                               style={{opacity:0.55}}
                               disabled={fpActing===row._row_hash}
-                              onClick={()=>setFpMarkRow(row)}
+                              onClick={()=>setFpMarkRows([row])}
                               title="Marcar como falso positivo"
                             >
                               {fpActing===row._row_hash?"…":"FP"}
@@ -1744,7 +1796,7 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
                       </tr>
                       {expanded===i&&(
                         <tr>
-                          <td colSpan={displayCols.length+3} className="achados-expand">
+                          <td colSpan={displayCols.length+4} className="achados-expand">
                             {row._is_false_positive && (
                               <div style={{background:"var(--fp-row)",border:"1px solid var(--warning-b)",borderRadius:6,padding:"8px 12px",marginBottom:10,fontSize:12}}>
                                 <strong><Icon name="flag" size={12} style={{verticalAlign:"-2px",marginRight:5}}/>Falso positivo</strong>
@@ -1778,10 +1830,18 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
             </div>
           )}
         </div>
+        {!loading && livres.length>1 && (
+          <div className="ach-bar" role="region" aria-label="Marcar vários achados">
+            {marcados.size===0 ? <span>Para marcar vários de uma vez, ligue as caixinhas à esquerda. Shift + clique seleciona um intervalo.</span> : <>
+              <strong aria-live="polite">{marcados.size} selecionado{marcados.size>1?"s":""}</strong>
+              <button className="btn btn-ghost btn-sm" onClick={()=>{ setMarcados(new Set()); ultimoClique.current=null; }}>Limpar seleção</button>
+              <button className="btn btn-primary btn-sm" disabled={!!fpActing} onClick={()=>setFpMarkRows([...marcados].sort((a,b)=>a-b).map(i=>filtered[i]))}>
+                <Icon name="flag" size={13}/> Marcar como falso positivo</button></>}
+          </div>)}
       </div>
     </div>
-    {fpMarkRow && <FPMarkModal row={fpMarkRow} columns={displayCols}
-      onConfirm={(note,criteria)=>doMarkFP(fpMarkRow,note,criteria)} onClose={()=>setFpMarkRow(null)}/>}
+    {fpMarkRows && <FPMarkModal rows={fpMarkRows} outros={filtered.filter(r=>!r._is_false_positive&&!fpMarkRows.includes(r))} columns={displayCols}
+      sugeridos={fpMarkRows.length>1?fpCampos:[]} onConfirm={(note,criterios)=>doMarkFP(fpMarkRows,note,criterios)} onClose={()=>setFpMarkRows(null)}/>}
     {fpUnmarkRow && <FPUnmarkConfirm onConfirm={()=>doUnmarkFP(fpUnmarkRow)} onClose={()=>setFpUnmarkRow(null)}/>}
     </>,
     document.body
@@ -2330,7 +2390,7 @@ function TestDetail({test, user, risks, onClose, onEdit, onPause, onActivate, on
     </div>
     {confirmDelete&&<ConfirmDeleteDialog test={test} onConfirm={reason=>{setConfirmDelete(false);onRequestDelete(test,reason);}} onCancel={()=>setConfirmDelete(false)}/>}
     {restoreH&&(
-      <div className="overlay" style={{zIndex:300}} onMouseDown={e=>e.target===e.currentTarget&&setRestoreH(null)}>
+      <Overlay className="overlay" style={{zIndex:300}} onMouseDown={e=>e.target===e.currentTarget&&setRestoreH(null)}>
         <div className="modal" role="dialog" aria-modal="true" style={{width:640}}>
           <div className="modal-head">
             <div>
@@ -2348,7 +2408,7 @@ function TestDetail({test, user, risks, onClose, onEdit, onPause, onActivate, on
             <button className="btn btn-primary" onClick={()=>doRestore(restoreH)}><Icon name="restore" size={13}/> Restaurar esta versão</button>
           </div>
         </div>
-      </div>
+      </Overlay>
     )}
     </>
   );
@@ -2361,7 +2421,7 @@ function ConfirmDeleteDialog({test, onConfirm, onCancel}) {
   const needsApproval = ["ACTIVE","PAUSED"].includes(test.status);
 
   return (
-    <div className="overlay" style={{zIndex:300}} onMouseDown={e=>e.target===e.currentTarget&&onCancel()}>
+    <Overlay className="overlay" style={{zIndex:300}} onMouseDown={e=>e.target===e.currentTarget&&onCancel()}>
       <div className="modal" role="dialog" aria-modal="true" style={{width:480}}>
         <div className="modal-head">
           <div>
@@ -2404,7 +2464,7 @@ function ConfirmDeleteDialog({test, onConfirm, onCancel}) {
           </button>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }
 
@@ -2768,7 +2828,7 @@ function FalsePositivesPage({onOpenTest, toast=()=>{}}) {
 
       {/* Confirm remove dialog */}
       {removing && (
-        <div className="overlay" style={{zIndex:300}} onMouseDown={e=>e.target===e.currentTarget&&setRem(null)}>
+        <Overlay className="overlay" style={{zIndex:300}} onMouseDown={e=>e.target===e.currentTarget&&setRem(null)}>
           <div className="modal" role="dialog" aria-modal="true" style={{width:400}}>
             <div className="modal-head">
               <div className="modal-title">Remover a marcação de falso positivo?</div>
@@ -2785,7 +2845,7 @@ function FalsePositivesPage({onOpenTest, toast=()=>{}}) {
               <button className="btn btn-danger" onClick={()=>doRemove(removing)}>Remover falso positivo</button>
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
     </div>
   );
@@ -3580,7 +3640,7 @@ function ChartCard({chart, isFirst, isLast, onEdit, onDelete, onMove}) {
 function ConfirmModal({title, message, confirmLabel="Excluir", danger=true, onConfirm, onClose}) {
   useEscToClose(onClose);
   return (
-    <div className="overlay" style={{zIndex:300}} onMouseDown={e=>e.target===e.currentTarget&&onClose()}>
+    <Overlay className="overlay" style={{zIndex:300}} onMouseDown={e=>e.target===e.currentTarget&&onClose()}>
       <div className="modal" role="dialog" aria-modal="true" style={{width:420}}>
         <div className="modal-head">
           <div className="modal-title" style={danger?{color:"var(--danger)"}:{}}>{title}</div>
@@ -3592,7 +3652,7 @@ function ConfirmModal({title, message, confirmLabel="Excluir", danger=true, onCo
           <button className={`btn ${danger?"btn-danger":"btn-primary"}`} onClick={onConfirm}>{confirmLabel}</button>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }
 
@@ -3707,7 +3767,7 @@ function ViewNameModal({initialTitle, isRename, onClose, onSave}) {
   function handleKey(e) { if (e.key === "Enter") handleSave(); }
 
   return (
-    <div className="overlay" onMouseDown={e=>e.target===e.currentTarget&&onClose()}>
+    <Overlay className="overlay" onMouseDown={e=>e.target===e.currentTarget&&onClose()}>
       <div className="modal" role="dialog" aria-modal="true" style={{maxWidth:440}}>
         <div className="modal-head">
           <div className="modal-title">{isRename ? "Renomear View" : "Nova View"}</div>
@@ -3733,7 +3793,7 @@ function ViewNameModal({initialTitle, isRename, onClose, onSave}) {
           </button>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }
 
@@ -3815,7 +3875,7 @@ function ChartEditorModal({tests, chart, onClose, onSave}) {
   }
 
   return (
-    <div className="overlay" onMouseDown={e=>e.target===e.currentTarget&&attemptClose()}>
+    <Overlay className="overlay" onMouseDown={e=>e.target===e.currentTarget&&attemptClose()}>
       <div className="modal modal-lg" role="dialog" aria-modal="true">
         <div className="modal-head">
           <div>
@@ -3981,7 +4041,7 @@ function ChartEditorModal({tests, chart, onClose, onSave}) {
           onClose={()=>setConfirmDiscard(false)}
         />
       )}
-    </div>
+    </Overlay>
   );
 }
 

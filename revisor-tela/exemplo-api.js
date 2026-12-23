@@ -165,6 +165,14 @@
     }
     if (path === "/false-positives" && method === "GET") return { items: FPS.filter(f => f.active).map(f => { const t = TESTS.find(x => x.test_name === f.test_name) || {}; const h = FPH.find(x => x.fp_id === f.fp_id); return { ...f, test_id: t.test_id, test_description: t.description, responsible_area: t.responsible_area, test_status: t.status, row_data: h ? h.row_data : null }; }), count: FPS.filter(f => f.active).length };
     if (path === "/false-positives/history") return FPH.slice().sort((a, b) => b.event_at.localeCompare(a.event_at));
+    if (path === "/false-positives/batch" && method === "POST") {
+      const ch = c => JSON.stringify(c.map(x => [x.column, x.value]).sort()), ja = new Set(FPS.filter(f => f.active && f.test_name === body.test_name).map(f => ch(JSON.parse(f.match_criteria)))), novos = new Map();
+      body.items.forEach(x => novos.set(ch(x.match_criteria), x)); let criados = 0;
+      novos.forEach((x, k) => { if (ja.has(k)) return; criados++; const id = uid();
+        FPS.unshift({ fp_id: id, test_name: body.test_name, row_hash: x.row_hash, match_criteria: JSON.stringify(x.match_criteria), marked_by: ME, marked_at: ts(new Date()), note: body.note, active: true });
+        FPH.push({ fp_history_id: uid(), fp_id: id, event_type: "marked", test_name: body.test_name, row_hash: x.row_hash, row_data: JSON.stringify(x.row_data || {}), note: body.note, actor: ME, event_at: ts(new Date()) }); });
+      return { criados, ja_existiam: novos.size - criados, achados: body.items.length };
+    }
     if (path === "/false-positives" && method === "POST") { const id = uid(); FPS.push({ fp_id: id, test_name: body.test_name, row_hash: body.row_hash, match_criteria: JSON.stringify(body.match_criteria || []), marked_by: ME, marked_at: ts(new Date()), note: body.note, active: true }); FPH.push({ fp_history_id: uid(), fp_id: id, event_type: "marked", test_name: body.test_name, row_hash: body.row_hash, row_data: JSON.stringify(body.row_data || {}), note: body.note, actor: ME, event_at: ts(new Date()) }); return { fp_id: id }; }
     if (seg[0] === "false-positives" && method === "DELETE") { const f = FPS.find(x => x.fp_id === seg[1]); if (f) { f.active = false; FPH.push({ fp_history_id: uid(), fp_id: f.fp_id, event_type: "unmarked", test_name: f.test_name, row_hash: f.row_hash, row_data: "{}", note: f.note, actor: ME, event_at: ts(new Date()) }); } return { unmarked: true }; }
     if (seg[0] === "suppressions" && method === "DELETE") { const s = SUPP.find(x => x.suppression_id === seg[1]); if (s) s.active = false; return { deactivated: true }; }

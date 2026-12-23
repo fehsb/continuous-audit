@@ -399,7 +399,7 @@ html body .grc-chip{background:var(--primary-soft);border-color:var(--primary-b)
 @media (max-width:760px){.sh-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.sh-two{grid-template-columns:minmax(0,1fr)}.overlay.sheet-ov{padding:0}.sheet{border-radius:0}.sh-head,.sh-body{padding-left:16px;padding-right:16px}.sh-tabs{margin:14px 16px 0}.sh-title{font-size:20px}}
 
 /* ── Entrada das telas ─────────────────────────────────────────────────── */
-.content>*{animation:ag-rise .6s var(--ease) both}
+.content>*{animation:ag-rise .6s var(--ease) backwards}   /* "both" deixava um deslocamento preso, que tirava as janelas do lugar */
 .content>*:nth-child(2){animation-delay:.05s}.content>*:nth-child(3){animation-delay:.1s}.content>*:nth-child(n+4){animation-delay:.15s}
 .ov-tile,.kpi-grid>*,.grid-3>*,.dash-grid>*,html body .grc-charts>*{animation:ag-rise .6s var(--ease) both}
 .ov-tile:nth-child(2),.kpi-grid>*:nth-child(2),.grid-3>*:nth-child(2),.dash-grid>*:nth-child(2),html body .grc-charts>*:nth-child(2){animation-delay:.04s}
@@ -1005,3 +1005,9 @@ html body :is(.grc-br,.grc-col).dim{opacity:.8}.ov .ov-orq b{color:#ffc9d2!impor
 @media (max-width:760px){.r1m-head{grid-template-columns:14px minmax(0,1fr) 74px}html body .grc-col{flex-basis:50px!important;min-width:50px}}
 :root{--sidebar-w:248px}
 @media (max-width:760px){.modal .btn{white-space:normal}}
+/* achados: marcar vários */
+.ach-ck{display:inline-grid;place-items:center;min-width:32px;min-height:32px;cursor:pointer}.ach-ck input{width:17px;height:17px;accent-color:#1f4fd8;cursor:pointer}
+.ach-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:11px 22px;border-top:1px solid var(--border);background:var(--surface-alt);font-size:13px;color:var(--text-muted)}
+.ach-bar strong{color:var(--text);font-weight:500}.ach-bar .btn-primary{margin-left:auto}
+@media (max-width:760px){.ach-bar{padding:10px 14px calc(10px + env(safe-area-inset-bottom))}.ach-ck{min-width:40px;min-height:40px}}
+.ach-ck{user-select:none;-webkit-user-select:none}
