@@ -277,8 +277,13 @@ def _gravar_decisao(set_sql: str, params: dict, test: dict) -> None:
                                  "Confira a versão atual antes de decidir.")
 
 
+def _coluna(nome: str) -> str:
+    """Nome de coluna entre crases; uma crase no próprio nome é dobrada para não fechar o trecho."""
+    return "`" + nome.replace("`", "``") + "`"
+
+
 def _safe_table_name(name: str) -> str:
-    if not re.match(r'^[a-z0-9_]+$', name):
+    if not re.fullmatch(r'[a-z0-9_]+', name):
         raise HTTPException(400, "Nome da tabela inválido")
     return name
 
@@ -1124,7 +1129,7 @@ def get_incidents(
             except Exception:
                 scols = []
             if scols:
-                concat = "concat_ws(' ', " + ", ".join(f"CAST(`{c}` AS STRING)" for c in scols) + ")"
+                concat = "concat_ws(' ', " + ", ".join(f"CAST({_coluna(c)} AS STRING)" for c in scols) + ")"
                 search_where = f"AND lower({concat}) LIKE lower(%(q)s)"
                 params["q"] = f"%{search}%"
 
@@ -1269,7 +1274,7 @@ def export_incidents(
             except Exception:
                 scols = []
             if scols:
-                concat = "concat_ws(' ', " + ", ".join(f"CAST(`{c}` AS STRING)" for c in scols) + ")"
+                concat = "concat_ws(' ', " + ", ".join(f"CAST({_coluna(c)} AS STRING)" for c in scols) + ")"
                 search_where = f"AND lower({concat}) LIKE lower(%(q)s)"
                 params["q"] = f"%{search}%"
 

@@ -63,6 +63,16 @@ def _strip_sql_comments(code: str) -> str:
     return "".join(out)
 
 
+def _comando_principal(clean: str) -> str:
+    """Primeiro comando fora de parênteses. "WITH x AS (...) INSERT INTO t ..." é uma instrução só e
+    começa com WITH, mas grava: por isso não basta olhar a primeira palavra."""
+    antes = None
+    while antes != clean:
+        antes, clean = clean, re.sub(r"\([^()]*\)", " ", clean)
+    m = re.search(r"\b(SELECT|VALUES|TABLE|FROM|INSERT|UPDATE|DELETE|MERGE|MAP|REDUCE)\b", clean, re.IGNORECASE)
+    return m.group(1).upper() if m else ""
+
+
 def validate(query_type: str, imports: str | None, query_code: str | None) -> None:
     """
     Raises ValueError describing the problem.
@@ -81,6 +91,8 @@ def validate(query_type: str, imports: str | None, query_code: str | None) -> No
             raise ValueError(
                 "Apenas consultas SELECT são permitidas — a query deve começar com SELECT ou WITH."
             )
+        if _comando_principal(clean) in ("FROM", "INSERT", "UPDATE", "DELETE", "MERGE", "MAP", "REDUCE"):
+            raise ValueError("Apenas consultas SELECT são permitidas — depois do WITH, a query deve terminar em um SELECT.")
         # Reject multiple statements: strip a single trailing ';' then look for more.
         body = clean.rstrip().rstrip(";").strip()
         if ";" in body:

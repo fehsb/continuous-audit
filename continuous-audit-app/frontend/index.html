@@ -460,6 +460,8 @@ async function req(method, path, body, _attempt = 0) {
 }
 // Gravações das telas de testes mostram o mesmo cartão de progresso do GRC (grc.jsx → AgProgresso).
 const gravando = (titulo, chave, fn, partes, feito) => window.AgProgresso ? window.AgProgresso({ titulo, chave, partes: partes || [], feito: feito || "Pronto" }, fn) : fn();
+// Gravações feitas dentro da ficha (falso positivo, vínculo) mudam a situação do teste: a lista se confere em seguida.
+const mudouTeste = p => p.then(r => { window.dispatchEvent(new Event("ca-teste")); return r; });
 const api = {
   getUser:       ()          => req("GET",  "/user"),
   getStats:      ()          => req("GET",  "/stats"),
@@ -483,13 +485,13 @@ const api = {
   activate:      (id)        => gravando("Ativando o teste", `ativar ${id}`, () => req("POST", `/tests/${id}/activate`), [], "Teste ativado"),
   requestDelete:     (id, reason)   => gravando("Pedindo a exclusão do teste", `excluir ${id}`, () => req("POST",   `/tests/${id}/request-delete`, {reason})),
   listSuppressions:  (id)           => req("GET",    `/tests/${id}/suppressions`),
-  createSuppression: (id, body)     => gravando("Vinculando o apontamento ao teste", `vinc ${id}`, () => req("POST",   `/tests/${id}/suppressions`, body), [body?.linked_entry_id].filter(Boolean)),
-  deleteSuppress:    (sid)          => gravando("Removendo o vínculo do apontamento", `desvinc ${sid}`, () => req("DELETE",  `/suppressions/${sid}`)),
+  createSuppression: (id, body)     => mudouTeste(gravando("Vinculando o apontamento ao teste", `vinc ${id}`, () => req("POST",   `/tests/${id}/suppressions`, body), [body?.linked_entry_id].filter(Boolean))),
+  deleteSuppress:    (sid)          => mudouTeste(gravando("Removendo o vínculo do apontamento", `desvinc ${sid}`, () => req("DELETE",  `/suppressions/${sid}`))),
   searchEntries:     (q, openOnly)  => req("GET",    `/risk-entries?q=${encodeURIComponent(q||"")}&open_only=${openOnly!==false}`),
   getHashes:         (id)           => req("GET",    `/tests/${id}/hashes`),
-  markFP:            (body)         => gravando("Marcando falso positivo", `fp ${body?.row_hash || JSON.stringify(body?.match_criteria || "")}`, () => req("POST",   "/false-positives", body)),
-  markFPs:           (body)         => gravando(`Marcando ${body.items.length} achados como falso positivo`, `fps ${body.test_name}`, () => req("POST", "/false-positives/batch", body), [], "Falsos positivos marcados"),
-  unmarkFP:          (fp_id)        => gravando("Removendo o falso positivo", `unfp ${fp_id}`, () => req("DELETE",  `/false-positives/${fp_id}`)),
+  markFP:            (body)         => mudouTeste(gravando("Marcando falso positivo", `fp ${body?.row_hash || JSON.stringify(body?.match_criteria || "")}`, () => req("POST",   "/false-positives", body))),
+  markFPs:           (body)         => mudouTeste(gravando(`Marcando ${body.items.length} achados como falso positivo`, `fps ${body.test_name}`, () => req("POST", "/false-positives/batch", body), [], "Falsos positivos marcados")),
+  unmarkFP:          (fp_id)        => mudouTeste(gravando("Removendo o falso positivo", `unfp ${fp_id}`, () => req("DELETE",  `/false-positives/${fp_id}`))),
   listFPs:           (testId)       => req("GET",     `/tests/${testId}/false-positives`),
   getAllFPs:         ()             => req("GET",      "/false-positives"),
   getFPHistory:     ()             => req("GET",      "/false-positives/history"),
@@ -541,12 +543,18 @@ function stripSqlComments(code) {
   }
   return out;
 }
+// Espelho de _comando_principal no backend: "WITH x AS (...) INSERT INTO t ..." começa com WITH, mas grava.
+function comandoPrincipal(s) {
+  for (let a = null; a !== s;) { a = s; s = s.replace(/\([^()]*\)/g, " "); }
+  return (s.match(/\b(SELECT|VALUES|TABLE|FROM|INSERT|UPDATE|DELETE|MERGE|MAP|REDUCE)\b/i)?.[1] || "").toUpperCase();
+}
 function localValidate(type, imp, code) {
   if (type === "SQL") {
     const clean = stripSqlComments(code).trim();
     if (!clean) return [];
     const issues = [];
     if (!/^(SELECT|WITH)\b/i.test(clean)) issues.push("A query deve começar com SELECT ou WITH");
+    else if (["FROM","INSERT","UPDATE","DELETE","MERGE","MAP","REDUCE"].includes(comandoPrincipal(clean))) issues.push("Depois do WITH, a query deve terminar em um SELECT");
     if (clean.replace(/;+\s*$/,"").includes(";")) issues.push("Apenas uma instrução SELECT é permitida");
     return issues;
   }
@@ -2155,6 +2163,7 @@ function TestDetail({test, user, risks, onClose, onEdit, onPause, onActivate, on
       toast(["ACTIVE","PAUSED"].includes(test.status)
         ? "Versão restaurada como alteração pendente — aguarda revisão"
         : "Versão restaurada");
+      window.dispatchEvent(new Event("ca-teste"));
       onClose();
     } catch(e) {
       toast(e.message || "Não foi possível restaurar a versão", "error");
@@ -3126,7 +3135,7 @@ function ReviewQueue({tests, user, risks, onApprove, onReject, loading}) {
               </div>
             ):(
               <div className="review-actions">
-                <button className="btn btn-danger btn-sm" disabled={isOwn||mudou||acting===t.test_id} onClick={()=>setRid(t.test_id)}><Icon name="x" size={13}/> {isDel?"Manter":"Rejeitar"}</button>
+                <button className="btn btn-danger btn-sm" disabled={isOwn||mudou||acting===t.test_id} onClick={()=>{setRid(t.test_id);setReason("");}}><Icon name="x" size={13}/> {isDel?"Manter":"Rejeitar"}</button>
                 <button className="btn btn-success btn-sm" disabled={isOwn||mudou||acting===t.test_id} onClick={()=>doApprove(t)}>{acting===t.test_id?"...":<><Icon name="check" size={13}/> {isDel?"Confirmar exclusão":isPending?"Aprovar alteração":"Aprovar e ativar"}</>}</button>
               </div>
             )}
@@ -4564,6 +4573,7 @@ function App() {
 
   // Só a carga pedida por último troca a tela: uma conferência lenta não desfaz o que veio depois dela.
   const carga = useRef({n:0, t:0, ativa:0});
+  const [velha, setVelha] = useState(false);   // a última atualização falhou
   async function loadAll() {
     const n = ++carga.current.n;
     carga.current.ativa++;
@@ -4575,6 +4585,7 @@ function App() {
       api.getOrchHealth().then(setOrchHealth).catch(()=>{});  // faixa acompanha o Atualizar
       const [t, s] = await Promise.all([testsP, statsP]);
       if (n !== carga.current.n) return;
+      setVelha(!Array.isArray(t));
       if (!Array.isArray(t)) return;       // falhou: mantém a lista que já estava na tela
       setTests(t);
       setStats(s);
@@ -4585,23 +4596,29 @@ function App() {
     } finally { if (--carga.current.ativa === 0) setLoad(false); }
   }
 
-  // Conferência de fundo: não mostra carregando nem erro; se falhar, a tela segue com o último dado.
-  async function conferir() {
-    if (carga.current.ativa || carga.current.fundo || Date.now() - carga.current.t < 60000) return;
+  // Conferência de fundo: não mostra carregando; se falhar, a tela segue com o último dado e avisa.
+  async function conferir(ja) {
+    if (!ja && (carga.current.ativa || carga.current.fundo || Date.now() - carga.current.t < 60000)) return;
     carga.current.fundo = true;
     const n = ++carga.current.n;
     try {
       api.getOrchHealth().then(setOrchHealth).catch(()=>{});
       const [t, s] = await Promise.all([api.listTests(), api.getStats()]);
-      if (n !== carga.current.n || !Array.isArray(t)) return;
+      if (n !== carga.current.n) return;
+      setVelha(false);
       setTests(t);
       setStats(s);
       setLastRef(new Date());
       carga.current.t = Date.now();
-    } catch(e) {} finally { carga.current.fundo = false; }
+    } catch(e) { if (n === carga.current.n) setVelha(true); } finally { carga.current.fundo = false; }
   }
   const conferirRef = useRef(); conferirRef.current = conferir;
   useEffect(()=>window.CAEmUso.cada(()=>conferirRef.current(), 300000, 120000), []);
+  useEffect(()=>{
+    const f = () => conferirRef.current(true);
+    window.addEventListener("ca-teste", f);
+    return () => window.removeEventListener("ca-teste", f);
+  },[]);
   useEffect(()=>{   // trocou de tela com dado de mais de 2 min
     if (carga.current.t && Date.now() - carga.current.t > 120000) conferirRef.current();
   },[page]);
@@ -4762,6 +4779,12 @@ function App() {
               <div className="alert alert-info" style={{display:"flex",alignItems:"center",gap:10,marginBottom:14}}>
                 <div className="spinner" style={{width:14,height:14,borderWidth:2}}/>
                 Warehouse iniciando — tentando novamente automaticamente (tentativa {coldTry} de 3)…
+              </div>
+            )}
+            {velha && !loading && coldTry===0 && ["tests","review"].includes(page) && (
+              <div className="alert alert-warn" role="status" style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",marginBottom:14}}>
+                <span style={{flex:"1 1 260px"}}>Não foi possível atualizar{lastRef?`: os dados são das ${lastRef.toLocaleTimeString("pt-BR",{timeStyle:"short",...TZ_BRT})}`:""}. Se continuar, recarregue a página.</span>
+                <button className="btn btn-ghost btn-sm" onClick={loadAll}>Tentar de novo</button>
               </div>
             )}
             {page==="tests"&&(

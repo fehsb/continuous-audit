@@ -87,6 +87,22 @@ const F = {
     await p.getByRole("button", { name: "+ Novo Teste" }).click(); const c = p.locator(".modal textarea, .modal input[type=text], .modal input.field-input").first(); await c.fill("digitado-aqui");
     await aba(p, "hidden"); await passa(p, 30 * MIN); await aba(p, "visible"); await passa(p, 5000); ok(await c.inputValue() === "digitado-aqui", "perdeu o texto");
   },
+  "falha na conferência avisa que o dado está velho e some quando volta": async p => {
+    await p.evaluate(() => { window.__falha = true; }); await aba(p, "hidden"); await passa(p, 5 * MIN); await aba(p, "visible"); await passa(p, 5000);
+    const a = p.getByText("Não foi possível atualizar"); ok(await a.count(), "ficou defasada sem avisar");
+    await p.evaluate(() => { window.__falha = false; }); await p.getByRole("button", { name: "Tentar de novo" }).click(); await passa(p, 3000); ok(!await a.count(), "aviso ficou preso");
+  },
+  "vincular apontamento ou restaurar versão atualiza a lista": async p => {
+    await p.locator("table.tl-tests tbody tr").first().click(); await p.locator(".sh-tabs button", { hasText: "Achados" }).click(); await p.getByRole("button", { name: /Analisar achados/i }).click(); await passa(p, 3000);
+    await p.locator(".achados-row").getByRole("button", { name: "FP", exact: true }).first().click(); const m = p.locator(".modal").last(); await m.locator("input[type=checkbox]").first().click(); await m.locator("textarea").fill("x");
+    await pedidos(p); await p.getByRole("button", { name: "Confirmar falso positivo" }).click(); await passa(p, 3000);
+    const l = await pedidos(p); ok(l.includes("POST /false-positives"), "não gravou"); ok(testes(l) === 1, "a lista não se atualizou: " + l);
+  },
+  "revisão no celular: motivo de um teste não passa para outro": async p => {
+    await ir(p, "Revisão"); await p.setViewportSize({ width: 900, height: 900 }); await passa(p, 1000);
+    await p.locator(".review-actions .btn-danger").first().click(); await p.locator(".review-card input").first().fill("motivo do primeiro");
+    await p.locator(".review-actions .btn-danger:not([disabled])").first().click(); ok(await p.locator(".review-card input").first().inputValue() === "", "levou o motivo para outro teste");
+  },
   "falsos positivos e dashboard conferem ao voltar": async p => {
     for (const [t, u] of [["Falsos Positivos", "GET /false-positives"], ["Dashboard", "GET /dashboard"]]) {
       await ir(p, t); await aba(p, "hidden"); await pedidos(p); await passa(p, 10 * MIN); ok(!(await pedidos(p)).length, t + " consultou escondida");
