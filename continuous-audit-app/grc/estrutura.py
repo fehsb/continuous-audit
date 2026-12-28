@@ -11,6 +11,7 @@ Sim/Não `Ativa` (vazio = Sim), criada à mão no SharePoint (a credencial do ap
 Princípios: o que está vivo anda, o histórico fica (a tela só sugere mover itens vigentes); dono é
 sempre alguém da tabela do RH.
 """
+import copy
 import json
 import os
 import time
@@ -52,9 +53,9 @@ _hr = {"ts": 0.0, "v": None}
 
 
 def funcionarios() -> dict:
-    """{ok, erro, lista}: pessoas da tabela de funcionários (cache de 10 min; falha vale 1 min)."""
+    """{ok, erro, lista}: pessoas da tabela de funcionários (cache de 1 h; falha vale 1 min)."""
     hit = _hr["v"]
-    if hit and time.time() - _hr["ts"] < (600 if hit["ok"] else 60):
+    if hit and time.time() - _hr["ts"] < (3600 if hit["ok"] else 60):
         return hit
     try:
         if HR_ARQUIVO:
@@ -103,6 +104,14 @@ def _tabela() -> str:
 
 
 def _registrar(mid: str, rec: dict) -> None:
+    try:
+        _gravar_registro(mid, rec)
+    finally:                                      # mesmo com erro: a gravação pode ter chegado ao banco
+        _mud["n"] += 1
+        _mud["v"].clear()
+
+
+def _gravar_registro(mid: str, rec: dict) -> None:
     ts = datetime.now(ZoneInfo("America/Sao_Paulo")).replace(tzinfo=None)
     if LOG_ARQUIVO:
         with open(LOG_ARQUIVO, "a", encoding="utf-8") as f:
@@ -118,8 +127,26 @@ def _registrar(mid: str, rec: dict) -> None:
                 "d": json.dumps(rec, ensure_ascii=False, default=str)})
 
 
-def mudancas() -> list:
+# O registro só muda quando o próprio app grava, então fica em memória e não religa o warehouse a cada
+# releitura da tela. _registrar() descarta; a validade de 1 h é só uma garantia extra.
+_mud = {"n": 0, "v": {}}          # n sobe a cada gravação; v: site -> (hora, lista)
+
+
+def mudancas(fresh: bool = False) -> list:
     """Mudanças do site atual, a mais recente primeiro (a última versão gravada de cada uma)."""
+    site, n = sp.site_path(), _mud["n"]
+    hit = _mud["v"].get(site)
+    if hit and not fresh and time.time() - hit[0] < 3600:
+        return copy.deepcopy(hit[1])
+    out = _ler_mudancas()
+    if out is None:                               # falha na leitura: mantém o que já se sabia
+        return copy.deepcopy(hit[1]) if hit else []
+    if n == _mud["n"]:                            # ninguém gravou durante a leitura
+        _mud["v"][site] = (time.time(), copy.deepcopy(out))
+    return out
+
+
+def _ler_mudancas():
     try:
         if LOG_ARQUIVO:
             rows = [json.loads(l) for l in open(LOG_ARQUIVO, encoding="utf-8") if l.strip()] if os.path.exists(LOG_ARQUIVO) else []
@@ -129,7 +156,7 @@ def mudancas() -> list:
             rows = db.query(f"SELECT ts, user_email, item_id, depois FROM {_tabela()} WHERE lista = :l AND site = :s ORDER BY ts",
                             {"l": MUDANCA, "s": sp.site_path()})
     except Exception:  # noqa: BLE001
-        return []
+        return None
     ult = {}
     for r in rows:
         d = r["depois"] if isinstance(r["depois"], dict) else json.loads(r["depois"] or "{}")
@@ -481,7 +508,7 @@ def _checar_desativacoes(linhas: list, listas: dict) -> list:
 
 
 def desfazer(mid: str, b: dict) -> dict:
-    m = next((x for x in mudancas() if x["id"] == mid), None)
+    m = next((x for x in mudancas(fresh=True) if x["id"] == mid), None)
     if not m:
         raise Invalido(["Mudança não encontrada"])
     if m.get("desfeita_por"):

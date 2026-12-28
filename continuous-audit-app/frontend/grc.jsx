@@ -227,8 +227,8 @@ function useGrc(path0) {
     alive.current = true;
     setSt({ data: MEM[key] || null, err: null, loading: !MEM[key], refreshing: !!MEM[key] });
     fetchIt(false);
-    const iv = setInterval(() => fetchIt(false, 0, true), 120000);   // a cada 2 min confere se há dado novo
-    return () => { alive.current = false; clearTimeout(timer.current); clearInterval(iv); };
+    const parar = window.CAEmUso.cada(() => fetchIt(false, 0, true), 120000, 60000);   // com a tela em uso, confere a cada 2 min; ao voltar, na hora
+    return () => { alive.current = false; clearTimeout(timer.current); parar(); };
   }, [key]);
   // reload() = "Recarregar" (relê tudo do SharePoint); reload("salvo") = depois de gravar: o servidor
   // já descartou o cache das telas e relê só as listas que mudaram.

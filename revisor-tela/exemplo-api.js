@@ -73,6 +73,7 @@
     };
   });
 
+  window.CA_EX_TESTS = TESTS;   // atualizacao.mjs muda um teste por aqui, como se fosse outra pessoa
   const SUPP = [], FPS = [], FPH = [], HIST = [];
   TESTS.forEach((t, i) => {
     HIST.push({ history_id: uid(), test_id: t.test_id, test_name: t.test_name, version: 1, query_type: t.query_type, imports: t.imports, query_code: t.query_code, status_before: null, status_after: "DRAFT", changed_by: t.created_by, changed_at: t.created_at, change_type: "CREATED", comment: null });
@@ -220,6 +221,7 @@
         rows.forEach((r, k) => { r._row_hash = "h" + k + day.replace(/-/g, ""); const m = matchFP(t, r); r._is_false_positive = !!m; r._fp_id = m ? m.fp_id : null; r._fp_note = m ? m.note : null; r._fp_marked_by = m ? m.marked_by : null; r._fp_marked_at = m ? m.marked_at : null; });
         return { columns: rows.length ? Object.keys(rows[0]).filter(k => !k.startsWith("_")) : [], rows, count: rows.length, fp_count: rows.filter(r => r._is_false_positive).length, exec_dates: dates, is_same_as_previous: t._cen === "per", last_hash_meta: { is_suppressed: t._cen === "trt", is_recurrent: t._cen === "rec" }, search: q.search || null, limited: false };
       }
+      if ((act === "approve" || act === "reject") && String(body?.versao).slice(0, 19) !== t.updated_at.slice(0, 19)) throw fail("Este teste mudou depois que você o abriu. Confira a versão atual antes de decidir.", 409);
       if (act === "approve") { mark("ACTIVE", "APPROVED"); t.reviewed_by = ME; t.activated_at = ts(new Date()); return pub(t); }
       if (act === "reject") { mark("REJECTED", "REJECTED", body.reason); t.rejection_reason = body.reason; return pub(t); }
       if (act === "pause") { mark("PAUSED", "PAUSED"); return pub(t); }

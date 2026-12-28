@@ -8,6 +8,7 @@ python3 servir.py 8791 &
 node conferir.mjs --larguras 1440
 node conferir.mjs --larguras 390
 node fluxos.mjs
+node atualizacao.mjs
 ```
 
 - `base.json`: tudo o que cada tela oferecia em 21/12/2026 (botões, colunas, filtros, gráficos). É a referência do que não pode sumir.

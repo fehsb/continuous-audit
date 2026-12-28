@@ -160,3 +160,11 @@ def execute(sql_text: str, params: dict = None) -> None:
     with _conn() as conn:
         with conn.cursor() as cur:
             cur.execute(sql_text, params or {})
+
+
+def execute_count(sql_text: str, params: dict = None) -> int:
+    """Roda um UPDATE e devolve quantas linhas mudaram (o warehouse responde num_affected_rows)."""
+    with _conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(sql_text, params or {})
+            return int(cur.fetchone()[0])

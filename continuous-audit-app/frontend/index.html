@@ -355,6 +355,27 @@
 <div id="root"></div>
 <script src="/design.js"></script>
 <script>
+  // Atualização das telas: só com alguém usando. Aba escondida ou parada há 10 min não consulta nada;
+  // ao voltar (ou mexer de novo), confere na hora o que estiver velho.
+  //   cada(fn, ms, aoVoltar): chama fn a cada ms em uso e, ao voltar, se a última vez passou de aoVoltar.
+  window.CAEmUso = (function () {
+    var PARADO = 10 * 60000, ult = Date.now(), subs = new Set();
+    function emUso() { return document.visibilityState === "visible" && Date.now() - ult < PARADO; }
+    function passar(voltou) {
+      if (!emUso()) return;
+      var n = Date.now();
+      subs.forEach(function (s) { if (n - s.t >= (voltou ? s.volta : s.ms)) { s.t = n; s.fn(); } });
+    }
+    function mexeu(e) {
+      if (e.type === "pointermove" && !e.movementX && !e.movementY) return;   // o navegador inventa movimento quando a tela muda
+      var parado = !emUso(); ult = Date.now();
+      if (parado) passar(true);
+    }
+    ["pointermove", "pointerdown", "keydown", "wheel", "touchstart"].forEach(function (t) { addEventListener(t, mexeu, { passive: true, capture: true }); });
+    document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { ult = Date.now(); passar(true); } });
+    setInterval(passar, 15000, false);
+    return { cada: function (fn, ms, aoVoltar) { var s = { fn: fn, ms: ms, volta: aoVoltar || ms, t: Date.now() }; subs.add(s); return function () { subs.delete(s); }; } };
+  })();
   // App instalável: guarda só a casca (estilos, scripts, ícones). Dados e login nunca ficam no aparelho.
   if ("serviceWorker" in navigator) addEventListener("load", function () { navigator.serviceWorker.register("/sw.js").catch(function () {}); });
 </script>
@@ -420,7 +441,7 @@ async function req(method, path, body, _attempt = 0) {
       headers: body ? {"Content-Type":"application/json"} : undefined,
       body: body ? JSON.stringify(body) : undefined,
     });
-    if (!r.ok) { const e = await r.json().catch(()=>({detail:r.statusText})); throw new Error(e.detail||"Erro inesperado"); }
+    if (!r.ok) { const e = await r.json().catch(()=>({detail:r.statusText})); throw Object.assign(new Error(e.detail||"Erro inesperado"), {status:r.status}); }
     window.__caCold.notify(0);
     return r.json();
   } catch(e) {
@@ -456,8 +477,8 @@ const api = {
   editTest:      (id,d,s)    => gravando(s ? "Salvando o teste e enviando para aprovação" : "Salvando o teste", `editar ${id}`, () => req("PUT",  `/tests/${id}?submit=${!!s}`, d), [d?.test_name].filter(Boolean)),
   runPreview:    (d)         => req("POST", "/run-preview", d),
   checkQuery:    (d)         => req("POST", "/query-check", d),
-  approve:       (id)        => gravando("Aprovando o teste", `aprovar ${id}`, () => req("POST", `/tests/${id}/approve`), [], "Teste aprovado"),
-  reject:        (id,r)      => gravando("Recusando o teste", `recusar ${id}`, () => req("POST", `/tests/${id}/reject`, {reason:r})),
+  approve:       (id,versao) => gravando("Aprovando o teste", `aprovar ${id}`, () => req("POST", `/tests/${id}/approve`, {versao}), [], "Teste aprovado"),
+  reject:        (id,r,versao) => gravando("Recusando o teste", `recusar ${id}`, () => req("POST", `/tests/${id}/reject`, {reason:r, versao})),
   pause:         (id)        => gravando("Pausando o teste", `pausar ${id}`, () => req("POST", `/tests/${id}/pause`), [], "Teste pausado"),
   activate:      (id)        => gravando("Ativando o teste", `ativar ${id}`, () => req("POST", `/tests/${id}/activate`), [], "Teste ativado"),
   requestDelete:     (id, reason)   => gravando("Pedindo a exclusão do teste", `excluir ${id}`, () => req("POST",   `/tests/${id}/request-delete`, {reason})),
@@ -2682,11 +2703,13 @@ function FalsePositivesPage({onOpenTest, toast=()=>{}}) {
   const [expanded,  setExpanded] = useState(null);   // fp_id of expanded active row
   const [hExpanded, setHExp]     = useState(null);   // index of expanded history row
 
-  function loadActive() {
-    setLoad(true);
+  const cargaFp = useRef(0);
+  function loadActive(fundo) {
+    const n = ++cargaFp.current;
+    if (!fundo) setLoad(true);
     api.getAllFPs()
-      .then(d => { setData(d); setLoad(false); })
-      .catch(e => { setError(e.message); setLoad(false); });
+      .then(d => { if (n !== cargaFp.current) return; setData(d); setLoad(false); })
+      .catch(e => { if (n !== cargaFp.current) return; if (!fundo) setError(e.message); setLoad(false); });
   }
   function loadHistory() {
     setHLoad(true);
@@ -2695,7 +2718,7 @@ function FalsePositivesPage({onOpenTest, toast=()=>{}}) {
       .catch(() => { setHist([]); setHLoad(false); });
   }
 
-  useEffect(() => { loadActive(); }, []);
+  useEffect(() => { loadActive(); return window.CAEmUso.cada(() => loadActive(true), 600000, 120000); }, []);
   useEffect(() => { if (tab === "history" && hist === null) loadHistory(); }, [tab]);
 
   async function doRemove(fp_id) {
@@ -2970,13 +2993,19 @@ function ReviewQueue({tests, user, risks, onApprove, onReject, loading}) {
   const queue = tests.filter(t=>["UNDER_REVIEW","PENDING_DELETE"].includes(t.status) || t.has_pending_review);
   const [selRev, setSelRev] = useState(null);
   const larga = !useLarguraMax(1000);
-  const atual = queue.find(t=>t.test_id===selRev) || queue[0];
+  // Se outra pessoa decidir o teste aberto, avisa em vez de pôr o próximo no lugar dele.
+  const atual = queue.find(t=>t.test_id===selRev) || (!selRev||acting===selRev ? queue[0] : null);
   const escolher = t => { setSelRev(t.test_id); setRid(null); setReason(""); };
+  // Fixa o teste aberto: se a lista se atualizar, outro teste não toma o lugar dele na tela.
+  useEffect(()=>{ if (larga && atual && !acting && selRev!==atual.test_id) { setSelRev(atual.test_id); setRid(null); setReason(""); } },[larga, atual?.test_id, selRev, acting]);
+  // Versão que o revisor viu primeiro. Se o teste mudar com ele aberto, só decide depois de confirmar que reviu.
+  const vistos = useRef({}), [, revi] = useState(0);
   const tipoRev = t => t.status==="PENDING_DELETE" ? "Pedido de exclusão" : t.has_pending_review ? "Alteração em teste ativo" : "Teste novo";
   const quemRev = t => t.status==="PENDING_DELETE" ? (t.delete_requested_by||t.created_by) : t.has_pending_review ? (t.pending_submitted_by||t.created_by) : t.created_by;
 
-  async function doApprove(t){setActing(t.test_id);await onApprove(t);setActing(null);}
-  async function doReject(t){if(!reason.trim())return;setActing(t.test_id);await onReject(t,reason);setRid(null);setReason("");setActing(null);}
+  const decidido = t => { delete vistos.current[t.test_id]; setSelRev(null); setRid(null); setReason(""); };
+  async function doApprove(t){setActing(t.test_id);if(await onApprove(t))decidido(t);setActing(null);}
+  async function doReject(t){if(!reason.trim())return;setActing(t.test_id);if(await onReject(t,reason))decidido(t);setActing(null);}
 
   if(loading&&!queue.length) return <div className="loading"><div className="spinner"/>Carregando...</div>;
   if(!queue.length) return <div className="empty" style={{marginTop:40}}><div className="empty-icon"><Icon name="check" size={30}/></div><div className="empty-title">Fila vazia</div><div className="empty-sub">Nenhum teste aguardando revisão.</div></div>;
@@ -2990,9 +3019,12 @@ function ReviewQueue({tests, user, risks, onApprove, onReject, loading}) {
       {larga && <div className="ld-l" data-lista aria-label="Fila de revisão">{queue.map(t=>(
         <button key={t.test_id} type="button" className={`ld-i${t===atual?" on":""}`} aria-pressed={t===atual} onClick={()=>escolher(t)}>
           <small>{tipoRev(t)}</small><b>{t.test_name}</b><small>{quemRev(t)||"—"}</small></button>))}</div>}
-      <div className={larga?"ld-d":""} key={larga?atual.test_id:"todos"}>
-      {(larga?[atual]:queue).map(t=>{
+      <div className={larga?"ld-d":""} key={larga?(atual?.test_id||"saiu"):"todos"}>
+      {larga&&!atual&&<div className="empty"><div className="empty-title">Este teste saiu da fila</div><div className="empty-sub">Outra pessoa já decidiu ou o autor retirou o pedido. Escolha outro na lista.</div></div>}
+      {(larga?(atual?[atual]:[]):queue).map(t=>{
         const isDel     = t.status==="PENDING_DELETE";
+        if (!(t.test_id in vistos.current)) vistos.current[t.test_id] = t.updated_at;
+        const mudou = vistos.current[t.test_id] !== t.updated_at;
         // Numa solicitação de exclusão o card mostra a versão ATIVA (a edição pendente será descartada).
         const isPending = !!t.has_pending_review && !isDel;
         const requester = isDel ? (t.delete_requested_by||t.created_by)
@@ -3072,15 +3104,16 @@ function ReviewQueue({tests, user, risks, onApprove, onReject, loading}) {
                         : <span style={{fontSize:12.5,color:"var(--text-subtle)"}}>Query sem alterações.</span>}
                     </div>
                     <HeavyQueryWarning type={t.pending_query_type||t.query_type} code={t.pending_query_code}/>
-                    <RunPreviewInline test={{...t, query_type: t.pending_query_type||t.query_type, imports: t.pending_imports, query_code: t.pending_query_code}}/>
+                    <RunPreviewInline key={t.updated_at} test={{...t, query_type: t.pending_query_type||t.query_type, imports: t.pending_imports, query_code: t.pending_query_code}}/>
                   </>
                 : <>
                     {t.query_type==="PYTHON"&&t.imports&&<div className="code-preview imports" style={{marginBottom:8,maxHeight:72}}>{t.imports}</div>}
                     <div className="code-preview query" style={{marginBottom:12,maxHeight:160}}>{t.query_code}</div>
                     <HeavyQueryWarning type={t.query_type} code={t.query_code}/>
-                    <RunPreviewInline test={t}/>
+                    <RunPreviewInline key={t.updated_at} test={t}/>
                   </>
             }
+            {mudou&&<div className="alert alert-warn" role="alert" style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}><span style={{flex:"1 1 260px"}}><Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>Este teste mudou depois que você o abriu ({fmt(t.updated_at)}). A tela já mostra a versão nova: confira antes de decidir.</span><button className="btn btn-ghost btn-sm" onClick={()=>{vistos.current[t.test_id]=t.updated_at;revi(x=>x+1);}}>Já conferi</button></div>}
             {isOwn&&<div className="alert alert-warn"><Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>Você submeteu esta alteração e não pode aprová-la.</div>}
             {rejectId===t.test_id ? (
               <div style={{display:"flex",gap:8,alignItems:"flex-end"}}>
@@ -3088,13 +3121,13 @@ function ReviewQueue({tests, user, risks, onApprove, onReject, loading}) {
                   <label className="field-label">Motivo<span className="req">*</span></label>
                   <input className="field-input" value={reason} onChange={e=>setReason(e.target.value)} autoFocus/>
                 </div>
-                <button className="btn btn-danger btn-sm" onClick={()=>doReject(t)} disabled={!reason.trim()||acting===t.test_id}>Confirmar</button>
+                <button className="btn btn-danger btn-sm" onClick={()=>doReject(t)} disabled={!reason.trim()||mudou||acting===t.test_id}>Confirmar</button>
                 <button className="btn btn-ghost btn-sm" onClick={()=>{setRid(null);setReason("");}}>Cancelar</button>
               </div>
             ):(
               <div className="review-actions">
-                <button className="btn btn-danger btn-sm" disabled={isOwn||acting===t.test_id} onClick={()=>setRid(t.test_id)}><Icon name="x" size={13}/> {isDel?"Manter":"Rejeitar"}</button>
-                <button className="btn btn-success btn-sm" disabled={isOwn||acting===t.test_id} onClick={()=>doApprove(t)}>{acting===t.test_id?"...":<><Icon name="check" size={13}/> {isDel?"Confirmar exclusão":isPending?"Aprovar alteração":"Aprovar e ativar"}</>}</button>
+                <button className="btn btn-danger btn-sm" disabled={isOwn||mudou||acting===t.test_id} onClick={()=>setRid(t.test_id)}><Icon name="x" size={13}/> {isDel?"Manter":"Rejeitar"}</button>
+                <button className="btn btn-success btn-sm" disabled={isOwn||mudou||acting===t.test_id} onClick={()=>doApprove(t)}>{acting===t.test_id?"...":<><Icon name="check" size={13}/> {isDel?"Confirmar exclusão":isPending?"Aprovar alteração":"Aprovar e ativar"}</>}</button>
               </div>
             )}
           </div>
@@ -4070,8 +4103,12 @@ function Dashboard({tests, areas, toast=()=>{}}) {
 
   useEffect(()=>{
     const p = Object.fromEntries(Object.entries(filters).filter(([,v])=>v));
+    let vale = true, n = 0;
+    const ler = () => { const k = ++n; return api.getDashboard(p).then(d=>{ if (vale && k===n) setDash(d); }).catch(()=>{}); };
     setLoad(true);
-    api.getDashboard(p).then(d=>{setDash(d);setLoad(false);}).catch(()=>setLoad(false));
+    ler().then(()=>{ if (vale) setLoad(false); });
+    const parar = window.CAEmUso.cada(ler, 600000, 120000);
+    return () => { vale = false; parar(); };
   },[JSON.stringify(filters)]);
 
   const kpi = dash?.kpis||{};
@@ -4525,21 +4562,49 @@ function App() {
     setTimeout(()=>setToasts(p=>p.filter(t=>t.id!==id)), type==="error"?8000:3500);
   },[]);
 
+  // Só a carga pedida por último troca a tela: uma conferência lenta não desfaz o que veio depois dela.
+  const carga = useRef({n:0, t:0, ativa:0});
   async function loadAll() {
+    const n = ++carga.current.n;
+    carga.current.ativa++;
     setLoad(true);
     try {
       // Run independently so a stats failure doesn't blank the tests list
-      const testsP = api.listTests().catch(e => { toast("Erro ao carregar testes: " + e.message, "error"); return []; });
+      const testsP = api.listTests().catch(e => { toast("Erro ao carregar testes: " + e.message, "error"); return null; });
       const statsP = api.getStats().catch(() => ({active:0,paused:0,under_review:0,cleared:0,flagged:0,error:0}));
       api.getOrchHealth().then(setOrchHealth).catch(()=>{});  // faixa acompanha o Atualizar
       const [t, s] = await Promise.all([testsP, statsP]);
-      setTests(Array.isArray(t) ? t : []);
+      if (n !== carga.current.n) return;
+      if (!Array.isArray(t)) return;       // falhou: mantém a lista que já estava na tela
+      setTests(t);
       setStats(s);
       setLastRef(new Date());
+      carga.current.t = Date.now();
     } catch(e) {
       toast(e.message.includes("timeout") ? "Warehouse iniciando, tente novamente" : "Erro: " + e.message, "error");
-    } finally { setLoad(false); }
+    } finally { if (--carga.current.ativa === 0) setLoad(false); }
   }
+
+  // Conferência de fundo: não mostra carregando nem erro; se falhar, a tela segue com o último dado.
+  async function conferir() {
+    if (carga.current.ativa || carga.current.fundo || Date.now() - carga.current.t < 60000) return;
+    carga.current.fundo = true;
+    const n = ++carga.current.n;
+    try {
+      api.getOrchHealth().then(setOrchHealth).catch(()=>{});
+      const [t, s] = await Promise.all([api.listTests(), api.getStats()]);
+      if (n !== carga.current.n || !Array.isArray(t)) return;
+      setTests(t);
+      setStats(s);
+      setLastRef(new Date());
+      carga.current.t = Date.now();
+    } catch(e) {} finally { carga.current.fundo = false; }
+  }
+  const conferirRef = useRef(); conferirRef.current = conferir;
+  useEffect(()=>window.CAEmUso.cada(()=>conferirRef.current(), 300000, 120000), []);
+  useEffect(()=>{   // trocou de tela com dado de mais de 2 min
+    if (carga.current.t && Date.now() - carga.current.t > 120000) conferirRef.current();
+  },[page]);
 
   useEffect(()=>{
     api.getUser().then(setUser).catch(()=>{});
@@ -4601,8 +4666,10 @@ function App() {
       await fn();
       await loadAll();  // reload first so UI shows updated data
       toast(msg);
+      return true;
     } catch(e) {
       toast(e.message || "Erro inesperado", "error");
+      if (e.status === 409) loadAll();   // o teste mudou: traz a versão atual para a revisão
     }
   }
 
@@ -4619,7 +4686,7 @@ function App() {
   ];
   // Abas do GRC (frontend/grc.jsx). Se o arquivo não carregar, o app segue sem elas.
   const GRC = window.GrcPages || {};
-  // Filas do GRC com algo esperando o time: contagem no ícone do menu (confere a cada 2 min,
+  // Filas do GRC com algo esperando o time: contagem no ícone do menu (confere a cada 2 min em uso,
   // ao trocar de aba e ao trocar Produção/Simulação). Erro na leitura só esconde o sinal.
   const [grcPend, setGrcPend] = useState({});
   useEffect(()=>{
@@ -4629,9 +4696,9 @@ function App() {
       K.grcGet(p.pend.path).then(d => setGrcPend(s => ({...s, [id]: p.pend.conta(d)}))).catch(() => setGrcPend(s => ({...s, [id]: 0})));
     });
     load();
-    const iv = setInterval(load, 120000);
+    const parar = window.CAEmUso.cada(load, 120000, 60000);
     window.addEventListener("grc-amb", load);
-    return () => { clearInterval(iv); window.removeEventListener("grc-amb", load); };
+    return () => { parar(); window.removeEventListener("grc-amb", load); };
   },[page]);
   // Agrupadas pelo trabalho: acompanhar, filas de trabalho (o que espera decisão do GRC) e cadastros.
   const GRUPOS = ["Acompanhar", "Filas de trabalho", "Cadastros"];
@@ -4801,7 +4868,7 @@ function App() {
                 </div>
               </>
             )}
-            {page==="review"&&<ReviewQueue tests={tests} user={user} risks={risks} loading={loading} onApprove={t=>doAction(()=>api.approve(t.test_id),`"${t.test_name}" aprovado`)} onReject={(t,r)=>doAction(()=>api.reject(t.test_id,r),`"${t.test_name}" rejeitado`)}/>}
+            {page==="review"&&<ReviewQueue tests={tests} user={user} risks={risks} loading={loading} onApprove={t=>doAction(()=>api.approve(t.test_id,t.updated_at),`"${t.test_name}" aprovado`)} onReject={(t,r)=>doAction(()=>api.reject(t.test_id,r,t.updated_at),`"${t.test_name}" rejeitado`)}/>}
             {page==="fp"&&<FalsePositivesPage toast={toast} onOpenTest={testId=>{
               const t = tests.find(x=>x.test_id===testId);
               if (t) { setPage("tests"); setDetail(t); }
@@ -4816,7 +4883,7 @@ function App() {
 
       {editor!==null&&<TestEditor test={editor?.test_id?editor:null} risks={risks} areas={areas} onClose={()=>setEditor(null)} onSave={handleSave} saving={saving}/>}
 
-      {detail&&<TestDetail test={detail} user={user} risks={risks} toast={toast} onClone={handleClone} onClose={()=>setDetail(null)} onEdit={t=>{setDetail(null);setEditor(withOwnPending(t, user));}} onPause={t=>doAction(()=>api.pause(t.test_id),`"${t.test_name}" pausado`)} onActivate={t=>doAction(()=>api.activate(t.test_id),`"${t.test_name}" reativado`)} onRequestDelete={(t,reason)=>doAction(()=>api.requestDelete(t.test_id,reason),`Solicitação de exclusão enviada para revisão`)}/>}
+      {detail&&<TestDetail test={tests.find(t=>t.test_id===detail.test_id)||detail} user={user} risks={risks} toast={toast} onClone={handleClone} onClose={()=>setDetail(null)} onEdit={t=>{setDetail(null);setEditor(withOwnPending(t, user));}} onPause={t=>doAction(()=>api.pause(t.test_id),`"${t.test_name}" pausado`)} onActivate={t=>doAction(()=>api.activate(t.test_id),`"${t.test_name}" reativado`)} onRequestDelete={(t,reason)=>doAction(()=>api.requestDelete(t.test_id,reason),`Solicitação de exclusão enviada para revisão`)}/>}
 
       <Toasts toasts={toasts} onDismiss={dismissToast}/>
     </>

@@ -179,6 +179,15 @@ class RejectIn(BaseModel):
     reason: str
 
 
+# versao = updated_at do teste que o revisor tinha na tela ao decidir (ver _conferir_versao).
+class ApproveIn(BaseModel):
+    versao: Optional[str] = None
+
+
+class RejectReviewIn(RejectIn):
+    versao: Optional[str] = None
+
+
 class SuppressionIn(BaseModel):
     linked_entry_id:    str
     linked_entry_title: Optional[str] = ""
@@ -240,6 +249,32 @@ def _require_test(test_id: str) -> dict:
     if not rows:
         raise HTTPException(404, "Teste não encontrado")
     return rows[0]
+
+
+# ── Revisão: só vale para a versão que o revisor viu ─────────────────────────
+# Aprovar publica o que está no banco. Se o autor trocar a consulta com a revisão aberta, a decisão
+# é recusada (409) e o revisor confere a versão nova. A mesma condição vai no UPDATE, para cobrir uma
+# troca feita entre a leitura e a gravação.
+_SQL_MESMA_VERSAO = "test_id = %(id)s AND date_format(updated_at, 'yyyy-MM-dd HH:mm:ss') <=> %(versao)s"
+
+
+def _versao(updated_at) -> Optional[str]:
+    return str(updated_at)[:19].replace("T", " ") if updated_at else None
+
+
+def _conferir_versao(test: dict, versao: Optional[str]) -> None:
+    if not versao:
+        raise HTTPException(409, "Esta tela está desatualizada. Recarregue a página para decidir sobre o teste.")
+    if _versao(versao) != _versao(test.get("updated_at")):
+        raise HTTPException(409, "Este teste mudou depois que você o abriu. Confira a versão atual antes de decidir.")
+
+
+def _gravar_decisao(set_sql: str, params: dict, test: dict) -> None:
+    n = db.execute_count(f"UPDATE {T_CFG} SET {set_sql} WHERE {_SQL_MESMA_VERSAO}",
+                         {**params, "id": test["test_id"], "versao": _versao(test.get("updated_at"))})
+    if n == 0:
+        raise HTTPException(409, "Este teste mudou enquanto a decisão era gravada, e nada foi alterado. "
+                                 "Confira a versão atual antes de decidir.")
 
 
 def _safe_table_name(name: str) -> str:
@@ -1577,8 +1612,9 @@ _CLEAR_PENDING_SQL = """
 
 
 @app.post("/api/tests/{test_id}/approve")
-def approve_test(test_id: str, user: User = Depends(get_user)):
+def approve_test(test_id: str, body: Optional[ApproveIn] = None, user: User = Depends(get_user)):
     test = _require_test(test_id)
+    _conferir_versao(test, body.versao if body else None)
     now = now_brt()
 
     # F2: a deletion request takes precedence over a pending edit — approving it
@@ -1586,11 +1622,10 @@ def approve_test(test_id: str, user: User = Depends(get_user)):
     if test["status"] == "PENDING_DELETE":
         if test["created_by"] == user.email and user.email not in SELF_REVIEW_ALLOWED:
             raise HTTPException(403, "Você não pode aprovar um teste que criou")
-        db.execute(f"""
-            UPDATE {T_CFG} SET status='CANCELLED', reviewed_by=%(r)s, updated_at=%(n)s,
+        _gravar_decisao(f"""
+            status='CANCELLED', reviewed_by=%(r)s, updated_at=%(n)s,
             {_CLEAR_PENDING_SQL}
-            WHERE test_id=%(id)s
-        """, {"r": user.email, "n": now, "id": test_id})
+        """, {"r": user.email, "n": now}, test)
         _insert_history(test_id, test["test_name"], test["version"], test["query_type"],
                         test["imports"], test["query_code"], "PENDING_DELETE", "CANCELLED", "APPROVED", user.email)
         return {"status": "CANCELLED"}
@@ -1601,8 +1636,7 @@ def approve_test(test_id: str, user: User = Depends(get_user)):
         if submitter == user.email and user.email not in SELF_REVIEW_ALLOWED:
             raise HTTPException(403, "Você não pode aprovar uma alteração que submeteu")
         new_version = int(test["version"] or 1) + 1
-        db.execute(f"""
-            UPDATE {T_CFG} SET
+        _gravar_decisao(f"""
                 query_type              = pending_query_type,
                 imports                 = pending_imports,
                 query_code              = pending_query_code,
@@ -1630,8 +1664,7 @@ def approve_test(test_id: str, user: User = Depends(get_user)):
                 pending_should_activate_channel = NULL,
                 pending_submitted_by            = NULL,
                 pending_submitted_at            = NULL
-            WHERE test_id = %(id)s
-        """, {"v": new_version, "r": user.email, "n": now, "id": test_id})
+        """, {"v": new_version, "r": user.email, "n": now}, test)
         _insert_history(test_id, test["test_name"], new_version,
                         test.get("pending_query_type"), test.get("pending_imports"),
                         test.get("pending_query_code"), test["status"], test["status"],
@@ -1643,16 +1676,17 @@ def approve_test(test_id: str, user: User = Depends(get_user)):
     if test["created_by"] == user.email and user.email not in SELF_REVIEW_ALLOWED:
         raise HTTPException(403, "Você não pode aprovar um teste que criou")
 
-    db.execute(f"UPDATE {T_CFG} SET status='ACTIVE', reviewed_by=%(r)s, activated_at=%(n)s, updated_at=%(n)s WHERE test_id=%(id)s",
-               {"r": user.email, "n": now, "id": test_id})
+    _gravar_decisao("status='ACTIVE', reviewed_by=%(r)s, activated_at=%(n)s, updated_at=%(n)s",
+                    {"r": user.email, "n": now}, test)
     _insert_history(test_id, test["test_name"], test["version"], test["query_type"],
                     test["imports"], test["query_code"], "UNDER_REVIEW", "ACTIVE", "APPROVED", user.email)
     return {"status": "ACTIVE"}
 
 
 @app.post("/api/tests/{test_id}/reject")
-def reject_test(test_id: str, body: RejectIn, user: User = Depends(get_user)):
+def reject_test(test_id: str, body: RejectReviewIn, user: User = Depends(get_user)):
     test = _require_test(test_id)
+    _conferir_versao(test, body.versao)
     now  = now_brt()
 
     # F2: rejecting a deletion request comes first — test returns to ACTIVE and a
@@ -1660,8 +1694,8 @@ def reject_test(test_id: str, body: RejectIn, user: User = Depends(get_user)):
     if test["status"] == "PENDING_DELETE":
         if test["created_by"] == user.email and user.email not in SELF_REVIEW_ALLOWED:
             raise HTTPException(403, "Você não pode rejeitar um teste que criou")
-        db.execute(f"UPDATE {T_CFG} SET status='ACTIVE', reviewed_by=%(r)s, updated_at=%(n)s WHERE test_id=%(id)s",
-                   {"r": user.email, "n": now, "id": test_id})
+        _gravar_decisao("status='ACTIVE', reviewed_by=%(r)s, updated_at=%(n)s",
+                    {"r": user.email, "n": now}, test)
         _insert_history(test_id, test["test_name"], test["version"], test["query_type"],
                         test["imports"], test["query_code"], "PENDING_DELETE", "ACTIVE",
                         "REJECTED", user.email, body.reason)
@@ -1673,13 +1707,11 @@ def reject_test(test_id: str, body: RejectIn, user: User = Depends(get_user)):
         submitter = test.get("pending_submitted_by")
         if submitter == user.email and user.email not in SELF_REVIEW_ALLOWED:
             raise HTTPException(403, "Você não pode rejeitar uma alteração que submeteu")
-        db.execute(f"""
-            UPDATE {T_CFG} SET
+        _gravar_decisao(f"""
             {_CLEAR_PENDING_SQL},
                 reviewed_by = %(r)s,
                 updated_at  = %(n)s
-            WHERE test_id = %(id)s
-        """, {"r": user.email, "n": now, "id": test_id})
+        """, {"r": user.email, "n": now}, test)
         _insert_history(test_id, test["test_name"], test["version"], test["query_type"],
                         test["imports"], test["query_code"], test["status"], test["status"],
                         "REJECTED", user.email, body.reason)
@@ -1690,8 +1722,8 @@ def reject_test(test_id: str, body: RejectIn, user: User = Depends(get_user)):
     if test["created_by"] == user.email and user.email not in SELF_REVIEW_ALLOWED:
         raise HTTPException(403, "Você não pode rejeitar um teste que criou")
 
-    db.execute(f"UPDATE {T_CFG} SET status='REJECTED', reviewed_by=%(r)s, rejection_reason=%(rr)s, updated_at=%(n)s WHERE test_id=%(id)s",
-               {"r": user.email, "rr": body.reason, "n": now, "id": test_id})
+    _gravar_decisao("status='REJECTED', reviewed_by=%(r)s, rejection_reason=%(rr)s, updated_at=%(n)s",
+                    {"r": user.email, "rr": body.reason, "n": now}, test)
     _insert_history(test_id, test["test_name"], test["version"], test["query_type"],
                     test["imports"], test["query_code"], test["status"], "REJECTED", "REJECTED", user.email, body.reason)
     return {"status": "REJECTED"}
