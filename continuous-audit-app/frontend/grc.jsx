@@ -308,7 +308,7 @@ function Bloco({ n, l, cor, on, dim, onClick, title }) {
     <b>{n}</b><span>{cor && <i style={{ "--c": cor }} />}{l}</span></button>;
 }
 // Barra dividida por grau, para comparar antes e depois dos controles.
-const GRAU_FUNDO = { "Baixo": "#c9e8da", "Médio": "#fbe3a0", "Alto": "#f9b982", "Crítico": "#f08a9c" };
+const GRAU_FUNDO = { "Baixo": "#c9e8da", "Médio": "#fbe3a0", "Alto": "#f58a8f", "Crítico": "#bd9bf2" };
 function Fluxo({ titulo, sub, data, sel, onPick }) {
   return <div className="fx-fl"><h4>{titulo}<small>{sub}</small></h4>
     <div className="fx-seg">{data.map(x => <button key={x.k} type="button" className={sel === x.k ? "on" : sel ? "dim" : ""} aria-pressed={sel === x.k} title={`${titulo} · ${x.k}: ${x.n} · clique para filtrar`}
@@ -446,7 +446,8 @@ function Colunas({ title, sub, data, sel, onPick, cor, rotulo }) {
 }
 // Barras horizontais empilhadas (série por cor). pct = cada barra soma 100%.
 const CRIT_ORDEM = ["Crítica", "Alta", "Média", "Baixa", "Externo"];
-const CRIT_COR = { "Crítica": "var(--c-crit)", "Alta": "var(--c-new)", "Média": "var(--c-amber)", "Baixa": "var(--c-slate)", "Externo": "var(--c-trt)" };
+// Padrão de GRC, igual em riscos e apontamentos: Crítico roxo, Alto vermelho.
+const CRIT_COR = { "Crítica": "var(--g-crit)", "Alta": "var(--c-new)", "Média": "var(--c-amber)", "Baixa": "var(--c-slate)", "Externo": "var(--c-trt)" };
 function empilhar(rows, fnK, fnS, ordemS) {
   const m = {};
   rows.forEach(r => { const k = fnK(r), s = fnS(r); if (k == null || k === "" || s == null || s === "") return;
@@ -755,7 +756,7 @@ function FilaExtensoes({ toast }) {
 }
 
 // ── Matriz de riscos (3.9) ──────────────────────────────────────────────────
-const GRAU_COR = { "Baixo": "var(--c-ok)", "Médio": "var(--c-amber)", "Alto": "var(--c-per)", "Crítico": "var(--c-new)" };
+const GRAU_COR = { "Baixo": "var(--c-ok)", "Médio": "var(--c-amber)", "Alto": "var(--c-new)", "Crítico": "var(--g-crit)" };
 const MATRIZ = { "Baixa": ["Baixo", "Baixo", "Médio", "Médio"], "Média": ["Baixo", "Baixo", "Médio", "Alto"],
   "Alta": ["Baixo", "Médio", "Alto", "Crítico"], "Muito Alta": ["Baixo", "Médio", "Alto", "Crítico"] };
 

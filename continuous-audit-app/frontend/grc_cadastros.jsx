@@ -611,8 +611,8 @@ function MapaProcessos({ d, base, dims, f, setMacro, onAbrir, onRisco, gravacao 
     const rs = d.riscos.filter(r => r.processo_ids.includes(p.item_id)), rid = new Set(rs.map(r => r.item_id));
     return { rs, cs: d.controles.filter(c => c.risco_ids.some(x => rid.has(x))), as: d.apontamentos.filter(a => a.aberto && a.risco_ids.some(x => rid.has(x))) }; }, [p, d]);
   const graus = Object.fromEntries(d.riscos.map(r => [r.item_id, r.grau_residual]));
-  const COR_G = { "Baixo": "#6ee7c0", "Médio": "#fde38a", "Alto": "#ffb36b", "Crítico": "#ff8ba0", "Efetivo": "#6ee7c0", "Parcialmente efetivo": "#fde38a", "Inefetivo": "#ff8ba0", "Inexistente": "#ff8ba0",
-    "Baixa": "#6ee7c0", "Média": "#fde38a", "Alta": "#ffb36b", "Crítica": "#ff8ba0" };
+  const COR_G = { "Baixo": "#6ee7c0", "Médio": "#fde38a", "Alto": "#ff5c66", "Crítico": "#b07cff", "Efetivo": "#6ee7c0", "Parcialmente efetivo": "#fde38a", "Inefetivo": "#ff8ba0", "Inexistente": "#ff8ba0",
+    "Baixa": "#6ee7c0", "Média": "#fde38a", "Alta": "#ff5c66", "Crítica": "#b07cff" };
   const Col = ({ t, itens }) => <div><h5>{t} ({itens.length})</h5>{itens.map(x => <p key={x.id}><i style={{ "--c": COR_G[x.c] || "#c3cfea" }} /><span>{x.t}<small>{x.id} · {x.c || "—"}</small></span></p>)}
     {!itens.length && <p>Nenhum</p>}</div>;
   return <div className="mp">

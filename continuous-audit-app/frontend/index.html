@@ -147,6 +147,7 @@
     .badge-persist{background:var(--persist-soft);color:var(--persist);border-color:var(--persist-b)}
     .badge-recur{background:var(--recur-soft);color:var(--recur);border-color:var(--recur-b)}
     .badge-treat{background:var(--treat-soft);color:var(--treat);border-color:var(--treat-b)}
+    .badge-r-critico{background:color-mix(in srgb,var(--g-crit) 10%,transparent);color:var(--g-crit);border-color:color-mix(in srgb,var(--g-crit) 28%,transparent)}
     .badge-r-alto{background:var(--danger-soft);color:var(--danger);border-color:var(--danger-b)}
     .badge-r-medio{background:var(--warning-soft);color:var(--warning);border-color:var(--warning-b)}
     .badge-r-baixo{background:var(--surface-alt);color:var(--text-muted);border-color:var(--border)}
@@ -584,11 +585,12 @@ const FmtRel = ({dt}) => dt ? <span title={fmt(dt)}>{fmtRelStr(dt)}</span> : <sp
 const fmtNum = n => (n==null || isNaN(n)) ? (n??0) : Number(n).toLocaleString("pt-BR");
 
 // Nível de risco inerente — herdado da tb_risks (coluna detectada pelo backend).
-// Classifica o rótulo livre do GRC em alto/médio/baixo para colorir o badge.
+// Classifica o rótulo livre do GRC em crítico/alto/médio/baixo para colorir o badge.
 function riskLevelClass(label) {
   const s = (label||"").toLowerCase();
   if (!s) return null;
-  if (/cr[ií]t|alt|high|sever|extrem/.test(s)) return "alto";
+  if (/cr[ií]t/.test(s)) return "critico";
+  if (/alt|high|sever|extrem/.test(s)) return "alto";
   if (/m[eé]d|moder/.test(s))               return "medio";
   if (/baix|low|min/.test(s))               return "baixo";
   return "baixo";
@@ -3203,7 +3205,7 @@ function TestList({tests, loading, onSelect, onNew, risks, alertSel="", onClearA
   const risksArr = Array.isArray(risks) ? risks : (risks?.data || []);
   const riskMap = {};
   risksArr.forEach(r => { riskMap[r.RiskId] = r; });
-  const RISK_RANK = {alto:3, medio:2, baixo:1};
+  const RISK_RANK = {critico:4, alto:3, medio:2, baixo:1};
   const [search,   setSearch]   = useState("");
   const [statuses, setStatuses] = usePersistedState("ca.testFilter", ["ACTIVE","PAUSED","UNDER_REVIEW","DRAFT","REJECTED"]);
   const [cats,     setCats]     = usePersistedState("ca.testCats", []);          // [] = todas
@@ -3353,7 +3355,7 @@ function TestList({tests, loading, onSelect, onNew, risks, alertSel="", onClearA
               )}
             </th>
             <Th k="area">Área</Th>
-            <Th k="risk" hint="Ordenar por risco inerente (Alto → Baixo)">Risco</Th>
+            <Th k="risk" hint="Ordenar por risco inerente (Crítico → Baixo)">Risco</Th>
             <Th k="freq" hint="Ordenar por cadência (Diária → Mensal)">Freq.</Th>
             <Th k="last_run">Última Execução</Th>
             <Th k="trend" className="col-trend" hint="Ordenar pela variação recente dos achados">Tendência</Th>
