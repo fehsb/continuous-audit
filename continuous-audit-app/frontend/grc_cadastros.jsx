@@ -372,7 +372,7 @@ function DetalheRisco({ r, d, gravacao, onClose, onEdit, onReav, onCtrl }) {
         <tbody>{ct.map(c => <tr key={c.item_id}><td className="cell-mono">{c.codigo}</td><td className="w">{c.titulo}</td><td><Ef e={c.efetividade} /></td><td>{c.area}</td></tr>)}
           {!ct.length && vazio("Sem controle relacionado", 4)}</tbody></table>
       <div style={{ margin: "14px 0 6px", fontWeight: 600 }}>Apontamentos ({ap.length})</div>
-      <table className="grc-t"><tbody>{ap.map(a => <tr key={a.item_id}><td className="cell-mono">{a.codigo}</td><td className="w">{a.titulo}</td><td>{a.criticidade}</td>
+      <table className="grc-t"><tbody>{ap.map(a => <tr key={a.item_id}><td className="cell-mono">{a.codigo}</td><td className="w">{a.titulo}</td><td><K.Crit c={a.criticidade} /></td>
         <td>{a.aberto ? "Em aberto" : fmtD(a.fechamento)}</td></tr>)}{!ap.length && vazio("Sem apontamento", 4)}</tbody></table>
       <div style={{ margin: "14px 0 6px", fontWeight: 600 }}>Reavaliações ({r.historico.length})</div>
       <table className="grc-t"><thead><tr><th>Data</th><th>Inerente</th><th>Residual</th><th>Controle</th><th>Efetividade</th><th>Responsável</th></tr></thead>
@@ -408,8 +408,8 @@ function Riscos({ toast }) {
       {!d ? <Rodinha /> : <>
         <div className="dupla">
           <Faixa titulo="O que os controles estão segurando" sub="Clique num grau para ver só esses riscos">
-            <Fluxo titulo="Grau inerente vigente" sub="antes dos controles" data={contar(cross(base, dims, f, "gi"), dims.gi, GRAUS).filter(x => GRAUS.includes(x.k)).reverse()} sel={f.gi} onPick={set("gi")} />
-            <Fluxo titulo="Grau residual vigente" sub="depois dos controles" data={contar(cross(base, dims, f, "gr"), dims.gr, GRAUS).filter(x => GRAUS.includes(x.k)).reverse()} sel={f.gr} onPick={set("gr")} />
+            <Fluxo titulo="Grau inerente vigente" sub="antes dos controles" data={contar(cross(base, dims, f, "gi"), dims.gi, GRAUS).filter(x => GRAUS.includes(x.k))} sel={f.gi} onPick={set("gi")} />
+            <Fluxo titulo="Grau residual vigente" sub="depois dos controles" data={contar(cross(base, dims, f, "gr"), dims.gr, GRAUS).filter(x => GRAUS.includes(x.k))} sel={f.gr} onPick={set("gr")} />
           </Faixa>
           <Distribuicoes id="riscos" itens={[
             ["r0", "Categoria", <BarList title="Categoria R0" sub="riscos" data={contar(cross(base, dims, f, "r0"), dims.r0)} sel={f.r0} onPick={set("r0")} />, f.r0],
@@ -799,7 +799,7 @@ function PlanosPropostos({ toast }) {
           <button className="btn btn-ghost" disabled={!pode || saving || !com.trim()} onClick={() => decidir("Reprovado")}>Reprovar</button>
           <button className="btn btn-primary" disabled={!pode || saving} onClick={() => decidir("Aprovado")}>{saving ? "Gravando…" : "Aprovar"}</button></>}>
         {c.aviso && <div className="alert alert-warn" style={{ fontSize: 12.5 }}><Icon name="alert" size={13} style={{verticalAlign:"-2px",marginRight:5}}/>{c.aviso}</div>}
-        <KV items={[["Apontamento", c.ap_titulo ? `${c.apontamento} · ${c.ap_titulo.slice(0, 80)}` : c.apontamento], ["Criticidade", c.ap_criticidade], ["Área", c.area], ["Diretoria", c.diretoria],
+        <KV items={[["Apontamento", c.ap_titulo ? `${c.apontamento} · ${c.ap_titulo.slice(0, 80)}` : c.apontamento], ["Criticidade", <K.Crit c={c.ap_criticidade} />], ["Área", c.area], ["Diretoria", c.diretoria],
           ["Abertura", fmtD(c.abertura)], ["Prazo", fmtD(c.prazo)], ["Decidido por", c.aprovado_por], ["Plano gerado", c.plano === "ok" ? c.planos_ids.join(", ") : c.plano]]} />
         <div style={{ margin: "14px 0 6px", fontWeight: 600 }}>Descrição do plano</div>
         <div style={{ fontSize: 13, whiteSpace: "pre-wrap", color: "var(--text-muted)" }}>{c.descricao || "—"}</div>

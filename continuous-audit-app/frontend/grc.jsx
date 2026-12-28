@@ -445,9 +445,12 @@ function Colunas({ title, sub, data, sel, onPick, cor, rotulo }) {
   );
 }
 // Barras horizontais empilhadas (série por cor). pct = cada barra soma 100%.
-const CRIT_ORDEM = ["Crítica", "Alta", "Média", "Baixa", "Externo"];
-// Padrão de GRC, igual em riscos e apontamentos: Crítico roxo, Alto vermelho.
-const CRIT_COR = { "Crítica": "var(--g-crit)", "Alta": "var(--c-new)", "Média": "var(--c-amber)", "Baixa": "var(--c-slate)", "Externo": "var(--c-trt)" };
+// Escala na horizontal: do menor (esquerda) para o mais relevante (direita), como na matriz.
+const CRIT_ORDEM = ["Baixa", "Média", "Alta", "Crítica", "Externo"];
+// Uma paleta só para grau de risco e criticidade de apontamento. Externo fica fora da régua, em azul.
+const GRAU_COR = { "Baixo": "var(--c-ok)", "Médio": "var(--c-amber)", "Alto": "var(--c-new)", "Crítico": "var(--g-crit)" };
+const CRIT_COR = { "Baixa": GRAU_COR["Baixo"], "Média": GRAU_COR["Médio"], "Alta": GRAU_COR["Alto"], "Crítica": GRAU_COR["Crítico"], "Externo": "var(--c-trt)" };
+const Crit = ({ c }) => <span style={{ color: CRIT_COR[c] || "inherit", fontWeight: 600 }}>{c || "—"}</span>;
 function empilhar(rows, fnK, fnS, ordemS) {
   const m = {};
   rows.forEach(r => { const k = fnK(r), s = fnS(r); if (k == null || k === "" || s == null || s === "") return;
@@ -573,7 +576,7 @@ function PainelApontamentos({ toast }) {
             "Prazo estendido (com aprovação)", "Dentro dos limites da RAS"])} sel={f.ras} onPick={set("ras")} cor={COR_RAS} />, f.ras],
           ["aging", "Atraso", <Empilhada title="Aging do atraso por criticidade" sub="só em atraso" linhas={ags.linhas} series={ags.series} cor={corCrit} sel={f.aging} onPick={set("aging")} />, f.aging],
           ["origem", "Origem", <BarList title="Origem" data={contar(by("origem"), DIMS.origem)} sel={f.origem} onPick={set("origem")} />, f.origem],
-          ["crit", "Criticidade", <BarList title="Criticidade" data={contar(by("crit"), DIMS.crit, ["Alta", "Média", "Baixa", "Externo"])} sel={f.crit} onPick={set("crit")} />, f.crit],
+          ["crit", "Criticidade", <BarList title="Criticidade" data={contar(by("crit"), DIMS.crit, ["Crítica", "Alta", "Média", "Baixa", "Externo"])} sel={f.crit} onPick={set("crit")} cor={corCrit} />, f.crit],
           ["top5", "Top 5", <Empilhada title="Top 5 Risks em aberto" sub="por criticidade" linhas={top5.linhas} series={top5.series} cor={corCrit} sel={f.top5} onPick={set("top5")} />, f.top5],
         ]} />
       </div>}
@@ -605,7 +608,7 @@ function PainelApontamentos({ toast }) {
                   <td className="cell-mono">{a.id}</td>
                   <td className="w"><div className="cell-name clip" title={a.titulo}>{a.titulo}</div>
                     <div className="cell-sub">{a.responsavel || "—"}</div></td>
-                  <td>{a.origem}</td><td style={{ fontSize: 12 }}>{a.top5 || "—"}</td><td>{a.criticidade}</td><td>{a.area}</td><td><StBadge s={a.status} /></td>
+                  <td>{a.origem}</td><td style={{ fontSize: 12 }}>{a.top5 || "—"}</td><td><Crit c={a.criticidade} /></td><td>{a.area}</td><td><StBadge s={a.status} /></td>
                   <td className="cell-mono">{fmtD(a.prazo_vigente)}</td>
                   <td className="cell-mono" style={{ color: a.dias_atraso > 0 && a.status !== "Concluído" ? "var(--danger)" : "inherit" }}>
                     {a.status !== "Concluído" && a.dias_atraso != null ? (a.dias_atraso > 0 ? `${a.dias_atraso} d` : `vence em ${-a.dias_atraso} d`) : "—"}</td>
@@ -756,7 +759,6 @@ function FilaExtensoes({ toast }) {
 }
 
 // ── Matriz de riscos (3.9) ──────────────────────────────────────────────────
-const GRAU_COR = { "Baixo": "var(--c-ok)", "Médio": "var(--c-amber)", "Alto": "var(--c-new)", "Crítico": "var(--g-crit)" };
 const MATRIZ = { "Baixa": ["Baixo", "Baixo", "Médio", "Médio"], "Média": ["Baixo", "Baixo", "Médio", "Alto"],
   "Alta": ["Baixo", "Médio", "Alto", "Crítico"], "Muito Alta": ["Baixo", "Médio", "Alto", "Crítico"] };
 
@@ -905,7 +907,7 @@ function MapaR1({ riscos, painel, onRisco }) {
     (painel?.apontamentos || []).forEach(a => { if (a.status === "Em atraso") (a.risco_ids || []).forEach(r => m[r] = (m[r] || 0) + 1); });
     return m;
   }, [painel]);
-  const ORD = ["Crítico", "Alto", "Médio", "Baixo"];
+  const ORD = ["Crítico", "Alto", "Médio", "Baixo"], ESC = [...ORD].reverse(); // ORD ordena a lista (pior primeiro); ESC desenha a barra
   const linhas = useMemo(() => {
     const by = {};
     riscos.forEach(r => {
@@ -925,7 +927,7 @@ function MapaR1({ riscos, painel, onRisco }) {
       <div className="r1m-top">
         <input className="filter-input" placeholder="Buscar R1 ou risco" value={q} onChange={e => setQ(e.target.value)} />
         <div className="r1m-seg" role="group" aria-label="Grau">{["residual", "inerente"].map(t => <button key={t} className={tipo === t ? "on" : ""} aria-pressed={tipo === t} onClick={() => setTipo(t)}>{t === "residual" ? "Residual" : "Inerente"}</button>)}</div>
-        <span className="r1m-leg">{ORD.map(g => <span key={g}><i style={{ background: GRAU_COR[g] }} />{g}</span>)}</span>
+        <span className="r1m-leg">{ESC.map(g => <span key={g}><i style={{ background: GRAU_COR[g] }} />{g}</span>)}</span>
       </div>
       {vis.map(x => {
         const on = aberto === x.r1;
@@ -933,7 +935,7 @@ function MapaR1({ riscos, painel, onRisco }) {
           <button className="r1m-head" aria-expanded={on} onClick={() => setAberto(on ? null : x.r1)}>
             <span className="r1m-chev" aria-hidden="true">›</span>
             <span className="r1m-nome"><b>{x.r1.replace(/^\((Top-\d+)\)\s*/, "")}</b>{/^\(Top-\d+\)/.test(x.r1) && <em>{x.r1.match(/^\((Top-\d+)\)/)[1]}</em>}<small>{x.r0}</small></span>
-            <span className="r1m-bar" aria-label={ORD.filter(g => x.g[g]).map(g => `${x.g[g]} ${g}`).join(", ")}>{ORD.map(g => x.g[g] ? <i key={g} style={{ flex: x.g[g], background: GRAU_COR[g] }} /> : null)}</span>
+            <span className="r1m-bar" aria-label={ESC.filter(g => x.g[g]).map(g => `${x.g[g]} ${g}`).join(", ")}>{ESC.map(g => x.g[g] ? <i key={g} style={{ flex: x.g[g], background: GRAU_COR[g] }} /> : null)}</span>
             <span className="r1m-num">{x.n} risco{x.n > 1 ? "s" : ""}</span>
             <span className="r1m-sig">{x.aps > 0 && <span>{x.aps} apont.</span>}{x.atraso > 0 && <span className="r">{x.atraso} apont. em atraso</span>}</span>
           </button>
@@ -976,7 +978,7 @@ function MatrizRiscos({ toast }) {
   const anos = [...new Set(P.map(p => (p.modificado || "").slice(0, 4)).filter(Boolean))].sort().reverse();
   const evo = D.evolucao || [];
   const evoL = (keys) => evo.map(e => ({ k: e.periodo, n: keys.reduce((s, [k]) => s + (e[k] || 0), 0), v: Object.fromEntries(keys.map(([k, l]) => [l, e[k] || 0])) }));
-  const GR_EVO = [["riscos_critico", "Crítico"], ["riscos_alto", "Alto"], ["riscos_medio", "Médio"], ["riscos_baixo", "Baixo"]];
+  const GR_EVO = [["riscos_baixo", "Baixo"], ["riscos_medio", "Médio"], ["riscos_alto", "Alto"], ["riscos_critico", "Crítico"]];
   const AP_EVO = [["ap_concluidos", "Concluídos"], ["ap_em_curso", "Em curso"]];
   const SH = D.status_hist || {};
   const shSeries = [...new Set(Object.values(SH).flatMap(o => Object.keys(o)))];
@@ -1327,7 +1329,7 @@ function ApontamentosPlanos({ toast }) {
       {st.data && (() => { const ab = A.filter(a => !a.fechamento), cs = CRIT_ORDEM.filter(c => ab.some(a => a.criticidade === c));
         return <Faixa titulo="Apontamentos em aberto" sub="Clique numa criticidade para ver só esses">
           <div style={{ display: "flex", gap: "14px 28px", flexWrap: "wrap", alignItems: "center" }}><div className="fx-n"><b>{ab.length}</b><span>de {A.length}</span></div>
-            <div className="fx-tiles" style={{ flex: "1 1 420px" }}>{cs.map(c => <Bloco key={c} n={ab.filter(a => a.criticidade === c).length} l={c} cor={CRIT_COR[c]} on={f.crit === c && f.fech !== "Fechado"} dim={!!f.crit}
+            <div className="fx-tiles regua" style={{ flex: "1 1 420px" }}>{cs.map(c => <Bloco key={c} n={ab.filter(a => a.criticidade === c).length} l={c} cor={CRIT_COR[c]} on={f.crit === c && f.fech !== "Fechado"} dim={!!f.crit}
               onClick={() => setF(p => ({ ...p, fech: "Em aberto", crit: p.crit === c && p.fech !== "Fechado" ? "" : c }))} />)}</div></div></Faixa>; })()}
       <div className="table-card">
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", padding: 12 }}>
@@ -1348,7 +1350,7 @@ function ApontamentosPlanos({ toast }) {
                 <tr key={a.item_id} onClick={() => livre() && setDet(a.item_id)} style={{ cursor: "pointer", background: a.sim ? "var(--warning-soft)" : undefined }}>
                   <td className="cell-mono">{a.id || "—"}{a.sim && <span className="badge" style={{ marginLeft: 6, fontSize: 10 }}>sim</span>}</td>
                   <td className="w"><div className="cell-name clip" title={a.titulo}>{a.titulo}</div></td>
-                  <td>{a.origem}</td><td>{a.criticidade}</td><td>{a.area}</td>
+                  <td>{a.origem}</td><td><Crit c={a.criticidade} /></td><td>{a.area}</td>
                   <td className="cell-mono">{fmtD(a.abertura)}</td><td className="cell-mono">{a.fechamento ? fmtD(a.fechamento) : "Em aberto"}</td>
                   <td className="cell-mono" style={{ fontSize: 11.5 }}>{(a.riscos || []).join(", ") || "—"}</td>
                   <td className="cell-mono">{a.planos.length}</td>
@@ -1394,7 +1396,7 @@ const irPara = (aba, p) => window.GrcIr && window.GrcIr(aba, p);
 const lerParam = aba => { const p = window.GrcParam; if (p && p.aba === aba) { window.GrcParam = null; return p; } return null; };
 // Peças compartilhadas com as abas de frontend/grc_cadastros.jsx (Riscos, Controles, Processos, Planos propostos).
 window.GrcKit = { useParte, Filtros, Faixa, Bloco, Fluxo, Distribuicoes, Abas, useLargura, tecla, MsgLeitura, useGravando, BotaoEditar, livre, useGrc, useAmb, getAmb: () => AMB, grcGet, grcPost, StatusBar, Sel, Kpi, Modal, KV, Campo, BarList, Colunas, Chips,
-  cross, contar, fmtD, uniq, norm, wrap, irPara, lerParam, GRAU_COR, MATRIZ, PESO, hojeISO, Empilhada, empilhar, Legenda, CRIT_ORDEM, CRIT_COR, StBadge, ST_COR };
+  cross, contar, fmtD, uniq, norm, wrap, irPara, lerParam, GRAU_COR, MATRIZ, PESO, hojeISO, Empilhada, empilhar, Legenda, CRIT_ORDEM, CRIT_COR, Crit, StBadge, ST_COR };
 window.GrcPages = {
   painel: { label: "Painel de Apontamentos", titulo: "Painel de Apontamentos", icon: "pie", grupo: "Acompanhar", ordem: 1, C: wrap(PainelApontamentos) },
   matriz: { label: "Matriz de Riscos", titulo: "Matriz de Riscos", icon: "matrix", grupo: "Acompanhar", ordem: 3, C: wrap(MatrizRiscos) },

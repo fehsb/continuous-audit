@@ -173,7 +173,7 @@ function Diligencia({ toast }) {
         </div>
         <div className="grc-charts" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(340px,1fr))" }}>
           <TabPct title="% concluídos fora do prazo" sub="por criticidade, sobre o total concluído da diretoria"
-            cols={[...d.fora_prazo.criticidades, "Total"]} linhas={d.fora_prazo.linhas}
+            cols={[...K.CRIT_ORDEM.filter(c => d.fora_prazo.criticidades.includes(c)), "Total"]} linhas={d.fora_prazo.linhas}
             cel={(l, c) => { const v = c === "Total" ? l.total : l[c]; return <span style={{ color: corPct(v), fontWeight: c === "Total" ? 700 : 400 }}>{v == null ? "" : pc(v)}</span>; }}
             total={c => c === "Total" ? pc(d.fora_prazo.total) : ""} />
           <TabPct title="% concluídos com entrega parcial" sub="entre os concluídos fora do prazo" cols={["% entrega parcial"]}

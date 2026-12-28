@@ -935,6 +935,8 @@ html body .grc-col .x,html body .grc-col .v,html body .grc-leg{font-size:11px}
 @media (max-width:760px){
   .fx,.ov{padding:16px!important;border-radius:20px!important}.fx-n b{font-size:42px}
   .fx-tiles{display:flex;overflow-x:auto;margin:0 -16px;padding:0 16px 2px;scrollbar-width:none}.fx-tiles::-webkit-scrollbar{display:none}.fx-tiles>*{flex:0 0 auto;min-width:112px}
+  /* régua de criticidade: todos os graus à vista, sem rolar */
+  .fx-tiles.regua{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));overflow:visible;margin:0;padding:0;flex-basis:100%!important}.fx-tiles.regua>*{min-width:0}
   .ds-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.ds-tabs::-webkit-scrollbar{display:none}.ds-tabs button,.ds-all{min-height:38px}.ab button{min-height:40px}
   html body .ds .grc-charts>*{flex:0 0 100%}
   .content .kpi-grid{display:grid!important}.content .kpi-grid>.kpi-card{padding:7px 9px}
