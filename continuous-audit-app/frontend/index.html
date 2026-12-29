@@ -1591,6 +1591,7 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
   // Achados com a caixinha ligada (chave → linha): valem mesmo fora da busca ou da data na tela.
   const [marcados,    setMarcados]    = useState(() => new Map());
   const chaveAch = r => `${r._row_hash}|${r.ArchiveDate}`;
+  const carga = useRef(0);         // só vale a resposta do último pedido
   const ondeBuscou = useRef("");   // filtro usado na última carga, para o texto da tela
   const ultimoClique = useRef(null);
   const [fpCampos,    setFpCampos]    = useState([]);     // campos da última marcação deste teste
@@ -1616,12 +1617,14 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
     const s = override?.search ?? search;
     if (s && s.trim()) p.search = s.trim();
     setLoad(true); setEx(null); ultimoClique.current = null;
+    const vez = ++carga.current;
     ondeBuscou.current = p.all_dates ? "todas" : p.date_from || p.date_to ? "datas" : "ultima";
     api.getIncidents(testId, p)
-      .then(d=>{ setData(d); setAllDates(d.exec_dates||allDates); setLoad(false);
+      .then(d=>{ if (vez !== carga.current) return;
+        setData(d); setAllDates(d.exec_dates||allDates); setLoad(false);
         // O que virou falso positivo sai da seleção; o resto continua marcado.
         setMarcados(m => { const n = new Map(m); (d.rows||[]).forEach(r=>{ if (r._is_false_positive) n.delete(chaveAch(r)); }); return n; }); })
-      .catch(e=>{ setData({error:e.message}); setLoad(false); });
+      .catch(e=>{ if (vez !== carga.current) return; setData({error:e.message}); setLoad(false); });
   }
 
   const lerCampos = () => api.listFPs(testId).then(l => {
@@ -1631,9 +1634,10 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
   useEffect(()=>{ loadData(); lerCampos(); }, []);
   // Busca no servidor, com uma pequena espera; segue o filtro de execução ou de datas da tela
   const firstSearch = useRef(true);
+  const recarregar = useRef(); recarregar.current = loadData;   // usa o filtro do momento em que a espera acaba
   useEffect(() => {
     if (firstSearch.current) { firstSearch.current = false; return; }
-    const t = setTimeout(() => loadData(), 350);
+    const t = setTimeout(() => recarregar.current(), 350);
     return () => clearTimeout(t);
   }, [search]);
 
