@@ -216,9 +216,11 @@
         const dates = t._execs.filter(e => e.IncidentCount).slice(0, 10).map(e => e.ExecutionDate.slice(0, 10));
         const day = q.date_to || q.date_from || dates[0] || "2026-12-07";
         const e0 = t._execs.find(e => e.ExecutionDate.startsWith(day)) || last(t) || {};
-        let rows = incRows(t, Math.min(e0.IncidentCountRaw || e0.IncidentCount || 0, 60), day);
+        const doDia = (d, e) => incRows(t, Math.min(e.IncidentCountRaw || e.IncidentCount || 0, 60), d).map((r, k) => ({ ...r, _row_hash: "h" + k }));
+        // Como no servidor: o código da linha não depende da busca, e o histórico inteiro só com all_dates.
+        let rows = q.all_dates ? dates.flatMap(d => doDia(d, t._execs.find(e => e.ExecutionDate.startsWith(d)))) : doDia(day, e0);
         if (q.search) rows = rows.filter(r => JSON.stringify(r).toLowerCase().includes(q.search.toLowerCase()));
-        rows.forEach((r, k) => { r._row_hash = "h" + k + day.replace(/-/g, ""); const m = matchFP(t, r); r._is_false_positive = !!m; r._fp_id = m ? m.fp_id : null; r._fp_note = m ? m.note : null; r._fp_marked_by = m ? m.marked_by : null; r._fp_marked_at = m ? m.marked_at : null; });
+        rows.forEach((r, k) => { const m = matchFP(t, r); r._is_false_positive = !!m; r._fp_id = m ? m.fp_id : null; r._fp_note = m ? m.note : null; r._fp_marked_by = m ? m.marked_by : null; r._fp_marked_at = m ? m.marked_at : null; });
         return { columns: rows.length ? Object.keys(rows[0]).filter(k => !k.startsWith("_")) : [], rows, count: rows.length, fp_count: rows.filter(r => r._is_false_positive).length, exec_dates: dates, is_same_as_previous: t._cen === "per", last_hash_meta: { is_suppressed: t._cen === "trt", is_recurrent: t._cen === "rec" }, search: q.search || null, limited: false };
       }
       if ((act === "approve" || act === "reject") && String(body?.versao).slice(0, 19) !== t.updated_at.slice(0, 19)) throw fail("Este teste mudou depois que você o abriu. Confira a versão atual antes de decidir.", 409);

@@ -1588,7 +1588,10 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
   const [allDates, setAllDates] = useState(execDates);
   const [fpActing,    setFpActing]    = useState(null);
   const [fpMarkRows,  setFpMarkRows]  = useState(null);   // achados na janela de marcação
-  const [marcados,    setMarcados]    = useState(() => new Set());   // linhas com a caixinha ligada
+  // Achados com a caixinha ligada (chave → linha): valem mesmo fora da busca ou da data na tela.
+  const [marcados,    setMarcados]    = useState(() => new Map());
+  const chaveAch = r => `${r._row_hash}|${r.ArchiveDate}`;
+  const ondeBuscou = useRef("");   // filtro usado na última carga, para o texto da tela
   const ultimoClique = useRef(null);
   const [fpCampos,    setFpCampos]    = useState([]);     // campos da última marcação deste teste
   const [fpUnmarkRow, setFpUnmarkRow] = useState(null);
@@ -1612,9 +1615,12 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
     }
     const s = override?.search ?? search;
     if (s && s.trim()) p.search = s.trim();
-    setLoad(true); setEx(null); setMarcados(new Set()); ultimoClique.current = null;
+    setLoad(true); setEx(null); ultimoClique.current = null;
+    ondeBuscou.current = p.all_dates ? "todas" : p.date_from || p.date_to ? "datas" : "ultima";
     api.getIncidents(testId, p)
-      .then(d=>{ setData(d); setAllDates(d.exec_dates||allDates); setLoad(false); })
+      .then(d=>{ setData(d); setAllDates(d.exec_dates||allDates); setLoad(false);
+        // O que virou falso positivo sai da seleção; o resto continua marcado.
+        setMarcados(m => { const n = new Map(m); (d.rows||[]).forEach(r=>{ if (r._is_false_positive) n.delete(chaveAch(r)); }); return n; }); })
       .catch(e=>{ setData({error:e.message}); setLoad(false); });
   }
 
@@ -1623,7 +1629,7 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
     setFpCampos(u ? parseCriteria(u.match_criteria).map(c => c.column) : []);
   }).catch(()=>{});
   useEffect(()=>{ loadData(); lerCampos(); }, []);
-  // Debounced server-side search — varre todo o histórico do teste (#10)
+  // Busca no servidor, com uma pequena espera; segue o filtro de execução ou de datas da tela
   const firstSearch = useRef(true);
   useEffect(() => {
     if (firstSearch.current) { firstSearch.current = false; return; }
@@ -1644,6 +1650,7 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
           items: rows.map(x => ({match_criteria: criterios(x), row_hash: x._row_hash, row_data: dadosDe(x)}))});
         toast(`${r.criados} regra${r.criados===1?"":"s"} de falso positivo criada${r.criados===1?"":"s"} para ${rows.length} achados` + (r.ja_existiam ? ` · ${r.ja_existiam} já existia${r.ja_existiam===1?"":"m"}` : ""));
       }
+      setMarcados(m => { const n = new Map(m); rows.forEach(r=>n.delete(chaveAch(r))); return n; });
       setFpMarkRows(null); loadData(); lerCampos();
     } finally {   // o erro aparece na própria janela, que continua aberta
       setFpActing(null);
@@ -1667,16 +1674,23 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
   const displayCols = (data?.columns||[]).filter(c=>c!=="ArchiveDate");
   const fp_count    = data?.fp_count || 0;
 
-  // Search is server-side now (#10) — rows already reflect the query across all dates.
+  // A busca é feita no servidor: as linhas já vêm filtradas.
   const filtered = data?.rows || [];
   // Seleção de vários: caixinha por linha, Shift + clique pega o intervalo, a do cabeçalho pega todas as livres.
   const livres = filtered.map((r,i)=>i).filter(i=>!filtered[i]._is_false_positive);
-  const todos = livres.length>0 && livres.every(i=>marcados.has(i));
+  const estaMarcado = i => marcados.has(chaveAch(filtered[i]));
+  const todos = livres.length>0 && livres.every(estaMarcado);
+  const naTela = new Set(filtered.map(chaveAch));
+  const fora = [...marcados.keys()].filter(k=>!naTela.has(k)).length;   // marcados que a busca ou a data esconde agora
+  function ligar(alvo, liga) {
+    const n = new Map(marcados);
+    alvo.forEach(x=>{ const k = chaveAch(filtered[x]); liga ? n.set(k, filtered[x]) : n.delete(k); });
+    setMarcados(n);
+  }
   function marcar(i, e) {
-    const liga = !marcados.has(i), n = new Set(marcados), de = ultimoClique.current;
-    const alvo = e.shiftKey && de!=null ? livres.filter(x=>x>=Math.min(de,i)&&x<=Math.max(de,i)) : [i];
-    alvo.forEach(x=>liga?n.add(x):n.delete(x));
-    ultimoClique.current = i; setMarcados(n);
+    const de = ultimoClique.current;
+    ligar(e.shiftKey && de!=null ? livres.filter(x=>x>=Math.min(de,i)&&x<=Math.max(de,i)) : [i], !estaMarcado(i));
+    ultimoClique.current = i;
   }
 
   // Portal no <body>: o painel do teste tem efeito de vidro (backdrop-filter), que prende
@@ -1690,7 +1704,7 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
             <div className="modal-title">Achados — {testName}</div>
             <div className="modal-sub">
               {data?.count!=null && `${data.count} registro(s)`}
-              {data?.search && " · busca em todo o histórico"}
+              {data?.search && ` · busca ${{todas:"em todas as datas", datas:"nas datas escolhidas", ultima:"na última execução"}[ondeBuscou.current]}`}
               {data?.limited && " · limite atingido, refine a busca"}
               {fp_count>0 && ` · ${fp_count} FP excluído${fp_count>1?"s":""}`}
             </div>
@@ -1762,7 +1776,9 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
           ) : data?.error ? (
             <div style={{padding:24}}><div className="val-error">{data.error}</div></div>
           ) : filtered.length===0 ? (
-            <div className="empty"><div className="empty-icon"><Icon name="search" size={30}/></div><div className="empty-title">{search?"Nenhum resultado para a busca":"Sem achados no período"}</div></div>
+            <div className="empty"><div className="empty-icon"><Icon name="search" size={30}/></div><div className="empty-title">{!search?"Sem achados no período":`Nenhum resultado ${{todas:"em todas as datas", datas:"nas datas escolhidas", ultima:"na última execução"}[ondeBuscou.current]}`}</div>
+              {search && ondeBuscou.current!=="todas" && <button className="btn btn-ghost btn-sm" style={{marginTop:12}}
+                onClick={()=>{ setDateSel("all"); setDateFrom(""); setDateTo(""); loadData({dateSel:"all", dateFrom:"", dateTo:""}); }}>Buscar em todas as datas</button>}</div>
           ) : (
             <div style={{overflowX:"auto",overflowY:"auto",maxHeight:"calc(95vh - 220px)"}}>
               <table style={{minWidth:"max-content"}}>
@@ -1770,8 +1786,8 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
                   <tr>
                     <th style={{width:44,textAlign:"center",background:"var(--surface-alt)"}}>
                       <label className="ach-ck"><input type="checkbox" aria-label="Selecionar todos os achados da lista" title={todos?"Desmarcar todos":`Selecionar os ${livres.length} achados da lista`}
-                        disabled={!livres.length||!!fpActing} checked={todos} ref={el=>{ if(el) el.indeterminate = marcados.size>0 && !todos; }}
-                        onChange={()=>{ setMarcados(todos?new Set():new Set(livres)); ultimoClique.current=null; }}/></label></th>
+                        disabled={!livres.length||!!fpActing} checked={todos} ref={el=>{ if(el) el.indeterminate = !todos && livres.some(estaMarcado); }}
+                        onChange={()=>{ ligar(livres, !todos); ultimoClique.current=null; }}/></label></th>
                     <th style={{width:32}}/>
                     <th style={{whiteSpace:"nowrap",minWidth:90,background:"var(--surface-alt)"}}>FP</th>
                     <th style={{whiteSpace:"nowrap",minWidth:130,background:"var(--surface-alt)"}}>Data Execução</th>
@@ -1784,10 +1800,10 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
                   {filtered.map((row,i)=>(
                     <React.Fragment key={i}>
                       <tr className={`achados-row${expanded===i?" expanded":""}`}
-                          style={row._is_false_positive ? {opacity:0.5,background:"var(--fp-row)"} : marcados.has(i) ? {background:"var(--primary-soft)"} : {}}
+                          style={row._is_false_positive ? {opacity:0.5,background:"var(--fp-row)"} : estaMarcado(i) ? {background:"var(--primary-soft)"} : {}}
                           onClick={()=>setEx(expanded===i?null:i)}>
                         <td onClick={e=>e.stopPropagation()} style={{padding:"2px 6px",textAlign:"center"}}>
-                          {!row._is_false_positive && <label className="ach-ck"><input type="checkbox" aria-label={`Selecionar o achado ${i+1}`} checked={marcados.has(i)} disabled={!!fpActing}
+                          {!row._is_false_positive && <label className="ach-ck"><input type="checkbox" aria-label={`Selecionar o achado ${i+1}`} checked={estaMarcado(i)} disabled={!!fpActing}
                             onChange={()=>{}} onClick={e=>marcar(i,e)}/></label>}</td>
                         <td style={{padding:"6px",textAlign:"center",color:"var(--text-subtle)",fontSize:11,cursor:"pointer"}}>{expanded===i?"▾":"▸"}</td>
                         <td onClick={e=>e.stopPropagation()} style={{textAlign:"center",padding:"4px 8px",whiteSpace:"nowrap"}}>
@@ -1861,17 +1877,18 @@ function AchadosModal({testId, testName, execDates, onClose, toast=()=>{}, initi
             </div>
           )}
         </div>
-        {!loading && livres.length>1 && (
+        {(marcados.size>0 || (!loading && livres.length>1)) && (
           <div className="ach-bar" role="region" aria-label="Marcar vários achados">
             {marcados.size===0 ? <span>Para marcar vários de uma vez, ligue as caixinhas à esquerda. Shift + clique seleciona um intervalo.</span> : <>
               <strong aria-live="polite">{marcados.size} selecionado{marcados.size>1?"s":""}</strong>
-              <button className="btn btn-ghost btn-sm" onClick={()=>{ setMarcados(new Set()); ultimoClique.current=null; }}>Limpar seleção</button>
-              <button className="btn btn-primary btn-sm" disabled={!!fpActing} onClick={()=>setFpMarkRows([...marcados].sort((a,b)=>a-b).map(i=>filtered[i]))}>
+              {!loading && fora>0 && <span>{fora===marcados.size?(fora>1?"todos":"está"):fora} fora da lista atual</span>}
+              <button className="btn btn-ghost btn-sm" onClick={()=>{ setMarcados(new Map()); ultimoClique.current=null; }}>Limpar seleção</button>
+              <button className="btn btn-primary btn-sm" disabled={loading||!!fpActing} onClick={()=>setFpMarkRows([...marcados.values()])}>
                 <Icon name="flag" size={13}/> Marcar como falso positivo</button></>}
           </div>)}
       </div>
     </div>
-    {fpMarkRows && <FPMarkModal rows={fpMarkRows} outros={filtered.filter(r=>!r._is_false_positive&&!fpMarkRows.includes(r))} columns={displayCols}
+    {fpMarkRows && <FPMarkModal rows={fpMarkRows} outros={filtered.filter(r=>!r._is_false_positive&&!fpMarkRows.some(m=>chaveAch(m)===chaveAch(r)))} columns={displayCols.length?displayCols:Object.keys(fpMarkRows[0]).filter(c=>c!=="ArchiveDate"&&!c.startsWith("_"))}
       sugeridos={fpMarkRows.length>1?fpCampos:[]} onConfirm={(note,criterios)=>doMarkFP(fpMarkRows,note,criterios)} onClose={()=>setFpMarkRows(null)}/>}
     {fpUnmarkRow && <FPUnmarkConfirm onConfirm={()=>doUnmarkFP(fpUnmarkRow)} onClose={()=>setFpUnmarkRow(null)}/>}
     </>,

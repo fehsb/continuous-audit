@@ -1112,11 +1112,8 @@ def get_incidents(
             date_filter = "DATE(ArchiveDate) >= %(date_from)s"; params["date_from"] = date_from
         elif date_to:
             date_filter = "DATE(ArchiveDate) <= %(date_to)s"; params["date_to"] = date_to
-        elif search:
-            # Searching with no explicit range → look across the whole history (#10)
-            date_filter = "1=1"
         else:
-            # Default: latest execution date
+            # Padrão: última execução. A busca segue o filtro da tela; o histórico inteiro só com all_dates.
             date_filter = f"DATE(ArchiveDate) = (SELECT DATE(MAX(ArchiveDate)) FROM {full_table})"
 
         # ── Server-side free-text search across business columns (#10) ───────────
@@ -1260,8 +1257,6 @@ def export_incidents(
             date_filter = "DATE(ArchiveDate) >= %(date_from)s"; params["date_from"] = date_from
         elif date_to:
             date_filter = "DATE(ArchiveDate) <= %(date_to)s"; params["date_to"] = date_to
-        elif search:
-            date_filter = "1=1"
         else:
             date_filter = f"DATE(ArchiveDate) = (SELECT DATE(MAX(ArchiveDate)) FROM {full_table})"
 
